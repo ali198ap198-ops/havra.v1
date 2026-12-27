@@ -117,7 +117,7 @@ CASES = {
         lambda s: ("post", f"/workshop/work-orders/{s['new_order']()['id']}/approve", None),
     ),
     "list suppliers' invoices": (
-        set(TENANT_ROLES),
+        SEES_PRICES,
         lambda s: ("get", "/workshop/work-orders/invoice-holds", None),
     ),
     "change a supplier's invoice": (
