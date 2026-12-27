@@ -427,7 +427,7 @@ def test_customer_admin_holds_every_workshop_permission():
         Permission.VIEW_DATA, Permission.WORK_ON_JOBS, Permission.MANAGE_WORK_ORDERS,
         Permission.INVOICE, Permission.MANAGE_REGISTRY, Permission.MANAGE_PARTS,
         Permission.RECEIVE_GOODS, Permission.MOVE_STOCK, Permission.COUNT_STOCK,
-        Permission.APPROVE_COUNTS,
+        Permission.APPROVE_COUNTS, Permission.MANAGE_COMPANY,
     }
     assert workshop <= ROLE_PERMISSIONS[ADMIN]
 
@@ -438,6 +438,16 @@ def test_only_administrators_approve_stock_counts():
     holders = {role for role in UserRole if has_permission(role, Permission.APPROVE_COUNTS)}
 
     assert holders == {UserRole.PLATFORM_ADMIN, ADMIN, UserRole.WORKSHOP_MANAGER}
+
+
+def test_only_those_who_lead_the_company_change_its_details():
+    """The office sets prices and campaigns, but not the company's own
+    details. Whoever changes the details also sets prices, which PUT
+    /workshop/company relies on."""
+    holders = {role for role in UserRole if has_permission(role, Permission.MANAGE_COMPANY)}
+
+    assert holders == {UserRole.PLATFORM_ADMIN, ADMIN, UserRole.WORKSHOP_MANAGER}
+    assert all(has_permission(role, Permission.INVOICE) for role in holders)
 
 
 def test_only_admins_and_workshop_managers_manage_users():
@@ -585,3 +595,55 @@ def test_a_company_never_loses_its_last_active_administrator(client):
     assert client.patch(f"/users/{only_admin}/status", json={"is_active": False}).status_code == 200
     # ...but not the last one left.
     assert client.patch(f"/users/{second}/role", json={"role": OFFICE.value}).status_code == 409
+
+
+def test_a_deactivated_user_keeps_their_name_on_what_they_did(client):
+    """Deactivated, never deleted: the company still sees who it was."""
+    from app.security.dependencies import CurrentUser, get_current_user
+    from app.tenants.db_models import TenantDB
+
+    with TestingSessionLocal() as db:
+        tenant = TenantDB(id=uuid.uuid4(), name="Firma", slug=f"f-{uuid.uuid4().hex[:6]}")
+        db.add(tenant)
+        db.commit()
+        tenant_id = tenant.id
+        admin_id = create_user(db, tenant_id, role=ADMIN.value).id
+        leaving = str(create_user(db, tenant_id, role=UserRole.WAREHOUSE.value).id)
+
+    client.app.dependency_overrides[get_current_user] = lambda: CurrentUser(
+        user_id=leaving, role=UserRole.WAREHOUSE, tenant_id=str(tenant_id),
+    )
+    made = client.post("/workshop/locations", json={"kind": "warehouse", "code": "L1", "name": "Lager 1"})
+    assert made.status_code in (200, 201), made.text
+
+    client.app.dependency_overrides[get_current_user] = lambda: CurrentUser(
+        user_id=str(admin_id), role=ADMIN, tenant_id=str(tenant_id),
+    )
+    assert client.patch(f"/users/{leaving}/status", json={"is_active": False}).status_code == 200
+    # There is no way to delete a user.
+    assert client.delete(f"/users/{leaving}").status_code == 404
+    listed = {user["id"]: user for user in client.get("/users").json()}
+    assert listed[leaving]["is_active"] is False
+    # The names shown beside counts, withdrawals and jobs.
+    assert leaving in {user["id"] for user in client.get("/workshop/users").json()}
+
+
+def test_a_taken_address_is_explained(client):
+    from app.security.dependencies import CurrentUser, get_current_user
+    from app.tenants.db_models import TenantDB
+
+    with TestingSessionLocal() as db:
+        tenant = TenantDB(id=uuid.uuid4(), name="Firma", slug=f"f-{uuid.uuid4().hex[:6]}")
+        db.add(tenant)
+        db.commit()
+        tenant_id = tenant.id
+        admin_id = create_user(db, tenant_id, role=ADMIN.value).id
+
+    client.app.dependency_overrides[get_current_user] = lambda: CurrentUser(
+        user_id=str(admin_id), role=ADMIN, tenant_id=str(tenant_id),
+    )
+    new = {"email": "sara@firma.se", "password": "Starkt-Lösen-2026", "role": "technician"}
+    assert client.post("/users", json=new).status_code == 200
+    taken = client.post("/users", json={**new, "email": "Sara@Firma.se"})
+    assert taken.status_code == 409
+    assert taken.json()["detail"] == "Det finns redan ett konto med den e-postadressen."

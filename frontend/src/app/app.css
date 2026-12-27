@@ -716,24 +716,6 @@
   flex-direction: column;
 }
 
-.account-settings {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.account-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.account-row > span {
-  overflow-wrap: anywhere;
-}
-
 .login-forgot {
   align-self: flex-start;
   padding: 0;
@@ -746,14 +728,9 @@
   cursor: pointer;
 }
 
-/* Inställningar (settings/). The size card has fixed measures, and --frame
-   holds still while the slider is dragged, so the slider stays under the
-   pointer. */
-.job-page.settings-page {
-  max-width: 860px;
-}
-
-.size-card {
+/* The size slider in Inställningar has fixed measures, and --frame holds
+   still while it is dragged, so the slider stays under the pointer. */
+.size-card > * {
   max-width: 460px;
 }
 

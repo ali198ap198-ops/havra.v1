@@ -163,6 +163,20 @@ def logout(
     return ended
 
 
+@router.post("/logout-others", response_model=TokenResponse)
+def logout_others(
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    """Sign out everywhere else: every session ends, and a new one starts
+    here. The other devices are out once their access token has expired."""
+    user = _own_account(db, current_user)
+    issued = session_service.restart(db, user)
+    db.commit()
+    return _start(response, issued)
+
+
 @router.post("/password", response_model=TokenResponse)
 def change_password(
     data: PasswordChangeRequest,

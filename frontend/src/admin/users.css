@@ -1,0 +1,124 @@
+/* Användare. Loaded with the page. */
+
+.page.users-page {
+  max-width: calc(820px * var(--frame));
+  margin-inline: auto;
+}
+
+.users-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.users-toolbar input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.users-page .page-heading > .button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.users-empty p {
+  margin-top: var(--space-1);
+}
+
+.card.user-list {
+  margin: 0;
+  padding-block: 0;
+  list-style: none;
+}
+
+.user-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+}
+
+.user-item + .user-item {
+  border-top: 1px solid var(--color-line);
+}
+
+.user-item-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.user-who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.user-address {
+  display: block;
+}
+
+.user-van {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.user-van > svg {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.user-item .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.user-change {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.field small {
+  font-weight: 400;
+}
+
+.field-problem {
+  color: var(--color-danger-text);
+}
+
+@media (min-width: 1000px) and (pointer: fine) {
+  .user-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3) 0;
+  }
+
+  .user-item > * {
+    grid-column: 1;
+  }
+
+  .user-item > .user-item-head,
+  .user-item > .user-change {
+    grid-column: 1 / -1;
+  }
+
+  /* The buttons share the row with the role. */
+  .user-item > .actions {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .user-address {
+    display: inline;
+    margin-left: var(--space-3);
+  }
+}

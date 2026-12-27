@@ -106,10 +106,11 @@ test('en roll som skriver in en adress den inte har får en vänlig sida, inte e
 test('servern stoppar det rollen inte får göra, även förbi appen', async () => {
   const { id } = (await orderByNumber('1006')).work_order
   const company = { legal_name: 'Försök AB' }
-  // Only those who invoice change the seller's details on customer PDFs.
+  // Only those who lead the company change the seller's details on customer PDFs.
   expect(await statusAs('patrik@demo.se', 'PUT', '/workshop/company-details', company)).toBe(403)
   expect(await statusAs('lager@demo.se', 'PUT', '/workshop/company-details', company)).toBe(403)
   expect(await statusAs('revisor@demo.se', 'PUT', '/workshop/company-details', company)).toBe(403)
+  expect(await statusAs('kontor@demo.se', 'PUT', '/workshop/company-details', company)).toBe(403)
   // The invoice check (margins, hours under the clock) is the office's.
   expect(await statusAs('patrik@demo.se', 'GET', `/workshop/work-orders/${id}/billing-check`)).toBe(403)
   expect(await statusAs('lager@demo.se', 'GET', `/workshop/work-orders/${id}/billing-check`)).toBe(403)
@@ -122,18 +123,17 @@ test('servern stoppar det rollen inte får göra, även förbi appen', async () 
   await api.dispose()
 })
 
-test('kontoret ser fakturakontrollen och företagsuppgifterna innan kunden får något', async ({ browser }) => {
-  const { context, page } = await signIn(browser, 'kontor@demo.se', DESKTOP)
+test('företagsuppgifterna och priserna fylls i innan kunden får något', async ({ browser }) => {
+  const { context, page } = await signIn(browser, 'admin@demo.se', DESKTOP)
   const errors = watchErrors(page)
 
   // Seller details: empty fields are flagged, never made up.
-  // The old address of the prices leads to Företaget.
-  await page.goto('/priser')
+  // The company's old address leads to its page under Inställningar.
+  await page.goto('/foretaget')
   await expect(page).toHaveURL('/installningar/foretaget')
   await expect(page.getByText(/9 uppgifter saknas på kundens PDF/)).toBeVisible()
   await page.getByLabel('Bolagsnamn').fill('Demoverkstad i Exempelby AB')
   await page.getByLabel('Kontaktperson', { exact: true }).fill('Kim Exempel')
-  await page.getByLabel('Timpris (kr/h)').fill('925')
   await page.getByLabel('Välj logga').setInputFiles({
     name: 'logga.png',
     mimeType: 'image/png',
@@ -141,7 +141,7 @@ test('kontoret ser fakturakontrollen och företagsuppgifterna innan kunden får 
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
   })
   await expect(page.getByRole('img', { name: 'Företagets logga' })).toBeVisible()
-  // One Spara saves the logo, the details and the price.
+  // One Spara saves the logo and the details.
   await page.getByRole('button', { name: 'Spara', exact: true }).click()
   await expect(page.getByText(/^Sparat\./)).toBeVisible()
   await expect(page.getByText(/8 uppgifter saknas/)).toBeVisible()
@@ -149,6 +149,13 @@ test('kontoret ser fakturakontrollen och företagsuppgifterna innan kunden får 
   expect(company.legal_name).toBe('Demoverkstad i Exempelby AB')
   expect(company.contact_name).toBe('Kim Exempel')
   expect(company.logo_version).not.toBeNull()
+
+  // The prices are a page of their own.
+  await page.goto('/priser')
+  await expect(page).toHaveURL('/installningar/priser')
+  await page.getByLabel('Timpris (kr/h)').fill('925')
+  await page.getByRole('button', { name: 'Spara', exact: true }).click()
+  await expect(page.getByText(/^Sparat\./)).toBeVisible()
   expect((await apiGet<{ hourly_rate: string }>('kontor@demo.se', '/workshop/prices')).hourly_rate).toBe('925.00')
 
   // The order waiting in the billing queue opens with its basis.

@@ -356,6 +356,7 @@
 
 .segmented > a[aria-current="page"],
 .segmented > button[aria-selected="true"],
+.segmented > button[aria-pressed="true"],
 .segmented > label.selected {
   background: var(--color-surface);
   color: var(--color-text);

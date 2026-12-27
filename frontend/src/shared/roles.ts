@@ -21,6 +21,7 @@ export type Permission =
   | "work_on_jobs"
   | "manage_work_orders"
   | "invoice"
+  | "manage_company"
   | "manage_registry"
   | "manage_parts"
   | "receive_goods"
@@ -40,6 +41,7 @@ const ALL_PERMISSIONS: readonly Permission[] = [
   "work_on_jobs",
   "manage_work_orders",
   "invoice",
+  "manage_company",
   "manage_registry",
   "manage_parts",
   "receive_goods",
@@ -61,6 +63,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     "work_on_jobs",
     "manage_work_orders",
     "invoice",
+    "manage_company",
     "manage_registry",
     "manage_parts",
     "receive_goods",
@@ -81,6 +84,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     "work_on_jobs",
     "manage_work_orders",
     "invoice",
+    "manage_company",
     "manage_registry",
     "manage_parts",
     "receive_goods",
@@ -127,6 +131,17 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 export function roleLabel(role: UserRole): string {
   return ROLE_LABELS[role] ?? role;
 }
+
+// What the role may do, in one line, where someone picks a role.
+export const ROLE_DESCRIPTIONS: Record<UserRole, string> = {
+  platform_admin: "Sköter plattformen och alla företags användare. Ser inga verkstadsdata.",
+  customer_admin: "Ser och gör allt i företaget, även användare och ändringslogg.",
+  workshop_manager: "Leder kontor, lager och tekniker och lägger upp användare. Ser inte ändringsloggen.",
+  office: "Planerar jobb, fakturerar och sköter priser, kunder och maskiner.",
+  warehouse: "Tar emot, flyttar och räknar varor och sköter artiklarna.",
+  technician: "Gör jobben: tid, delar, foton och text i sin telefon.",
+  viewer: "Kan titta men inte ändra något.",
+};
 
 // Roles with access to the workshop (platform admins are denied).
 export const WORKSHOP_ROLES: readonly UserRole[] = [

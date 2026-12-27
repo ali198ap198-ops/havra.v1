@@ -330,6 +330,21 @@ describe("the sync", () => {
     await assert.rejects(client.request("/workshop/parts"), ConnectionError);
   });
 
+  it("empties what is kept but not the changes that wait, nor who is signed in", async () => {
+    const { client, store, db, tick } = await setup(
+      new Map([["GET /workshop/parts", json([{ id: "p1" }])], ["GET /auth/me", json({ id: "tech-1" })]]),
+    );
+    await client.request("/workshop/parts");
+    await client.request("/auth/me");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    store.setNetwork(false);
+    await client.request(`/workshop/work-orders/${JOB}/start`, { method: "POST", queue: true });
+    await store.clearKept();
+    assert.equal(store.state().entries.length, 1);
+    assert.equal(await db.loadResponse("tech-1", "/workshop/parts", tick(0)), undefined);
+    assert.ok(await db.loadResponse("tech-1", "/auth/me", tick(0)));
+  });
+
   it("remembers the user of the tab for a reload without a connection", async () => {
     const remember = memoryStorage();
     const db = freshDb();

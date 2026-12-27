@@ -1,42 +1,23 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ImagePlus, Trash2 } from "lucide-react";
 import { workshopErrorMessage } from "../shared/messages";
-import type { ApiRequest, WorkshopUser } from "../shared/types";
-import { buildUserDirectory, byUserLabel, EMPTY_USER_DIRECTORY, type UserDirectory } from "../shared/utils";
-import { pricesForm, pricesPayload, rulesForm, rulesPayload, type PricesForm, type RulesForm } from "./billingLogic";
-import CampaignsCard from "./CampaignsCard";
+import type { ApiRequest } from "../shared/types";
+import SaveBar from "./SaveBar";
 import { COMPANY_FIELDS, CONTACT_FIELDS, companyForm, companyPayload, missingCompanyFields, type CompanyDetails, type CompanyForm } from "./companyDetails";
-import type { Person, Prices } from "../shared/jobTypes";
 
-type Props = {
-  apiRequest: ApiRequest;
-  currentUser: WorkshopUser;
-  // Those who invoice change it; everyone else reads it.
-  canEdit: boolean;
-};
-
-const PRICE_FIELDS: { key: keyof PricesForm; label: string; unit: string; empty: string }[] = [
-  { key: "hourly_rate", label: "Timpris", unit: "kr/h", empty: "" },
-  { key: "travel_rate", label: "Restid", unit: "kr/h", empty: "Tomt: samma som timpriset på ordern." },
-  { key: "callout_fee", label: "Framkörning", unit: "kr per gång", empty: "Tomt: kontoret sätter priset på varje order." },
-  { key: "mileage_rate", label: "Milersättning", unit: "kr/km", empty: "Tomt: kontoret sätter priset på varje order." },
-  { key: "vat_percent", label: "Moms", unit: "%", empty: "" },
-];
+type SavedDetails = CompanyDetails & { logo_version: string | null };
 
 // What the logo will be once saved: unchanged, a new file, or none.
 type LogoChange = { kind: "keep" } | { kind: "new"; file: File; url: string } | { kind: "remove" };
 
 const MAX_LOGO_BYTES = 15 * 1024 * 1024;
 
-// Everything about the company in one place: the logo and details printed
-// on the customer's documents, and the prices. One Spara saves it all.
-function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
-  const [details, setDetails] = useState<(CompanyDetails & { logo_version: string | null }) | null>(null);
-  const [prices, setPrices] = useState<Prices | null>(null);
+// The company in one place: the logo and the details printed on the
+// customer's documents. One Spara saves it all. For those who lead the
+// company; the prices are the office's (PricesPage.tsx).
+function CompanyPage({ apiRequest }: { apiRequest: ApiRequest }) {
+  const [details, setDetails] = useState<SavedDetails | null>(null);
   const [company, setCompany] = useState<CompanyForm | null>(null);
-  const [priceForm, setPriceForm] = useState<PricesForm | null>(null);
-  const [rules, setRules] = useState<RulesForm | null>(null);
-  const [directory, setDirectory] = useState<UserDirectory>(EMPTY_USER_DIRECTORY);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [logo, setLogo] = useState<LogoChange>({ kind: "keep" });
   const [busy, setBusy] = useState(false);
@@ -46,19 +27,11 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      apiRequest("/workshop/company-details") as Promise<CompanyDetails & { logo_version: string | null }>,
-      apiRequest("/workshop/prices") as Promise<Prices>,
-      (apiRequest("/workshop/users") as Promise<Person[]>).catch(() => [] as Person[]),
-    ])
-      .then(([loadedDetails, loadedPrices, users]) => {
+    (apiRequest("/workshop/company-details") as Promise<SavedDetails>)
+      .then((loaded) => {
         if (cancelled) return;
-        setDetails(loadedDetails);
-        setCompany(companyForm(loadedDetails));
-        setPrices(loadedPrices);
-        setPriceForm(pricesForm(loadedPrices));
-        setRules(rulesForm(loadedPrices));
-        setDirectory(buildUserDirectory(users));
+        setDetails(loaded);
+        setCompany(companyForm(loaded));
       })
       .catch((err) => {
         if (!cancelled) setError(workshopErrorMessage(err, "Kunde inte hämta företagets uppgifter."));
@@ -95,17 +68,12 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
     return () => URL.revokeObjectURL(logo.url);
   }, [logo]);
 
-  if (!details || !prices || !company || !priceForm || !rules) {
+  if (!details || !company) {
     return error ? <p className="job-error">{error}</p> : <p className="job-note">Hämtar företagets uppgifter...</p>;
   }
 
-  const parsedPrices = pricesPayload(priceForm);
-  const parsedRules = rulesPayload(rules);
-  const ruleProblem = "problem" in parsedRules ? parsedRules.problem : "";
-  const priceProblem = "problem" in parsedPrices ? parsedPrices.problem : "";
   const detailsChanged = JSON.stringify(company) !== JSON.stringify(companyForm(details));
-  const pricesChanged = JSON.stringify(priceForm) !== JSON.stringify(pricesForm(prices)) || JSON.stringify(rules) !== JSON.stringify(rulesForm(prices));
-  const changed = detailsChanged || pricesChanged || logo.kind !== "keep";
+  const changed = detailsChanged || logo.kind !== "keep";
   const missing = missingCompanyFields(company);
   const shownLogo = logo.kind === "new" ? logo.url : logo.kind === "remove" ? null : logoVersion ? logoUrl : null;
 
@@ -126,7 +94,7 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || !changed || !("body" in parsedPrices) || !("body" in parsedRules) || !company) return;
+    if (busy || !changed || !company) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -140,15 +108,11 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
         savedDetails = (await apiRequest("/workshop/company-logo", { method: "DELETE" })) as typeof details;
       }
       setLogo({ kind: "keep" });
-      if (detailsChanged || pricesChanged) {
-        const saved = (await apiRequest("/workshop/company", {
+      if (detailsChanged) {
+        savedDetails = (await apiRequest("/workshop/company-details", {
           method: "PUT",
-          body: JSON.stringify({ details: companyPayload(company), prices: { ...parsedPrices.body, ...parsedRules.body } }),
-        })) as { details: typeof details; prices: Prices };
-        savedDetails = saved.details;
-        setPrices(saved.prices);
-        setPriceForm(pricesForm(saved.prices));
-        setRules(rulesForm(saved.prices));
+          body: JSON.stringify(companyPayload(company)),
+        })) as SavedDetails;
       }
       if (savedDetails) {
         setDetails(savedDetails);
@@ -169,14 +133,12 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
         value={company[field.key]}
         placeholder={`T.ex. ${field.example}`}
         maxLength={field.max}
-        readOnly={!canEdit}
         onChange={(event) => setCompany({ ...company, [field.key]: event.target.value })}
       />
     </label>
   );
 
   return (
-    <div className="company-page">
     <form className="company-page" onSubmit={(event) => void submit(event)}>
       <section className="job-card job-form">
         <h2>Logga</h2>
@@ -185,30 +147,28 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
           <div className={`logo-preview${shownLogo ? "" : " empty"}`}>
             {shownLogo ? <img src={shownLogo} alt="Företagets logga" /> : <span>Ingen logga ännu</span>}
           </div>
-          {canEdit && (
-            <div className="logo-actions">
-              <input
-                ref={fileInput}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                hidden
-                aria-label="Välj logga"
-                onChange={(event) => {
-                  pickLogo(event.target.files?.[0]);
-                  event.target.value = "";
-                }}
-              />
-              <button type="button" className="button secondary" onClick={() => fileInput.current?.click()}>
-                <ImagePlus size={16} aria-hidden="true" /> {shownLogo ? "Byt logga" : "Välj logga"}
+          <div className="logo-actions">
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              hidden
+              aria-label="Välj logga"
+              onChange={(event) => {
+                pickLogo(event.target.files?.[0]);
+                event.target.value = "";
+              }}
+            />
+            <button type="button" className="button secondary" onClick={() => fileInput.current?.click()}>
+              <ImagePlus size={16} aria-hidden="true" /> {shownLogo ? "Byt logga" : "Välj logga"}
+            </button>
+            {shownLogo && (
+              <button type="button" className="button ghost" onClick={() => setLogo(logoVersion ? { kind: "remove" } : { kind: "keep" })}>
+                <Trash2 size={16} aria-hidden="true" /> Ta bort
               </button>
-              {shownLogo && (
-                <button type="button" className="button ghost" onClick={() => setLogo(logoVersion ? { kind: "remove" } : { kind: "keep" })}>
-                  <Trash2 size={16} aria-hidden="true" /> Ta bort
-                </button>
-              )}
-              {logo.kind !== "keep" && <small className="job-muted">Sparas när du trycker Spara.</small>}
-            </div>
-          )}
+            )}
+            {logo.kind !== "keep" && <small className="job-muted">Sparas när du trycker Spara.</small>}
+          </div>
         </div>
       </section>
 
@@ -238,7 +198,6 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
             <span>F-skatt</span>
             <select
               value={company.f_skatt}
-              disabled={!canEdit}
               onChange={(event) => setCompany({ ...company, f_skatt: event.target.value as CompanyForm["f_skatt"] })}
             >
               <option value="">Inte angivet</option>
@@ -249,107 +208,8 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
         </div>
       </section>
 
-      <section className="job-card job-form">
-        <h2>Priser</h2>
-        <p className="job-note">
-          Exklusive moms. Ett timpris på ordern går före kundens, och kundens går före företagets. Fakturerade order behåller
-          sina priser.
-        </p>
-        {!prices.configured && <p className="job-note warn">Priserna är standardvärden tills de sparas här första gången.</p>}
-        <div className="form-grid">
-          {PRICE_FIELDS.map((field) => (
-            <label key={field.key} className="job-field">
-              <span>
-                {field.label} ({field.unit})
-              </span>
-              <input
-                value={priceForm[field.key]}
-                inputMode="decimal"
-                readOnly={!canEdit}
-                required={field.empty === ""}
-                onChange={(event) => setPriceForm({ ...priceForm, [field.key]: event.target.value })}
-              />
-              {field.empty && <small className="job-muted">{field.empty}</small>}
-            </label>
-          ))}
-        </div>
-        {prices.updated_at && (
-          <p className="job-note">
-            Senast ändrade {prices.updated_at.slice(0, 10)}
-            {prices.updated_by ? ` av ${byUserLabel(prices.updated_by, currentUser, directory)}` : ""}.
-          </p>
-        )}
-        {canEdit && priceProblem && <p className="job-note warn">{priceProblem}</p>}
-      </section>
-
-      <section className="job-card job-form">
-        <h2>Servicebil, påslag och klocka</h2>
-        <div className="form-grid">
-          <label className="job-field">
-            <span>Servicebil: fast avgift inom (km, enkel väg)</span>
-            <input
-              value={rules.callout_radius_km}
-              inputMode="decimal"
-              readOnly={!canEdit}
-              onChange={(event) => setRules({ ...rules, callout_radius_km: event.target.value })}
-            />
-            <small className="job-muted">Framkörning en gång per dag. Längre bort räknas milersättning fram och tillbaka.</small>
-          </label>
-          <label className="job-field">
-            <span>Påslag på inköpspris (%)</span>
-            <input
-              value={rules.parts_markup_percent}
-              inputMode="decimal"
-              readOnly={!canEdit}
-              onChange={(event) => setRules({ ...rules, parts_markup_percent: event.target.value })}
-            />
-            <small className="job-muted">För orderlagda delar som saknar pris och för legoarbete. Tomt: inget påslag.</small>
-          </label>
-          <label className="job-field">
-            <span>Gratis samtal upp till (minuter)</span>
-            <input
-              value={rules.free_support_minutes}
-              inputMode="numeric"
-              readOnly={!canEdit}
-              onChange={(event) => setRules({ ...rules, free_support_minutes: event.target.value })}
-            />
-            <small className="job-muted">Längre samtal faktureras per påbörjad kvart.</small>
-          </label>
-          <label className="job-check">
-            <input
-              type="checkbox"
-              checked={rules.auto_start_clock}
-              disabled={!canEdit}
-              onChange={(event) => setRules({ ...rules, auto_start_clock: event.target.checked })}
-            />
-            Klockan startar när teknikern öppnar sin order
-          </label>
-        </div>
-        {canEdit && ruleProblem && <p className="job-note warn">{ruleProblem}</p>}
-      </section>
-
-      {canEdit && (
-        <div className={`save-bar${changed || busy ? " floating" : ""}`}>
-          <span className="save-bar-status" role="status">
-            {error ? (
-              <span className="job-error-text">{error}</span>
-            ) : notice ? (
-              <span className="job-ok-text">{notice}</span>
-            ) : changed ? (
-              "Du har ändringar som inte är sparade."
-            ) : (
-              "Allt är sparat."
-            )}
-          </span>
-          <button type="submit" className="button primary" disabled={busy || !changed || priceProblem !== "" || ruleProblem !== ""}>
-            {busy ? "Sparar..." : "Spara"}
-          </button>
-        </div>
-      )}
-      {!canEdit && error && <p className="job-error">{error}</p>}
+      <SaveBar changed={changed} busy={busy} error={error} notice={notice} />
     </form>
-    <CampaignsCard apiRequest={apiRequest} canEdit={canEdit} />
-    </div>
   );
 }
 

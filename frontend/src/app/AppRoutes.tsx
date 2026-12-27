@@ -1,11 +1,11 @@
 import { Suspense, lazy, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { useApiClient } from "../api/query";
+import { browserStorage } from "../shared/storage";
 import { WORKSHOP_ROLES, canManageDocuments, canManageFeedback, canManageUsers, canViewAuditLog, canUseAiAssistant, hasOwnJobs, worksInTheField } from "../shared/roles";
 import type { AppUser } from "../shared/types";
 import Layout from "./Layout";
-import { isComputer } from "../design/size";
-import { PATHS, SETTINGS_PATHS, maySetUp, mayOpenOfficeView, myJobPath, settingsFor, startPath, warehousePath, warehouseTab, type OfficeView } from "./navigation";
+import { OLD_SETTINGS, PATHS, chosenStart, maySetUp, mayOpenOfficeView, myJobPath, settingsGroups, settingsPath, startPath, warehousePath, warehouseTab, type OfficeView } from "./navigation";
 
 // Each area is loaded when it is first opened, so a phone downloads only
 // what its user's pages need.
@@ -19,6 +19,9 @@ const PhoneCallPage = lazy(() => import("../field/PhoneCallPage"));
 const OfficePage = lazy(() => import("../office/OfficePage"));
 const WarehousePage = lazy(() => import("../warehouse/WarehousePage"));
 const SettingsPage = lazy(() => import("../settings/SettingsPage"));
+const SettingsFrame = lazy(() => import("../settings/SettingsFrame"));
+const CompanyPage = lazy(() => import("../office/CompanyPage"));
+const PricesPage = lazy(() => import("../office/PricesPage"));
 const SetupImportPage = lazy(() => import("../setup/SetupImportPage"));
 
 type Props = { user: AppUser; onLogout: () => void };
@@ -64,11 +67,23 @@ function SetupRoute({ user }: { user: AppUser }) {
 
 function SettingsRoute({ user }: { user: AppUser }) {
   const { request } = useApiClient();
-  const sections = settingsFor(user.role, isComputer());
-  const { pathname } = useLocation();
-  const section = sections.find((each) => SETTINGS_PATHS[each] === pathname);
-  if (section) return <SettingsPage apiRequest={request} currentUser={user} sections={sections} section={section} />;
-  if (pathname === PATHS.settings && sections[0]) return <Navigate to={SETTINGS_PATHS[sections[0]]} replace />;
+  const { section } = useParams();
+  const groups = settingsGroups(user.role);
+  const old = section ? OLD_SETTINGS[section] : undefined;
+  if (old) return <Navigate to={settingsPath(old)} replace />;
+  if (!section) return <SettingsPage currentUser={user} groups={groups} />;
+  if (section === "foretaget" && groups.includes("company"))
+    return (
+      <SettingsFrame groups={groups} open="company" title="Företaget">
+        <CompanyPage apiRequest={request} />
+      </SettingsFrame>
+    );
+  if (section === "priser" && groups.includes("billing"))
+    return (
+      <SettingsFrame groups={groups} open="billing" title="Priser och kampanjer">
+        <PricesPage apiRequest={request} currentUser={user} />
+      </SettingsFrame>
+    );
   return <NotFound user={user} />;
 }
 
@@ -96,7 +111,7 @@ function AppRoutes({ user, onLogout }: Props) {
   return (
     <Routes>
       <Route element={<Layout user={user} onLogout={onLogout} />}>
-        <Route index element={<Navigate to={startPath(user.role)} replace />} />
+        <Route index element={<Navigate to={chosenStart(user.role, browserStorage())} replace />} />
 
         <Route path="jobb/:jobId?" element={only(ownJobs, <MyJobsRoute user={user} />)} />
 
@@ -108,9 +123,10 @@ function AppRoutes({ user, onLogout }: Props) {
         <Route path="schema" element={only(office, <OfficeRoute user={user} view="schedule" />)} />
         <Route path="kunder/:customerId?" element={only(office, <OfficeRoute user={user} view="registry" />)} />
         <Route path="maskiner" element={only(office, <OfficeRoute user={user} view="machines" />)} />
-        {/* The company moved to Inställningar; its old addresses still work. */}
+        {/* The company and the prices are in Inställningar; the old addresses
+            still work. */}
         <Route path="foretaget" element={only(office, <Navigate to={PATHS.company} replace />)} />
-        <Route path="priser" element={only(office, <Navigate to={PATHS.company} replace />)} />
+        <Route path="priser" element={only(office, <Navigate to={PATHS.prices} replace />)} />
         <Route path="pyramid/:section?" element={only(office, <OfficeRoute user={user} view="pyramid" />)} />
 
         <Route path="lager/:tab?" element={only(workshop, <WarehouseRoute user={user} />)} />

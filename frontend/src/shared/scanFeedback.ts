@@ -2,6 +2,12 @@
 // screen: a short high beep and a short buzz when the code was found, a
 // low double beep and a longer buzz when it was not.
 
+import { browserStorage, readFlag } from "./storage.ts";
+
+// Whether this device makes the sound and buzzes (Inställningar).
+export const SCAN_SOUND_KEY = "faltkoll.scan.sound";
+export const SCAN_VIBRATION_KEY = "faltkoll.scan.vibration";
+
 let audio: AudioContext | null = null;
 
 function beep(context: AudioContext, frequency: number, start: number, length: number) {
@@ -16,7 +22,8 @@ function beep(context: AudioContext, frequency: number, start: number, length: n
 }
 
 export function scanFeedback(found: boolean): void {
-  navigator.vibrate?.(found ? 60 : [90, 60, 90]);
+  if (readFlag(browserStorage(), SCAN_VIBRATION_KEY, true)) navigator.vibrate?.(found ? 60 : [90, 60, 90]);
+  if (!readFlag(browserStorage(), SCAN_SOUND_KEY, true)) return;
   const Context = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Context) return;
   try {

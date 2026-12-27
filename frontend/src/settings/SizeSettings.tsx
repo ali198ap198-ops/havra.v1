@@ -23,8 +23,8 @@ function SizeSettings() {
   }, []);
 
   return (
-    <section className="job-card size-card">
-      <h2>Storlek</h2>
+    <div className="settings-open size-card">
+      <h3>Storlek</h3>
       <div className="segmented" role="radiogroup" aria-label="Storlek">
         {SIZE_PRESETS.map((preset) => (
           <label key={preset.label} className={size === preset.size ? "selected" : ""}>
@@ -51,8 +51,8 @@ function SizeSettings() {
           <span>Större</span>
         </span>
       </label>
-      <p className="job-note">Sparas på den här datorn. Telefonen har alltid stora knappar.</p>
-    </section>
+      <p className="job-note">Kompakt visar mest på en gång. Telefonen har alltid stora knappar.</p>
+    </div>
   );
 }
 

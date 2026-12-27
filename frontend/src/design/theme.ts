@@ -20,6 +20,15 @@ export function readTheme(store: Store | undefined = globalThis.localStorage): T
   return saved === "light" || saved === "dark" ? saved : "auto";
 }
 
+const listeners = new Set<() => void>();
+
+/** Called whenever the choice changes: it is shown in two places, the top
+ * bar and Inställningar. */
+export function subscribeTheme(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
 /** Saves the choice and applies it to `root` (<html>). */
 export function applyTheme(
   choice: ThemeChoice,
@@ -33,6 +42,7 @@ export function applyTheme(
     store?.setItem(STORAGE_KEY, choice);
     if (root) root.dataset.theme = choice;
   }
+  for (const listener of [...listeners]) listener();
 }
 
 /** The choice after `choice`, for a button that steps through them. */

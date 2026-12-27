@@ -48,15 +48,6 @@
     max-width: var(--form-width);
   }
 
-  .job-page.settings-page {
-    max-width: calc(860px * var(--frame));
-    margin-inline: auto;
-  }
-
-  .job-card.size-card {
-    padding: 12px 20px;
-  }
-
   .welcome-card {
     margin-bottom: var(--space-4);
     padding: var(--space-2) var(--space-4);
