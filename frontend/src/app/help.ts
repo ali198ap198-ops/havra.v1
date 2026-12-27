@@ -75,6 +75,7 @@ export function helpFor(role: UserRole): HelpGuide {
 // The words a newcomer meets in the app, in alphabetical order.
 export const GLOSSARY: readonly [term: string, meaning: string][] = [
   ["Arbetsorder", "Ett jobb hos en kund, med ett eget nummer (till exempel 1001)."],
+  ["Arbetsrapport", "Hur stor del av närvaron som är på kundjobb. Alla ser sina egna siffror under Mina tider."],
   ["Artikel", "En vara i lagret, till exempel ett oljefilter."],
   ["Avstämning", "En rättelse av hur många av en vara som finns. En annan person godkänner den."],
   ["Batch", "Varor av samma sort från samma leverans, med samma bäst före-datum, till exempel en låda olja."],

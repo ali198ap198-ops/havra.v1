@@ -1,0 +1,153 @@
+/* Attendance: the clock, the week and the report. */
+
+/* The week and the report are tables of ten columns: wider than a form. */
+.job-page > .job-form.attendance-panel {
+  max-width: 1080px;
+}
+
+.attendance-panel > .segmented {
+  align-self: flex-start;
+}
+
+.attendance-clock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.attendance-clock .attendance-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.attendance-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-text-placeholder);
+}
+
+.attendance-dot.in {
+  background: var(--color-success);
+}
+
+.attendance-dot.break {
+  background: var(--color-warning);
+}
+
+.attendance-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.attendance-toolbar h2 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.table.attendance-week td,
+.table.attendance-week th,
+.table.attendance-report td,
+.table.attendance-report th {
+  padding: 6px 8px;
+}
+
+.table.attendance-week tbody th,
+.table.attendance-report tbody th {
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.attendance-share {
+  white-space: nowrap;
+}
+
+.table.attendance-week .number,
+.table.attendance-report .number {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.attendance-cell {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+}
+
+.attendance-cell:hover,
+.attendance-cell[aria-expanded="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.attendance-cell span {
+  display: block;
+  white-space: nowrap;
+}
+
+.attendance-cell .add {
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.attendance-flag {
+  color: var(--color-warning-text);
+}
+
+.attendance-days {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attendance-days > li {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.attendance-bar {
+  display: inline-block;
+  width: 80px;
+  height: 8px;
+  margin-right: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+}
+
+.attendance-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+}
+
+.schedule-attendance {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.schedule-person .schedule-attendance {
+  margin: 2px 0 0;
+  font-weight: 400;
+}

@@ -4,7 +4,7 @@ import { workshopErrorMessage } from "../shared/messages";
 import type { ApiRequest, LotLine, PartWithdrawal, StockLocation, WorkshopUser } from "../shared/types";
 import { ApiError } from "../api/errors";
 import { isQueued } from "../api/client";
-import { useQueuedFor, useReloadWhenDelivered } from "../offline/OfflineContext";
+import { useOffline, useReloadWhenDelivered } from "../offline/OfflineContext";
 import { projectJob } from "../offline/projection";
 import type { QueueEntry } from "../offline/queue";
 import { formatLots, lotsToReturn, todayIso, trackingOf } from "../shared/lots";
@@ -154,7 +154,8 @@ function JobView({
   // The text the next save starts from: the server's, then each text sent
   // or kept on the phone. The server keeps both texts when it differs.
   const basedOn = useRef<string>("");
-  const queued = useQueuedFor(jobId);
+  // Its own changes, and the breaks that pause its clock.
+  const queued = useOffline().entries.filter((entry) => entry.target === jobId || entry.kind === "attendance");
   const queuedRef = useRef(queued);
   useEffect(() => {
     queuedRef.current = queued;

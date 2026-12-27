@@ -35,6 +35,7 @@ from app.workshop.models import (
     WorkOrderDB,
     WorkOrderPartPriceDB,
     WorkOrderPhotoDB,
+    WorkDayDB,
     WorkSessionDB,
     WorkshopSettingsDB,
 )
@@ -355,6 +356,8 @@ class RegistryService:
                     (StockCountUnknownDB, StockCountUnknownDB.user_id),
                     (StockCountUnknownDB, StockCountUnknownDB.resolved_by),
                     (WorkSessionDB, WorkSessionDB.user_id),
+                    (WorkDayDB, WorkDayDB.adjusted_by),
+                    (WorkDayDB, WorkDayDB.added_by),
                     (WorkOrderChargeDB, WorkOrderChargeDB.user_id),
                     (WorkOrderPhotoDB, WorkOrderPhotoDB.user_id),
                     (WorkOrderPartPriceDB, WorkOrderPartPriceDB.set_by),

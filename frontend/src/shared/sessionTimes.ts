@@ -11,7 +11,7 @@ export function timeInput(iso: string | null): string {
 }
 
 // A field that was not touched keeps its seconds.
-function typed(value: string, before: string | null): string | null {
+export function typed(value: string, before: string | null): string | null {
   if (value === timeInput(before)) return before;
   const at = new Date(value);
   return value === "" || Number.isNaN(at.getTime()) ? null : at.toISOString();

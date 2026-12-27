@@ -1885,3 +1885,95 @@ class DaySheets(BaseModel):
 class EmailStatus(BaseModel):
     enabled: bool
     mode: str
+
+
+# -------------------------
+# Attendance
+# -------------------------
+
+# The field named date below would hide the type.
+DateOnly = date
+
+
+class AttendancePress(ClockAction):
+    action: Literal["in", "break", "resume", "out"]
+
+
+class WorkBreakTimes(BaseModel):
+    started_at: AwareDatetime
+    ended_at: AwareDatetime | None = None
+
+
+class WorkDayTimes(BaseModel):
+    """A day as corrected. ended_at is left out only while the day is open;
+    giving it ends the day. `breaks` replaces the breaks it had."""
+
+    started_at: AwareDatetime
+    ended_at: AwareDatetime | None = None
+    breaks: list[WorkBreakTimes] = Field(default_factory=list, max_length=20)
+
+
+class WorkDayCreate(WorkDayTimes):
+    # Left out: the caller.
+    user_id: uuid.UUID | None = None
+
+
+class ClockedTimes(WorkDayTimes):
+    """What the clock said before the first correction."""
+
+
+class WorkDayResponse(BaseModel):
+    id: uuid.UUID
+    user_id: uuid.UUID
+    # The workshop's day it started.
+    date: DateOnly
+    started_at: datetime
+    ended_at: datetime | None
+    breaks: list[WorkBreakTimes]
+    break_seconds: int
+    # Without breaks; up to now while open, 0 when "forgotten".
+    present_seconds: int
+    # Of that, on customers' jobs.
+    job_seconds: int
+    flags: list[Literal["forgotten", "long", "no_break"]]
+    clocked: ClockedTimes | None
+    adjusted_at: datetime | None
+    adjusted_by: uuid.UUID | None
+    added_by: uuid.UUID | None
+
+
+class MyAttendance(BaseModel):
+    day: WorkDayResponse | None
+    report_enabled: bool
+
+
+class AttendanceList(BaseModel):
+    people: list[WorkshopUserIdentity]
+    days: list[WorkDayResponse]
+
+
+class StaffReportRow(BaseModel):
+    user_id: uuid.UUID
+    email: str
+    present_seconds: int
+    job_seconds: int
+    other_seconds: int
+    # On jobs while not clocked in; not part of the share.
+    unclocked_job_seconds: int
+    # Days nobody clocked out from; not counted.
+    unfinished_days: int
+    job_share: float | None
+    jobs_done: int
+    # On the finished jobs: the hours billed, and the clock's.
+    billed_hours: Decimal
+    done_seconds: int
+    follow_up: bool
+
+
+class StaffReport(BaseModel):
+    enabled: bool
+    people: list[StaffReportRow]
+
+
+class StaffReportSwitch(BaseModel):
+    enabled: bool

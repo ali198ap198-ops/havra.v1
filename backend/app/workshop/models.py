@@ -879,6 +879,9 @@ class WorkshopSettingsDB(Base):
     free_support_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=10, server_default="10")
     # The clock starts when a technician opens a new job of their own.
     auto_start_clock: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+    # The report of how attendance and jobs compare, per person. Off until
+    # whoever leads the company has informed the staff and turned it on.
+    staff_report_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     # The seller on the customer documents: name, org.nr, VAT number,
     # F-skatt, address, bankgiro, contact and payment terms
     # (billing.COMPANY_FIELDS). NULL: not given; the PDFs then show
@@ -3431,3 +3434,80 @@ class WorkOrderPlannedPartDB(Base):
         nullable=False,
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class WorkDayDB(Base):
+    """A person's day at work, from Stämpla in to Stämpla ut. Attendance
+    only: the time billed on work orders is in work_sessions.
+
+    Each user has at most one open day. `clocked` keeps what the clock said
+    (start, stop and breaks) from the first correction; `added_by` is set
+    on a day nobody clocked, written in afterwards."""
+
+    __tablename__ = "work_days"
+
+    __table_args__ = (
+        UniqueConstraint("id", "tenant_id", name="uq_work_days_id_tenant_id"),
+        CheckConstraint("ended_at IS NULL OR ended_at >= started_at", name="ck_work_days_order"),
+        CheckConstraint("(adjusted_at IS NULL) = (adjusted_by IS NULL)", name="ck_work_days_adjusted"),
+        Index("uq_work_days_open_user", "tenant_id", "user_id", unique=True, postgresql_where=text("ended_at IS NULL")),
+        Index("ix_work_days_tenant_started", "tenant_id", "started_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_work_days_tenant_id_tenants"), nullable=False,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_days_user_id_users"), nullable=False,
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    clocked: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    adjusted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    adjusted_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_days_adjusted_by_users"), nullable=True,
+    )
+    added_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_days_added_by_users"), nullable=True,
+    )
+
+    breaks: Mapped[list["WorkBreakDB"]] = relationship(
+        order_by="WorkBreakDB.started_at", cascade="all, delete-orphan", lazy="selectin",
+        primaryjoin="and_(WorkBreakDB.work_day_id == WorkDayDB.id, WorkBreakDB.tenant_id == WorkDayDB.tenant_id)",
+        foreign_keys="[WorkBreakDB.work_day_id, WorkBreakDB.tenant_id]",
+    )
+
+    @property
+    def open_break(self) -> "WorkBreakDB | None":
+        return next((each for each in self.breaks if each.ended_at is None), None)
+
+
+class WorkBreakDB(Base):
+    """A break (rast) in a day at work; not working time."""
+
+    __tablename__ = "work_breaks"
+
+    __table_args__ = (
+        CheckConstraint("ended_at IS NULL OR ended_at >= started_at", name="ck_work_breaks_order"),
+        ForeignKeyConstraint(
+            ["work_day_id", "tenant_id"], ["work_days.id", "work_days.tenant_id"],
+            name="fk_work_breaks_work_day_same_tenant", ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["paused_order_id", "tenant_id"], ["work_orders.id", "work_orders.tenant_id"],
+            name="fk_work_breaks_paused_order_same_tenant",
+        ),
+        Index("uq_work_breaks_open_day", "work_day_id", unique=True, postgresql_where=text("ended_at IS NULL")),
+        Index("ix_work_breaks_work_day", "work_day_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_work_breaks_tenant_id_tenants"), nullable=False,
+    )
+    work_day_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The job whose clock the break paused, to go on with afterwards.
+    paused_order_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)

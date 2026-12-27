@@ -5,7 +5,7 @@
 // connection was lost while it was being sent (then the server may or may
 // not have it; the same Idempotency-Key makes sending it again safe). The
 // entry's id is that key. Only changes that do not depend on an answer
-// the phone cannot know are queued: the clock, material on a job and
+// the phone cannot know are queued: the clock, clocking in and out, material on a job and
 // material returned, the work text, travel, photos and counted stock.
 // Everything else needs a connection, as before.
 
@@ -25,7 +25,8 @@ export type QueueKind =
   | "return"
   | "charge"
   | "photo"
-  | "count";
+  | "count"
+  | "attendance";
 
 export type QueueEntry = {
   // The Idempotency-Key the change is sent with, every time.
@@ -37,7 +38,8 @@ export type QueueEntry = {
   body: QueuedBody;
   // When the change was made on the phone (milliseconds).
   createdAt: number;
-  // The work order or stock count the change belongs to.
+  // The work order or stock count the change belongs to; "attendance" for
+  // clocking in and out.
   target: string;
   // "pending": waits to be sent. "failed": the server refused it; it
   // stays, with the reason, until the user removes it.
@@ -47,7 +49,7 @@ export type QueueEntry = {
 };
 
 const ID = "([0-9a-f-]{36})";
-const RULES: { kind: QueueKind; method: string; pattern: RegExp; target: "path" | "work_order_id" }[] = [
+const RULES: { kind: QueueKind; method: string; pattern: RegExp; target: "path" | "work_order_id" | "person" }[] = [
   { kind: "start", method: "POST", pattern: new RegExp(`^/workshop/work-orders/${ID}/start$`), target: "path" },
   { kind: "pause", method: "POST", pattern: new RegExp(`^/workshop/work-orders/${ID}/pause$`), target: "path" },
   { kind: "complete", method: "POST", pattern: new RegExp(`^/workshop/work-orders/${ID}/complete$`), target: "path" },
@@ -55,6 +57,7 @@ const RULES: { kind: QueueKind; method: string; pattern: RegExp; target: "path" 
   { kind: "charge", method: "POST", pattern: new RegExp(`^/workshop/work-orders/${ID}/charges$`), target: "path" },
   { kind: "photo", method: "POST", pattern: new RegExp(`^/workshop/work-orders/${ID}/photos$`), target: "path" },
   { kind: "count", method: "POST", pattern: new RegExp(`^/workshop/stock-counts/${ID}/entries$`), target: "path" },
+  { kind: "attendance", method: "POST", pattern: /^\/workshop\/attendance\/clock$/, target: "person" },
   { kind: "withdrawal", method: "POST", pattern: /^\/workshop\/withdrawals$/, target: "work_order_id" },
   { kind: "return", method: "POST", pattern: /^\/workshop\/returns$/, target: "work_order_id" },
 ];
@@ -80,6 +83,7 @@ export function classify(method: string, path: string, body: QueuedBody): { kind
     if (rule.kind === "text" && (!json || !Object.keys(json).every((key) => TEXT_FIELDS.has(key)) || !("work_text" in json))) {
       return null;
     }
+    if (rule.target === "person") return { kind: rule.kind, target: "attendance" };
     if (rule.target === "path") return { kind: rule.kind, target: match[1] ?? "" };
     const target = json?.work_order_id;
     return typeof target === "string" ? { kind: rule.kind, target } : null;
@@ -128,7 +132,7 @@ export function requestOf(entry: QueueEntry): RequestInit {
 /** A press of the clock gets the time it was made, so that sending it
  * later counts from then. */
 export function withPressTime(kind: QueueKind, body: QueuedBody, createdAt: number): QueuedBody {
-  if (kind !== "start" && kind !== "pause" && kind !== "complete") return body;
+  if (kind !== "start" && kind !== "pause" && kind !== "complete" && kind !== "attendance") return body;
   const json = jsonOf(body) ?? {};
   if ("at" in json) return body;
   return { kind: "json", json: { ...json, at: new Date(createdAt).toISOString() } };
@@ -153,6 +157,7 @@ const LABELS: Record<QueueKind, string> = {
   charge: "Resa",
   photo: "Foto",
   count: "Inventering",
+  attendance: "Stämpling",
 };
 
 export function entryLabel(entry: Pick<QueueEntry, "kind">): string {

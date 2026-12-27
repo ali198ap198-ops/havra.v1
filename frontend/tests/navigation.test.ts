@@ -99,7 +99,7 @@ describe("addresses", () => {
     assert.equal(mayOpenOfficeView("viewer", "pyramid"), false);
     assert.equal(mayOpenOfficeView("office", "pyramid"), true);
     assert.equal(mayOpenOfficeView("office", "new"), true);
-    assert.deepEqual(Object.values(OFFICE_PATHS), ["/arbetsordrar", "/schema", "/arbetsordrar/ny", "/kunder", "/maskiner", "/pyramid"]);
+    assert.deepEqual(Object.values(OFFICE_PATHS), ["/arbetsordrar", "/schema", "/tidrapport", "/arbetsordrar/ny", "/kunder", "/maskiner", "/pyramid"]);
   });
 
   it("shows each role only its own groups of Inställningar", () => {

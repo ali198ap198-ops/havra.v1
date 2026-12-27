@@ -344,6 +344,18 @@ CASES = {
         set(TENANT_ROLES),
         lambda s: ("get", f"/workshop/stock-counts/{uuid.uuid4()}/report.csv", None),
     ),
+    "clock in": (
+        {ADMIN, OFFICE, WAREHOUSE, TECH},
+        lambda s: ("post", "/workshop/attendance/clock", {"action": "in"}),
+    ),
+    "everyone's hours for the wages": (
+        {ADMIN, OFFICE},
+        lambda s: ("get", "/workshop/attendance/days.csv?from=2026-12-21&to=2026-12-27", None),
+    ),
+    "turn on the work report": (
+        {ADMIN},
+        lambda s: ("put", "/workshop/attendance/report", {"enabled": True}),
+    ),
     "view the ERP settings": (
         {ADMIN, OFFICE},
         lambda s: ("get", "/workshop/integration/settings", None),

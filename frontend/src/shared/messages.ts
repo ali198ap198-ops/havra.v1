@@ -28,6 +28,18 @@ const BACKEND_MESSAGES: Record<string, string> = {
   "Machine not found": "Maskinen hittades inte.",
   "The work order is already invoiced": "Arbetsordern är redan fakturerad.",
   "The work order is already completed": "Arbetsordern är redan klar.",
+  // Attendance.
+  "You are not clocked in": "Du är inte instämplad. Stämpla in först.",
+  "Only the office can change someone else's time": "Bara kontoret kan ändra någon annans tid.",
+  "The day must end after it starts": "Dagen måste sluta efter att den började.",
+  "The time cannot be in the future": "Tiden kan inte ligga framåt i tiden.",
+  "A day at work is at most 24 hours": "En arbetsdag kan vara högst 24 timmar. Kontrollera datumet.",
+  "The time overlaps another day of the same person": "Tiden krockar med en annan stämplad tid för samma person.",
+  "Give when the day ended": "Ange när dagen slutade.",
+  "Breaks must be within the day and not overlap": "Rasterna måste ligga inom dagen och får inte gå i varandra.",
+  "The period is at most 92 days": "Perioden kan vara högst 92 dagar.",
+  "The period ends before it starts": "Perioden slutar innan den börjar.",
+  "Work day not found": "Dagen hittades inte. Den kan vara borttagen.",
   // Corrected work sessions.
   "Work session not found": "Arbetspasset hittades inte.",
   "The work session is someone else's": "Du kan bara ändra dina egna arbetspass.",

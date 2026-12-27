@@ -65,6 +65,7 @@ planner = require_workshop_permission(Permission.MANAGE_WORK_ORDERS, Permission.
 invoicer = require_workshop_permission(Permission.INVOICE)
 # The company's details and logo: whoever leads the company.
 company_manager = require_workshop_permission(Permission.MANAGE_COMPANY)
+staff_leader = require_workshop_permission(Permission.VIEW_STAFF_REPORT)
 registry_manager = require_workshop_permission(Permission.MANAGE_REGISTRY)
 parts_manager = require_workshop_permission(Permission.MANAGE_PARTS)
 goods_receiver = require_workshop_permission(Permission.RECEIVE_GOODS)

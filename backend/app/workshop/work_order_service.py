@@ -48,6 +48,7 @@ from app.workshop.models import (
     WorkOrderTextVersionDB,
     WorkSessionDB,
 )
+from app.workshop.work_breaks import end_break
 from app.workshop.field_service import charges_of, machine_history, photos_of
 from app.workshop.stock_service import net_lot_quantities, net_quantities
 
@@ -502,6 +503,8 @@ class WorkOrderService:
         person's sessions never overlap."""
         try:
             pressed = action_time(at)
+            # Whoever starts a job is no longer on a break.
+            end_break(db, tenant_id, user_id, pressed)
             elsewhere = db.scalar(
                 select(WorkSessionDB.work_order_id).where(
                     WorkSessionDB.tenant_id == tenant_id,
@@ -548,6 +551,25 @@ class WorkOrderService:
         except Exception:
             db.rollback()
             raise
+
+    @staticmethod
+    def stop_running(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, at: datetime) -> uuid.UUID | None:
+        """Pause the job whose clock the user has running, if any, in the
+        caller's transaction. Returns the job."""
+        order_id = db.scalar(select(WorkSessionDB.work_order_id).where(
+            WorkSessionDB.tenant_id == tenant_id, WorkSessionDB.user_id == user_id,
+            WorkSessionDB.started_at.is_not(None), WorkSessionDB.ended_at.is_(None),
+        ))
+        if order_id is None:
+            return None
+        order = get_work_order(db, tenant_id, order_id, lock=True)
+        running = order.running_session
+        if running is None or running.user_id != user_id:
+            return None
+        _stop_clock(db, order, at)
+        if order.status == "in_progress":
+            order.status = "paused"
+        return order_id
 
     @staticmethod
     def start_phone_call(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, role: str, data) -> WorkOrderDB:

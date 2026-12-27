@@ -1,4 +1,4 @@
-import { useMemo, useState, type DragEvent } from "react";
+import { useEffect, useEffectEvent, useMemo, useState, type DragEvent } from "react";
 import { Link } from "react-router";
 import { ChevronLeft, ChevronRight, Mail } from "lucide-react";
 import { useApiQuery } from "../api/query";
@@ -6,6 +6,8 @@ import { jobPath } from "../app/navigation";
 import { workshopErrorMessage } from "../shared/messages";
 import { PRIORITY_LABELS, flagsPriority, isClosed, STATUS_LABELS } from "../shared/jobLogic";
 import { addDays, todayIso } from "../shared/lots";
+import { breaksText, currentDay, daySpan, daysPath, statusNow, type AttendanceList } from "../shared/attendance";
+import "../shared/attendance.css";
 import { personName } from "../shared/utils";
 import type { UserRole } from "../shared/roles";
 import type { ApiRequest } from "../shared/types";
@@ -54,6 +56,21 @@ function SchedulePanel({ apiRequest, role, canPlan, jobs, machines, customers, t
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const email = useApiQuery<EmailStatus>("/workshop/email-status");
+
+  // Who is in, on a break or gone: for whoever plans the work. Fetched
+  // again every minute, since nothing here changes when they clock in.
+  const times = useApiQuery<AttendanceList>(canPlan ? daysPath(start, addDays(start, 6)) : null);
+  const todays = useApiQuery<AttendanceList>(canPlan ? daysPath(addDays(today, -1), today) : null);
+  const [now, setNow] = useState(() => Date.now());
+  const refresh = useEffectEvent(() => {
+    setNow(Date.now());
+    times.reload();
+    todays.reload();
+  });
+  useEffect(() => {
+    const timer = setInterval(() => refresh(), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const machineById = useMemo(() => new Map(machines.map((m) => [m.id, m])), [machines]);
   const customerById = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
@@ -190,6 +207,26 @@ function SchedulePanel({ apiRequest, role, canPlan, jobs, machines, customers, t
       </li>
     );
   };
+
+  const personStatus = (id: string) => {
+    const { text, state } = statusNow(currentDay(todays.data?.days ?? [], id, today), now);
+    return (
+      <span className="schedule-attendance">
+        <span className={`attendance-dot ${state}`} aria-hidden="true" />
+        {text}
+      </span>
+    );
+  };
+  // When they were at work that day, with their breaks.
+  const dayTimes = (id: string, date: string) =>
+    (times.data?.days ?? [])
+      .filter((each) => each.user_id === id && each.date === date)
+      .map((each) => (
+        <span key={each.id} className="schedule-attendance">
+          {daySpan(each)}
+          {each.breaks.length > 0 && ` · ${breaksText(each)}`}
+        </span>
+      ));
 
   const canMail = canPlan && email.data?.enabled !== false;
 
@@ -328,6 +365,7 @@ function SchedulePanel({ apiRequest, role, canPlan, jobs, machines, customers, t
                 <tr key={row.id || "none"} className={row.id === UNASSIGNED ? "unassigned" : undefined}>
                   <th scope="row" className="schedule-person">
                     {row.name}
+                    {row.id !== UNASSIGNED && todays.data && personStatus(row.id)}
                   </th>
                   {days.map((day) => {
                     const key = cellKey(row.id, day);
@@ -339,6 +377,7 @@ function SchedulePanel({ apiRequest, role, canPlan, jobs, machines, customers, t
                         aria-label={`${row.name}, ${dayLabel(day)}`}
                         {...dropProps(key, { person: row.id, day })}
                       >
+                        {dayTimes(row.id, day)}
                         <ul>{list.map((job) => chip(job))}</ul>
                       </td>
                     );
