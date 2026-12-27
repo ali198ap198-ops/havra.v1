@@ -131,6 +131,7 @@ class RegistryService:
             hourly_rate=data.hourly_rate,
             parts_discount_percent=data.parts_discount_percent,
             terms=_clean(data.terms),
+            distance_km=data.distance_km,
         )
         db.add(customer)
         commit(db, CUSTOMER_NUMBER_INDEX, CUSTOMER_NUMBER_EXISTS)
@@ -153,7 +154,7 @@ class RegistryService:
             for field in ("name", "customer_number", "phone", "address", "email", "org_number", "terms"):
                 if field in fields:
                     values[field] = _clean(getattr(data, field))
-            for field in ("hourly_rate", "parts_discount_percent"):
+            for field in ("hourly_rate", "parts_discount_percent", "distance_km"):
                 if field in fields:
                     values[field] = getattr(data, field)
             changes = _apply(customer, values)

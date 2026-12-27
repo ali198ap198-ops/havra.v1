@@ -5,7 +5,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.workshop import documents, emailing, part_images, schemas
+from app.workshop import backorders, documents, emailing, part_images, schemas
 from app.workshop.downloads import attachment
 from app.workshop.dependencies import (
     WorkshopActor,
@@ -15,7 +15,7 @@ from app.workshop.dependencies import (
     viewer,
     work_order_manager,
 )
-from app.workshop.field_service import field_service
+from app.workshop.field_service import field_service, service_kit
 from app.workshop.work_order_service import billing_check, work_order_service
 
 
@@ -211,7 +211,9 @@ def add_charge(
     db: Session = Depends(get_db),
     actor: WorkshopActor = Depends(job_editor),
 ):
-    """Travel time (hours), a call-out or mileage (kilometres)."""
+    """Travel time (hours), a call-out, mileage (kilometres), or a visit
+    with the service van (service_trip, kilometres one way), which becomes
+    a call-out or mileage by the company's rule."""
     return field_service.add_charge(db, actor.tenant_id, work_order_id, actor.user_id, actor.role, data)
 
 
@@ -304,3 +306,76 @@ def remove_photo(
 ):
     field_service.remove_photo(db, actor.tenant_id, work_order_id, photo_id, actor.user_id, actor.role)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# -------------------------
+# What the invoice waits for, and the service kit
+# -------------------------
+
+@router.post(
+    "/{work_order_id}/invoice-holds",
+    response_model=schemas.WorkOrderDetail,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_invoice_hold(
+    work_order_id: uuid.UUID,
+    data: schemas.InvoiceHoldCreate,
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(job_editor),
+):
+    """The invoice waits for another company's (lego, or a part without a
+    price): the order cannot be marked invoiced until it is released."""
+    backorders.add_hold(db, actor.tenant_id, work_order_id, actor.user_id, actor.role, data)
+    return work_order_service.detail(db, actor.tenant_id, work_order_id)
+
+
+@router.post("/{work_order_id}/invoice-holds/{hold_id}/release", response_model=schemas.WorkOrderDetail)
+def release_invoice_hold(
+    work_order_id: uuid.UUID,
+    hold_id: uuid.UUID,
+    data: schemas.InvoiceHoldRelease,
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(work_order_manager),
+):
+    """The supplier's invoice has come; `price` adds a row the customer pays."""
+    backorders.release_hold(db, actor.tenant_id, work_order_id, hold_id, actor.user_id, data)
+    return work_order_service.detail(db, actor.tenant_id, work_order_id)
+
+
+@router.post(
+    "/{work_order_id}/backorders",
+    response_model=schemas.WorkOrderDetail,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_backorder(
+    work_order_id: uuid.UUID,
+    data: schemas.BackorderCreate,
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(job_editor),
+):
+    """The job needs a part that must be ordered (orderlagd). It shows among
+    the purchase suggestions and goes to the job when it is received."""
+    backorders.add_backorder(db, actor.tenant_id, work_order_id, actor.user_id, actor.role, data)
+    return work_order_service.detail(db, actor.tenant_id, work_order_id)
+
+
+@router.delete("/{work_order_id}/backorders/{line_id}", response_model=schemas.WorkOrderDetail)
+def cancel_backorder(
+    work_order_id: uuid.UUID,
+    line_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(job_editor),
+):
+    backorders.cancel_backorder(db, actor.tenant_id, work_order_id, line_id, actor.user_id, actor.role)
+    return work_order_service.detail(db, actor.tenant_id, work_order_id)
+
+
+@router.get("/{work_order_id}/service-kit", response_model=schemas.ServiceKit | None)
+def get_service_kit(
+    work_order_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(viewer),
+):
+    """The parts the last service of the same kind used on the machine, else
+    on one of the same model; null when there is none."""
+    return service_kit(db, actor.tenant_id, work_order_id)

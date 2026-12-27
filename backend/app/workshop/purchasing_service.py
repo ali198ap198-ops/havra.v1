@@ -3,7 +3,8 @@
 A purchase suggestion is computed, never stored: a part with a minimum
 level whose stock plus what is already on order falls below it is
 suggested up to its maximum level (twice the minimum when no maximum is
-set). Orders are drafted, sent ("ordered"), and received with ordinary
+set), and a part that work orders wait for (orderlagd) at least by what
+is not on its way yet. Orders are drafted, sent ("ordered"), and received with ordinary
 receipts that name an order line (stock_service); the line's received
 quantity grows with each receipt and the order becomes "received" when
 every line has arrived in full, or when the rest is written off.
@@ -17,7 +18,7 @@ import uuid
 from decimal import ROUND_CEILING, Decimal
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.audit.service import AuditAction, record
@@ -27,6 +28,7 @@ from app.workshop.models import (
     PurchaseOrderDB,
     PurchaseOrderLineDB,
     SupplierDB,
+    WorkOrderBackorderDB,
 )
 
 
@@ -89,6 +91,18 @@ def on_order(db: Session, tenant_id: uuid.UUID) -> dict[uuid.UUID, Decimal]:
     return {part_id: Decimal(quantity) for part_id, quantity in rows}
 
 
+def waiting_for_orders(db: Session, tenant_id: uuid.UUID) -> dict[uuid.UUID, Decimal]:
+    """Per part: what work orders wait for and has not been received."""
+    rows = db.execute(
+        select(WorkOrderBackorderDB.part_id,
+               func.sum(WorkOrderBackorderDB.quantity - WorkOrderBackorderDB.received_quantity))
+        .where(WorkOrderBackorderDB.tenant_id == tenant_id, WorkOrderBackorderDB.cancelled_at.is_(None),
+               WorkOrderBackorderDB.received_quantity < WorkOrderBackorderDB.quantity)
+        .group_by(WorkOrderBackorderDB.part_id)
+    ).all()
+    return {part_id: Decimal(quantity) for part_id, quantity in rows}
+
+
 def _round_up(quantity: Decimal, whole: bool) -> Decimal:
     if whole:
         return quantity.to_integral_value(rounding=ROUND_CEILING)
@@ -143,25 +157,30 @@ class PurchasingService:
 
     @staticmethod
     def suggestions(db: Session, tenant_id: uuid.UUID) -> list[dict]:
-        """Parts to order: stock plus what is on order is below the
-        minimum level. Suggested up to the maximum level (or twice the
-        minimum), grouped by supplier in the list's order."""
+        """Parts to order: stock plus what is on order, less what work
+        orders wait for, is below the minimum level. Suggested up to the
+        maximum level (or twice the minimum), and never less than what the
+        work orders wait for beyond what is on order; grouped by supplier in
+        the list's order."""
         ordered = on_order(db, tenant_id)
+        waiting = waiting_for_orders(db, tenant_id)
         suppliers = {s.id: s for s in db.scalars(select(SupplierDB).where(SupplierDB.tenant_id == tenant_id))}
         rows = []
         parts = db.scalars(
             select(PartDB)
-            .where(PartDB.tenant_id == tenant_id, PartDB.min_level.is_not(None))
+            .where(PartDB.tenant_id == tenant_id, or_(PartDB.min_level.is_not(None), PartDB.id.in_(list(waiting))))
             .options(selectinload(PartDB.balances))
         )
         for part in parts:
             stock = part.stock_quantity
             coming = ordered.get(part.id, Decimal("0"))
-            available = stock + coming
-            if available >= part.min_level:
-                continue
-            target = part.max_level if part.max_level is not None else part.min_level * 2
-            quantity = _round_up(max(target - available, Decimal("0")), part.whole_units)
+            for_orders = waiting.get(part.id, Decimal("0"))
+            needed = max(for_orders - coming, Decimal("0"))
+            available = stock + coming - for_orders
+            if part.min_level is not None and available < part.min_level:
+                target = part.max_level if part.max_level is not None else part.min_level * 2
+                needed = max(needed, target - available)
+            quantity = _round_up(needed, part.whole_units)
             if quantity <= 0:
                 continue
             supplier = suppliers.get(part.supplier_id)
@@ -172,6 +191,7 @@ class PurchasingService:
                 "unit": part.unit,
                 "stock": stock,
                 "on_order": coming,
+                "for_orders": for_orders,
                 "min_level": part.min_level,
                 "max_level": part.max_level,
                 "suggested_quantity": quantity,

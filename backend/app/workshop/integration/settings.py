@@ -70,6 +70,8 @@ class InvoiceMapping(BaseModel):
     travel_article: ArticleCode
     callout_article: ArticleCode
     mileage_article: ArticleCode
+    # A default, since settings saved before it existed do not have it.
+    external_article: ArticleCode = "LEGO"
 
 
 class IntegrationConfig(BaseModel):

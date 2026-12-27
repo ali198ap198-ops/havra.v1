@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.workshop import refill_service, schemas
-from app.workshop.dependencies import WorkshopActor, parts_manager, viewer, work_order_manager
+from app.workshop.dependencies import WorkshopActor, parts_manager, planner, viewer
 
 
 router = APIRouter()
@@ -52,7 +52,7 @@ def put_planned_parts(
     work_order_id: uuid.UUID,
     data: schemas.PlannedPartsUpdate,
     db: Session = Depends(get_db),
-    actor: WorkshopActor = Depends(work_order_manager),
+    actor: WorkshopActor = Depends(planner),
 ):
     return refill_service.replace_planned_parts(
         db, actor.tenant_id, actor.user_id, work_order_id, [(line.part_id, line.quantity) for line in data.lines],

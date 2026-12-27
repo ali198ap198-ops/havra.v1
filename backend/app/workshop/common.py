@@ -18,8 +18,9 @@ from app.security.permissions import Permission, has_permission
 from app.workshop.models import PartDB, WorkOrderDB
 
 
-# A completed or invoiced work order accepts no more material or time.
-CLOSED_STATUSES = ("completed", "invoiced")
+# A completed or invoiced work order accepts no more material or time, nor
+# does a support call closed without an invoice.
+CLOSED_STATUSES = ("completed", "invoiced", "no_charge")
 WORK_ORDER_CLOSED = "The work order is completed. Reopen it first."
 
 CONFLICTS_WITH_EXISTING = "The change conflicts with existing data"

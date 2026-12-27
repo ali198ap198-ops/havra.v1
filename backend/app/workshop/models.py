@@ -37,11 +37,17 @@ QUANTITY = Numeric(12, 3)
 
 WORK_ORDER_PRIORITIES = ("low", "normal", "high", "urgent")
 # Time and travel on a work order besides the clock: hours of travel,
-# call-outs, and kilometres driven.
-CHARGE_KINDS = ("travel_time", "callout", "mileage")
+# call-outs, and kilometres driven; and work done by another company
+# (legoarbete), which the office prices row by row.
+CHARGE_KINDS = ("travel_time", "callout", "mileage", "external")
 PHOTO_KINDS = ("damage", "nameplate", "finished", "other")
 # Rows of a frozen invoice basis: the labour, each travel row, each part.
 INVOICE_LINE_KINDS = ("labor",) + CHARGE_KINDS + ("part",)
+
+
+# "job": an ordinary work order. "phone_support": started by a call from a
+# customer; a short one is closed without an invoice.
+WORK_ORDER_KINDS = ("job", "phone_support")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -104,9 +110,10 @@ class WorkOrderDB(Base):
         ),
         CheckConstraint(
             "status IN ('open', 'in_progress', 'paused', 'completed', "
-            "'invoiced')",
+            "'invoiced', 'no_charge')",
             name="ck_work_orders_status",
         ),
+        CheckConstraint(_in("kind", WORK_ORDER_KINDS), name="ck_work_orders_kind"),
         CheckConstraint(
             "priority IN ('low', 'normal', 'high', 'urgent')",
             name="ck_work_orders_priority",
@@ -123,6 +130,21 @@ class WorkOrderDB(Base):
             ["machine_id", "tenant_id"],
             ["machines.id", "machines.tenant_id"],
             name="fk_work_orders_machine_same_tenant",
+        ),
+        ForeignKeyConstraint(
+            ["customer_id", "tenant_id"],
+            ["customers.id", "customers.tenant_id"],
+            name="fk_work_orders_customer_same_tenant",
+        ),
+        ForeignKeyConstraint(
+            ["campaign_id", "tenant_id"],
+            ["campaigns.id", "campaigns.tenant_id"],
+            name="fk_work_orders_campaign_same_tenant",
+        ),
+        ForeignKeyConstraint(
+            ["interrupted_order_id", "tenant_id"],
+            ["work_orders.id", "work_orders.tenant_id"],
+            name="fk_work_orders_interrupted_same_tenant",
         ),
     )
 
@@ -167,6 +189,16 @@ class WorkOrderDB(Base):
         UUID(as_uuid=True),
         nullable=True,
     )
+
+    # The customer of an order without a machine (a support call). With a
+    # machine, its owner is the customer.
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, default="job", server_default="job")
+    # The job whose clock a call paused, to go back to when it ends.
+    interrupted_order_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    # The campaign whose discount the order has. A campaign's terms never
+    # change once made, so the order needs no copy of them.
+    campaign_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
     # The technician the job is assigned to.
     assigned_to: Mapped[uuid.UUID | None] = mapped_column(
@@ -244,6 +276,34 @@ class WorkOrderDB(Base):
         foreign_keys="[WorkSessionDB.work_order_id, WorkSessionDB.tenant_id]",
         viewonly=True,
     )
+
+    # What the invoice waits for: suppliers' invoices, and parts on order.
+    invoice_holds: Mapped[list["WorkOrderInvoiceHoldDB"]] = relationship(
+        lazy="selectin",
+        order_by="WorkOrderInvoiceHoldDB.created_at",
+        primaryjoin="and_(WorkOrderInvoiceHoldDB.work_order_id == WorkOrderDB.id, "
+                    "WorkOrderInvoiceHoldDB.tenant_id == WorkOrderDB.tenant_id)",
+        foreign_keys="[WorkOrderInvoiceHoldDB.work_order_id, WorkOrderInvoiceHoldDB.tenant_id]",
+        viewonly=True,
+    )
+    backorders: Mapped[list["WorkOrderBackorderDB"]] = relationship(
+        lazy="selectin",
+        order_by="WorkOrderBackorderDB.created_at",
+        primaryjoin="and_(WorkOrderBackorderDB.work_order_id == WorkOrderDB.id, "
+                    "WorkOrderBackorderDB.tenant_id == WorkOrderDB.tenant_id)",
+        foreign_keys="[WorkOrderBackorderDB.work_order_id, WorkOrderBackorderDB.tenant_id]",
+        viewonly=True,
+    )
+
+    @property
+    def open_holds(self) -> int:
+        """Suppliers' invoices the order still waits for."""
+        return sum(1 for hold in self.invoice_holds if hold.released_at is None)
+
+    @property
+    def open_backorders(self) -> int:
+        """Parts on order that have not all arrived."""
+        return sum(1 for line in self.backorders if line.outstanding > 0)
 
     @property
     def running_session(self) -> "WorkSessionDB | None":
@@ -326,9 +386,142 @@ class WorkSessionDB(Base):
         return self.started_at is not None and self.ended_at is None
 
 
+class CampaignDB(Base):
+    """A discount for orders booked during a period, e.g. "Vinterkampanj"
+    10 % until the end of February. Its terms never change once made; it is
+    archived to end it early."""
+
+    __tablename__ = "campaigns"
+
+    __table_args__ = (
+        UniqueConstraint("id", "tenant_id", name="uq_campaigns_id_tenant"),
+        CheckConstraint("percent > 0 AND percent <= 100", name="ck_campaigns_percent"),
+        CheckConstraint("ends_on >= starts_on", name="ck_campaigns_period"),
+        CheckConstraint("on_labor OR on_parts", name="ck_campaigns_applies"),
+        CheckConstraint("btrim(name) <> ''", name="ck_campaigns_name"),
+        Index("ix_campaigns_tenant", "tenant_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_campaigns_tenant_id_tenants"), nullable=False,
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
+    # Both days included; compared with the day the order was made.
+    starts_on: Mapped[date] = mapped_column(Date, nullable=False)
+    ends_on: Mapped[date] = mapped_column(Date, nullable=False)
+    on_labor: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    on_parts: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_campaigns_created_by_users"), nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class WorkOrderInvoiceHoldDB(Base):
+    """Something the invoice waits for: another company's invoice for work
+    or parts on the order. While one is open the order cannot be marked
+    invoiced."""
+
+    __tablename__ = "work_order_invoice_holds"
+
+    __table_args__ = (
+        CheckConstraint("btrim(supplier) <> ''", name="ck_work_order_invoice_holds_supplier"),
+        CheckConstraint(
+            "(released_at IS NULL) = (released_by IS NULL)", name="ck_work_order_invoice_holds_released",
+        ),
+        ForeignKeyConstraint(
+            ["work_order_id", "tenant_id"],
+            ["work_orders.id", "work_orders.tenant_id"],
+            name="fk_work_order_invoice_holds_work_order_same_tenant",
+        ),
+        Index("ix_work_order_invoice_holds_work_order", "work_order_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_work_order_invoice_holds_tenant_id_tenants"),
+        nullable=False,
+    )
+    work_order_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    # Whose invoice, and what for: "AC-firman", "tömning av AC-system".
+    supplier: Mapped[str] = mapped_column(String(255), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_order_invoice_holds_created_by_users"),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    released_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_order_invoice_holds_released_by_users"),
+        nullable=True,
+    )
+
+
+class WorkOrderBackorderDB(Base):
+    """A part ordered home for a job (orderlagd): it is not in stock and not
+    on the job yet. When the part is received it goes into stock and, in the
+    same transaction, out to the job."""
+
+    __tablename__ = "work_order_backorders"
+
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="ck_work_order_backorders_quantity"),
+        CheckConstraint(
+            "received_quantity >= 0 AND received_quantity <= quantity",
+            name="ck_work_order_backorders_received",
+        ),
+        ForeignKeyConstraint(
+            ["work_order_id", "tenant_id"],
+            ["work_orders.id", "work_orders.tenant_id"],
+            name="fk_work_order_backorders_work_order_same_tenant",
+        ),
+        ForeignKeyConstraint(
+            ["part_id", "tenant_id"],
+            ["parts.id", "parts.tenant_id"],
+            name="fk_work_order_backorders_part_same_tenant",
+        ),
+        Index("ix_work_order_backorders_work_order", "work_order_id"),
+        Index("ix_work_order_backorders_part", "part_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_work_order_backorders_tenant_id_tenants"),
+        nullable=False,
+    )
+    work_order_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    part_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(QUANTITY, nullable=False)
+    received_quantity: Mapped[Decimal] = mapped_column(
+        QUANTITY, nullable=False, default=Decimal("0"), server_default="0",
+    )
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_order_backorders_created_by_users"),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+    # Not needed any more; what had arrived stays on the job.
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    @property
+    def outstanding(self) -> Decimal:
+        return Decimal("0") if self.cancelled_at is not None else self.quantity - self.received_quantity
+
+
 class WorkOrderChargeDB(Base):
     """Travel and call-outs on a work order, besides the clock: hours of
-    travel (travel_time), call-outs (callout) or kilometres (mileage)."""
+    travel (travel_time), call-outs (callout) or kilometres (mileage); and
+    another company's work billed on (external)."""
 
     __tablename__ = "work_order_charges"
 
@@ -354,6 +547,8 @@ class WorkOrderChargeDB(Base):
     # Hours, call-outs or kilometres, by kind.
     quantity: Mapped[Decimal] = mapped_column(Numeric(8, 2), nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The day of a call-out or a drive: one call-out fee per customer and day.
+    trip_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     # The office's price for this row. NULL: the company's price for the kind.
     unit_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -471,6 +666,7 @@ class CustomerDB(Base):
             "parts_discount_percent >= 0 AND parts_discount_percent <= 100",
             name="ck_customers_parts_discount_percent",
         ),
+        CheckConstraint("distance_km IS NULL OR distance_km > 0", name="ck_customers_distance_km"),
         CheckConstraint(
             "customer_number IS NULL OR (customer_number = btrim(customer_number) AND customer_number <> '')",
             name="ck_customers_customer_number",
@@ -525,6 +721,9 @@ class CustomerDB(Base):
     parts_discount_percent: Mapped[Decimal] = mapped_column(
         Numeric(5, 2), nullable=False, default=Decimal("0"), server_default="0",
     )
+
+    # One way from the workshop, for the service van's fee.
+    distance_km: Mapped[Decimal | None] = mapped_column(Numeric(6, 1), nullable=True)
 
     # Agreed terms, e.g. a service agreement or payment terms, shown to the
     # office on the invoice basis.
@@ -627,6 +826,15 @@ class WorkshopSettingsDB(Base):
         CheckConstraint("callout_fee IS NULL OR callout_fee >= 0", name="ck_workshop_settings_callout_fee"),
         CheckConstraint("mileage_rate IS NULL OR mileage_rate >= 0", name="ck_workshop_settings_mileage_rate"),
         CheckConstraint("vat_percent >= 0 AND vat_percent <= 100", name="ck_workshop_settings_vat_percent"),
+        CheckConstraint("callout_radius_km >= 0", name="ck_workshop_settings_callout_radius_km"),
+        CheckConstraint(
+            "parts_markup_percent IS NULL OR parts_markup_percent >= 0",
+            name="ck_workshop_settings_parts_markup_percent",
+        ),
+        CheckConstraint(
+            "free_support_minutes >= 0 AND free_support_minutes <= 240",
+            name="ck_workshop_settings_free_support_minutes",
+        ),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(
@@ -641,6 +849,18 @@ class WorkshopSettingsDB(Base):
     # Per kilometre.
     mileage_rate: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     vat_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
+    # Within this distance one way a visit costs the call-out fee, once per
+    # customer and day; beyond it, the kilometres there and back.
+    callout_radius_km: Mapped[Decimal] = mapped_column(
+        Numeric(6, 1), nullable=False, default=Decimal("50"), server_default="50",
+    )
+    # Added to the purchase price of a part that has no sales price when it
+    # is received. NULL: the office prices it.
+    parts_markup_percent: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
+    # A support call of at most this many minutes is not invoiced.
+    free_support_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=10, server_default="10")
+    # The clock starts when a technician opens a new job of their own.
+    auto_start_clock: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     # The seller on the customer documents: name, org.nr, VAT number,
     # F-skatt, address, bankgiro, contact and payment terms
     # (billing.COMPANY_FIELDS). NULL: not given; the PDFs then show

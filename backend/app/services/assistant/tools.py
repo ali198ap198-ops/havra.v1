@@ -48,7 +48,7 @@ OFFICE_ONLY = "Den uppgiften finns bara för kontoret och administratören."
 
 STATUS_TEXT = {
     "open": "ej påbörjad", "in_progress": "pågår", "paused": "pausad",
-    "completed": "klar att fakturera", "invoiced": "fakturerad",
+    "completed": "klar att fakturera", "invoiced": "fakturerad", "no_charge": "avslutad utan faktura",
 }
 
 

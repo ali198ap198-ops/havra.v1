@@ -68,6 +68,7 @@ _PART_FIELDS = by_name(PART_FIELDS)
 _LINE_ARTICLE = {
     "labor": "labor_article", "travel_time": "travel_article",
     "callout": "callout_article", "mileage": "mileage_article",
+    "external": "external_article",
 }
 _FILE_NAME_PARTS = {"customers": "kunder", "parts": "artiklar", "invoices": "fakturaunderlag"}
 
