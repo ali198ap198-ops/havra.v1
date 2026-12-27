@@ -55,7 +55,7 @@ function LoginPage({ session, onSignedIn }: Props) {
 
   if (forgot) {
     return (
-      <div className="login-page">
+      <main className="login-page">
         <div className="login-card">
           <BrandMark size={42} />
           <h1>Nytt lösenord</h1>
@@ -70,12 +70,12 @@ function LoginPage({ session, onSignedIn }: Props) {
             <a href="mailto:kontakta@havra.se">kontakta@havra.se</a>.
           </p>
         </div>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="login-page">
+    <main className="login-page">
       <form className="login-card" onSubmit={(event) => void submit(event)}>
         <BrandMark size={42} />
         <h1>{APP_NAME}</h1>
@@ -132,7 +132,7 @@ function LoginPage({ session, onSignedIn }: Props) {
           Har ni inget konto? <a href={SIGNUP_URL}>Kom igång</a>
         </p>
       </form>
-    </div>
+    </main>
   );
 }
 
