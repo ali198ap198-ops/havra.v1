@@ -192,15 +192,18 @@ label.settings-row:hover {
   .settings-nav > a {
     padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-sm);
-    color: var(--color-nav-text);
+    color: var(--color-text-soft);
     font-weight: 600;
     text-decoration: none;
   }
 
-  .settings-nav > a:hover,
+  .settings-nav > a:hover {
+    background: var(--color-surface-sunken);
+  }
+
   .settings-nav > a[aria-current] {
-    background: var(--color-nav-active);
-    color: var(--color-nav-text-active);
+    background: var(--color-accent-soft);
+    color: var(--color-accent-soft-text);
   }
 
   .settings-back {

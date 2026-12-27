@@ -49,6 +49,14 @@ test('listan på datorn leder till varje grupp, och valen sparas på enheten', a
   await list.getByRole('link', { name: 'Lager och inventering' }).click()
   await expect(page).toHaveURL(/#lager$/)
   await expect(page.locator('#lager')).toBeInViewport()
+  const marked = list.locator('[aria-current]')
+  await expect(marked).toHaveText('Lager och inventering')
+  // The mark follows the scrolling.
+  await page.mouse.move(700, 400)
+  await page.mouse.wheel(0, 5000)
+  await expect(marked).toHaveText('Om Havra och juridik')
+  await page.mouse.wheel(0, -5000)
+  await expect(marked).toHaveText('Mitt konto')
 
   await page.getByRole('switch', { name: /Blindräkning som standard/ }).check()
   await page.getByLabel('Startsida').selectOption({ label: 'Schema' })
