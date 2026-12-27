@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { pyramidPath, pyramidSection, type PyramidSection } from "../app/navigation";
 import { Download, FileUp, RefreshCw, Send } from "lucide-react";
+import { APP_NAME } from "../shared/appName";
 import { workshopErrorMessage } from "../shared/messages";
 import { saveFile } from "../shared/download";
 import type { ApiRequest, WorkshopUser } from "../shared/types";
@@ -22,6 +23,7 @@ import {
   settingsForm,
   settingsPayload,
   stockDiffText,
+  goodRows,
   trialMatches,
   type ErpEntity,
   type ErpProfile,
@@ -35,6 +37,7 @@ import {
   type StockComparison,
 } from "./erpLogic";
 import type { Person } from "../shared/jobTypes";
+import DataTable from "../shared/DataTable";
 
 type Props = {
   apiRequest: ApiRequest;
@@ -279,6 +282,9 @@ function ImportForm({
   // The input is replaced to clear it after an import.
   const [inputKey, setInputKey] = useState(0);
 
+  const tried = trialMatches(run, entity, file);
+  const rows = tried ? goodRows(run) : { good: 0, bad: 0 };
+
   async function send(dryRun: boolean) {
     if (!file) return;
     setBusy(true);
@@ -287,6 +293,8 @@ function ImportForm({
       const form = new FormData();
       form.append("file", file);
       form.append("dry_run", dryRun ? "true" : "false");
+      // The trial says which rows have errors; the good ones can go in without them.
+      form.append("skip_errors", dryRun || rows.bad > 0 ? "true" : "false");
       const result = (await apiRequest(`${BASE}/import/${entity}`, { method: "POST", body: form })) as IntegrationRunDetail;
       setRun(result);
       onChanged();
@@ -301,13 +309,13 @@ function ImportForm({
     }
   }
 
-  const tried = trialMatches(run, entity, file);
   return (
     <section className="job-card job-form">
       <h2>Importera från Pyramid</h2>
       <p className="job-note">
         Kunder hittas på kundnummer (en kund utan nummer med samma namn kopplas), artiklar på artikelnummer eller alias.
-        Nya läggs till. Tomma celler ändrar ingenting. Provkör först: med ett enda fel i filen sparas ingenting.
+        Nya läggs till. Tomma celler ändrar ingenting. Provkör först: då ser du varje rad med fel innan något sparas. Rader utan fel kan läsas in ändå, och
+        resten får du som en egen fil att rätta.
       </p>
       <div className="segmented" role="radiogroup" aria-label="Vad filen innehåller">
         {(
@@ -347,13 +355,35 @@ function ImportForm({
           <FileUp size={18} /> Provkör
         </button>
         <button type="button" className="button primary" disabled={busy || !tried} onClick={() => void send(false)}>
-          Importera
+          {rows.bad > 0 ? `Importera ${rows.good} rader utan fel` : "Importera"}
         </button>
       </div>
       {file && !tried && <p className="job-note">Importera blir möjligt när en provkörning av filen gått igenom.</p>}
       {error && <p className="job-error">{error}</p>}
       {run && <RunResult run={run} />}
+      {run && !run.dry_run && run.has_file && <DownloadLeftOut apiRequest={apiRequest} run={run} />}
     </section>
+  );
+}
+
+// The rows an import left out, as a file with the same columns.
+function DownloadLeftOut({ apiRequest, run }: { apiRequest: ApiRequest; run: IntegrationRunDetail }) {
+  const [error, setError] = useState("");
+  return (
+    <div className="job-actions">
+      <button
+        type="button"
+        className="button secondary"
+        onClick={() => {
+          setError("");
+          download(apiRequest, run).catch((err: unknown) => setError(workshopErrorMessage(err, "Kunde inte hämta filen.")));
+        }}
+      >
+        <Download size={18} aria-hidden="true" /> Hämta raderna med fel
+      </button>
+      <p className="job-note">Rätta filen och importera den. Rader som redan är inlästa läggs inte in en gång till.</p>
+      {error && <p className="job-error">{error}</p>}
+    </div>
   );
 }
 
@@ -479,7 +509,7 @@ function RunList({
                       disabled={busy}
                       onClick={() => void act(() => download(apiRequest, run), "Kunde inte hämta filen.")}
                     >
-                      <Download size={16} /> Fil
+                      <Download size={16} /> {run.direction === "import" ? "Rader med fel" : "Fil"}
                     </button>
                   )}
                   {run.has_file && run.entity === "invoices" && (
@@ -793,7 +823,7 @@ function StockCompare({
     <section className="job-card job-form">
       <h2>Jämför lagersaldon med affärssystemet</h2>
       <p className="job-note">
-        Läs in en saldolista från Pyramid eller Winbas (artikelnummer och saldo). Fältkolls saldon ändras aldrig av filen:
+        Läs in en saldolista från Pyramid eller Winbas (artikelnummer och saldo). Saldona i {APP_NAME} ändras aldrig av filen:
         den visar bara var siffrorna skiljer sig, så att ni kan räkna om eller rätta i rätt system.
       </p>
       <label className="job-field">
@@ -820,17 +850,17 @@ function StockCompare({
           <p className="job-note">
             Jämfört med {comparison.file_name}, inläst {comparison.read_at ? formatDateTime(comparison.read_at) : ""}:{" "}
             {comparison.articles} artiklar
-            {comparison.unknown > 0 ? `, varav ${comparison.unknown} som inte finns i Fältkoll` : ""}.
+            {comparison.unknown > 0 ? `, varav ${comparison.unknown} som inte finns i ${APP_NAME}` : ""}.
           </p>
           {comparison.diffs.length === 0 ? (
             <p className="job-success" role="status">Alla saldon stämmer med affärssystemet.</p>
           ) : (
             <div className="data-table-wrap">
-              <table className="data-table">
+              <DataTable className="data-table">
                 <thead>
                   <tr>
                     <th>Artikel</th>
-                    <th>Fältkoll</th>
+                    <th>{APP_NAME}</th>
                     <th>Affärssystemet</th>
                     <th>Skillnad</th>
                     {comparison.diffs.some((diff) => diff.value !== null) && <th>Värde</th>}
@@ -851,7 +881,7 @@ function StockCompare({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           )}
         </>

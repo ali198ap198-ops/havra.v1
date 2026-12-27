@@ -16,6 +16,7 @@ import { todayIso, trackingOf } from "../shared/lots";
 import { userLabel } from "../shared/utils";
 import { useUserDirectory } from "../shared/userDirectory";
 import PartPicker from "./PartPicker";
+import DataTable from "../shared/DataTable";
 
 type Props = {
   parts: Part[];
@@ -203,7 +204,7 @@ function PickList({
               </h3>
               {job.description && <p className="part-picker-hint">{job.description}</p>}
               <div className="data-table-wrap">
-                <table className="data-table">
+                <DataTable className="data-table">
                   <thead>
                     <tr>
                       <th>Artikel</th>
@@ -228,7 +229,7 @@ function PickList({
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </DataTable>
               </div>
               {tracked.length > 0 && (
                 <p className="part-picker-hint">
@@ -351,7 +352,7 @@ function VanLevels({
         <p>Inga nivåer för den här bilen än.</p>
       ) : (
         <div className="data-table-wrap">
-          <table className="data-table">
+          <DataTable className="data-table">
             <thead>
               <tr>
                 <th>Artikel</th>
@@ -397,7 +398,7 @@ function VanLevels({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
       {canMove && refills.length > 1 && (

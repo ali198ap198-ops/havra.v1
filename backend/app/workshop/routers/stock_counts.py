@@ -10,10 +10,11 @@ from app.security.permissions import Permission, has_permission
 from app.workshop import reports, schemas
 from app.workshop.downloads import attachment
 from app.workshop.dependencies import WorkshopActor, count_approver, stock_counter, viewer
+from app.workshop.price_access import WorkshopRoute
 from app.workshop.stock_count_service import stock_count_service
 
 
-router = APIRouter(prefix="/stock-counts")
+router = APIRouter(prefix="/stock-counts", route_class=WorkshopRoute)
 
 
 def _approves(actor: WorkshopActor) -> bool:

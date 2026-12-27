@@ -26,7 +26,7 @@ def create_app() -> FastAPI:
     docs = settings.API_DOCS
     app = FastAPI(
         title=settings.APP_NAME,
-        description="Fältkoll: work orders, stock and field service for workshops",
+        description=f"{settings.APP_NAME}: work orders, stock and field service for workshops",
         version=settings.APP_VERSION,
         root_path=settings.API_ROOT_PATH,
         docs_url="/docs" if docs else None,

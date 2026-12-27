@@ -85,6 +85,7 @@ def test_one_change_gives_the_campaign_on_both_hours_and_parts(shop):
     assert audit(as_, "work_order.campaign_changed")[0]["details"]["to"] == "Vinterkampanj"
 
     # The invoice keeps it, also when the campaign is ended.
+    ok(as_("office").post(f"/workshop/work-orders/{order['id']}/approve"))
     ok(as_("office").post(f"/workshop/work-orders/{order['id']}/invoiced"))
     ok(as_("office").post(f"/workshop/campaigns/{winter['id']}/archive"))
     frozen = detail(as_, order)["basis"]
@@ -149,7 +150,9 @@ def test_a_near_customer_pays_one_fee_a_day(shop):
     order, second = job(as_, users, machine), job(as_, users, machine)
 
     first = ok(visit(as_, order, quantity="50"), 201)
-    assert (first["kind"], first["included"], Decimal(first["amount"])) == ("callout", False, 495)
+    # The technician sees that it was recorded, not what it costs.
+    assert (first["kind"], first["included"], first["amount"]) == ("callout", False, None)
+    assert Decimal(detail(as_, order)["charges"][0]["amount"]) == 495
     # The distance is now known, and the day's fee is paid, also for the
     # customer's other order.
     assert Decimal(ok(as_("office").get("/workshop/customers"))[0]["distance_km"]) == 50
@@ -166,7 +169,8 @@ def test_a_far_customer_pays_the_kilometres_there_and_back(shop):
     ok(set_prices(as_("office"), callout_fee="495", mileage_rate="6.50"))
     order = job(as_, users, make_machine(as_)[1])
     row = ok(visit(as_, order, quantity="50.1"), 201)
-    assert (row["kind"], Decimal(row["quantity"]), Decimal(row["amount"])) == ("mileage", Decimal("100.2"), Decimal("651.30"))
+    assert (row["kind"], Decimal(row["quantity"])) == ("mileage", Decimal("100.2"))
+    assert Decimal(detail(as_, order)["charges"][0]["amount"]) == Decimal("651.30")
     assert ok(visit(as_, order), 201)["included"] is False
 
 
@@ -193,6 +197,7 @@ def test_the_invoice_waits_for_the_suppliers(shop):
     held = ok(as_("tech").post(f"{base}/invoice-holds", json={"supplier": "AC-firman", "note": "Tömning AC"}), 201)
     hold = held["invoice_holds"][0]
     finish(as_, order)
+    ok(as_("office").post(f"{base}/approve"))
     refused = as_("office").post(f"{base}/invoiced")
     assert refused.status_code == 409 and "supplier" in refused.json()["detail"]
     waiting = next(row for row in ok(as_("office").get("/workshop/work-orders")) if row["id"] == order["id"])
@@ -243,6 +248,7 @@ def test_an_ordered_part_goes_into_stock_and_out_to_the_job(shop):
     assert ok(as_("lager").get("/workshop/purchase-suggestions"))[0]["suggested_quantity"] == 1
 
     finish(as_, order)
+    ok(as_("office").post(f"/workshop/work-orders/{order['id']}/approve"))
     assert as_("office").post(f"/workshop/work-orders/{order['id']}/invoiced").status_code == 409
     ok(receive(as_, item, 4, bought["lines"][0]["id"]), 201)
 

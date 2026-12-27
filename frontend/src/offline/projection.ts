@@ -116,6 +116,8 @@ export function projectJob(
         job.status = "completed";
         job.completed_at = new Date(at).toISOString();
         job.completed_by = userId;
+        job.returned_at = null;
+        job.return_comment = null;
         pendingClock = true;
         break;
       }
@@ -132,10 +134,10 @@ export function projectJob(
         const existing = lines.find((line) => line.part_id === partId);
         if (existing) {
           existing.quantity = round3(existing.quantity + change);
-          existing.amount = money(Number(existing.unit_price) * existing.quantity);
+          existing.amount = existing.unit_price === null ? null : money(Number(existing.unit_price) * existing.quantity);
         } else if (change > 0) {
           const part = parts.find((each) => each.id === partId);
-          const price = part?.unit_price ?? "0";
+          const price = part?.unit_price ?? null;
           lines = [
             ...lines,
             {
@@ -146,7 +148,7 @@ export function projectJob(
               unit: part?.unit ?? "st",
               quantity: round3(change),
               unit_price: price,
-              amount: money(Number(price) * change),
+              amount: price === null ? null : money(Number(price) * change),
               lots: [],
             },
           ];
@@ -285,7 +287,10 @@ export function projectJobList(jobs: Job[], entries: QueueEntry[], userId: strin
         job.timer_started_at = null;
       }
       job.status = entry.kind === "pause" ? "paused" : "completed";
-      if (entry.kind === "complete") job.completed_at = at;
+      if (entry.kind === "complete") {
+        job.completed_at = at;
+        job.returned_at = null;
+      }
     }
   }
   return jobs.map((job) => byId.get(job.id) ?? job);

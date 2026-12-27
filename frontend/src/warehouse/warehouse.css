@@ -155,8 +155,87 @@
     padding: 18px;
   }
 
-  .data-table {
-    min-width: 700px;
+  /* A row becomes a card: the first cell is its title, and every other cell
+     has its column's heading beside it (shared/DataTable.tsx). */
+  .data-table-wrap {
+    overflow: visible;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .data-table,
+  .data-table > tbody,
+  .data-table > tfoot {
+    display: block;
+    min-width: 0;
+  }
+
+  .data-table > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .data-table > tbody > tr {
+    display: block;
+    margin-bottom: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+
+  .data-table > tbody > tr > td {
+    display: grid;
+    grid-template-columns: minmax(96px, 34%) minmax(0, 1fr);
+    column-gap: var(--space-3);
+    align-items: baseline;
+    padding: 5px 0;
+    border: none;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .data-table > tbody > tr > td::before {
+    content: attr(data-label);
+    grid-row: 1 / span 20;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .data-table > tbody > tr > td > * {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .data-table > tbody > tr > td:first-child:not([colspan]),
+  .data-table > tbody > tr > td[data-label=""] {
+    display: block;
+  }
+
+  .data-table > tbody > tr > td:first-child::before,
+  .data-table > tbody > tr > td[data-label=""]::before {
+    content: none;
+  }
+
+  .data-table > tbody > tr > td:first-child {
+    font-size: var(--text-md);
+    font-weight: 700;
+  }
+
+  .data-table > tbody > tr > td:empty {
+    display: none;
+  }
+
+  .data-table .row-actions {
+    margin-top: var(--space-2);
+  }
+
+  .data-table .row-actions button {
+    min-height: 44px;
   }
 }
 

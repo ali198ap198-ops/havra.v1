@@ -171,6 +171,7 @@ def test_an_invoiced_basis_shows_the_customer_as_invoiced(shop, storage):
     ok(set_prices(as_("office"), callout_fee="450"))
     customer, _, _, order = job_with_everything(as_, users, storage)
     ok(as_("office").patch(f"/workshop/customers/{customer['id']}", json={"terms": "30 dagar netto"}))
+    ok(as_("office").post(f"/workshop/work-orders/{order['id']}/approve"))
     ok(as_("office").post(f"/workshop/work-orders/{order['id']}/invoiced"))
     total = audit(as_, "work_order.invoiced")[0]["details"]["total_amount"]
 
@@ -447,7 +448,8 @@ def test_the_company_page_saves_details_and_prices_with_one_click(shop):
     assert saved["details"]["vat_number"] is None
     assert saved["prices"]["hourly_rate"] == "950.00"
     assert saved["prices"]["configured"] is True
-    assert ok(as_("tech").get("/workshop/prices"))["callout_fee"] == "450.00"
+    assert ok(as_("office").get("/workshop/prices"))["callout_fee"] == "450.00"
+    assert ok(as_("tech").get("/workshop/prices"))["callout_fee"] is None
     assert audit(as_, "company_details.changed")
     assert audit(as_, "prices.changed")
 

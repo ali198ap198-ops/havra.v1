@@ -27,6 +27,8 @@ WAREHOUSE = UserRole.WAREHOUSE
 TECH = UserRole.TECHNICIAN
 VIEWER = UserRole.VIEWER
 TENANT_ROLES = [ADMIN, OFFICE, WAREHOUSE, TECH, VIEWER]
+# Everyone but the technician sees prices.
+SEES_PRICES = {ADMIN, OFFICE, WAREHOUSE, VIEWER}
 
 
 @pytest.fixture
@@ -105,6 +107,39 @@ CASES = {
     "mark invoiced": (
         {ADMIN, OFFICE},
         lambda s: ("post", f"/workshop/work-orders/{s['new_order']()['id']}/invoiced", None),
+    ),
+    "send an order back to the technician": (
+        {ADMIN, OFFICE},
+        lambda s: ("post", f"/workshop/work-orders/{s['new_order']()['id']}/return", {"comment": "Foto saknas"}),
+    ),
+    "approve an order": (
+        {ADMIN, OFFICE},
+        lambda s: ("post", f"/workshop/work-orders/{s['new_order']()['id']}/approve", None),
+    ),
+    "list suppliers' invoices": (
+        set(TENANT_ROLES),
+        lambda s: ("get", "/workshop/work-orders/invoice-holds", None),
+    ),
+    "change a supplier's invoice": (
+        {ADMIN, OFFICE},
+        lambda s: ("patch", f"/workshop/work-orders/{s['new_order']()['id']}/invoice-holds/{uuid.uuid4()}",
+                   {"expected_date": "2027-01-15"}),
+    ),
+    "read messages": (
+        {ADMIN, OFFICE, WAREHOUSE, TECH},
+        lambda s: ("get", "/workshop/staff-messages", None),
+    ),
+    "write to the workshop": (
+        {ADMIN, OFFICE, WAREHOUSE, TECH},
+        lambda s: ("post", "/workshop/staff-messages/alla", {"text": "Kaffe"}),
+    ),
+    "see what is reserved": (
+        set(TENANT_ROLES),
+        lambda s: ("get", "/workshop/stock-availability", None),
+    ),
+    "stock movements list": (
+        SEES_PRICES,
+        lambda s: ("get", "/workshop/reports/movements.csv?from=2026-12-01&to=2026-12-27", None),
     ),
     "reopen": (
         {ADMIN, OFFICE},
@@ -333,11 +368,11 @@ CASES = {
         lambda s: ("get", f"/workshop/work-orders/{s['new_order']()['id']}/service-report.pdf", None),
     ),
     "invoice basis PDF": (
-        set(TENANT_ROLES),
+        SEES_PRICES,
         lambda s: ("get", f"/workshop/work-orders/{s['new_order']()['id']}/invoice-basis.pdf", None),
     ),
     "stock value list": (
-        set(TENANT_ROLES),
+        SEES_PRICES,
         lambda s: ("get", "/workshop/reports/stock-value.xlsx", None),
     ),
     "stock count report": (

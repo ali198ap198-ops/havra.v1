@@ -21,7 +21,7 @@ from app.workshop.integration.fields import (
     STOCK_FIELDS,
     by_name,
 )
-from app.workshop.integration.files import OutputFile, ReadResult
+from app.workshop.integration.files import OutputFile, ReadResult, SourceRow
 from app.workshop.integration.settings import EntityMapping, IntegrationConfig
 
 
@@ -51,6 +51,10 @@ class ErpAdapter(Protocol):
         """Customers or parts for the ERP."""
         ...
 
+    def write_source(self, entity: RegisterEntity, rows: list[SourceRow]) -> OutputFile:
+        """Rows that were read, as they were: the ones an import left out."""
+        ...
+
     def write_invoices(self, invoices: list[InvoiceRecord]) -> OutputFile:
         """Invoice bases for the ERP to invoice."""
         ...
@@ -77,7 +81,16 @@ class FileAdapter:
     def write(self, entity: RegisterEntity, records: list[dict]) -> OutputFile:
         mapping = self._mapping(entity)
         fields = _FIELDS[entity]
-        lines = [files.formatted(record, fields, mapping.columns, self.config) for record in records]
+        return self._register(mapping, [
+            files.formatted(record, fields, mapping.columns, self.config) for record in records
+        ])
+
+    def write_source(self, entity: RegisterEntity, rows: list[SourceRow]) -> OutputFile:
+        return self._register(self._mapping(entity), [
+            {field: value or "" for field, value in row.values.items()} for row in rows
+        ])
+
+    def _register(self, mapping: EntityMapping, lines: list[dict[str, str]]) -> OutputFile:
         if self.file_format == "csv":
             return files.write_csv(lines, mapping.columns, self.config)
         root = Element(mapping.xml_root)

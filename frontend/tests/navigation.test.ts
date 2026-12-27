@@ -33,14 +33,14 @@ const labels = (role: UserRole) => navigationFor(role).map((item) => item.label)
 
 describe("navigationFor", () => {
   it("gives each role only the pages it may use", () => {
-    assert.deepEqual(labels("technician"), ["Mina jobb", "Lager", "AI-assistent"]);
-    assert.deepEqual(labels("warehouse"), ["Lager", "Mina jobb", "Lägg upp lagret", "AI-assistent"]);
-    assert.deepEqual(labels("office"), ["Arbetsordrar", "Lager", "Lägg upp lagret", "AI-assistent"]);
+    assert.deepEqual(labels("technician"), ["Mina jobb", "Lager", "Meddelanden", "AI-assistent"]);
+    assert.deepEqual(labels("warehouse"), ["Lager", "Mina jobb", "Lägg upp lagret", "Meddelanden", "AI-assistent"]);
+    assert.deepEqual(labels("office"), ["Arbetsordrar", "Lager", "Lägg upp lagret", "Meddelanden", "AI-assistent"]);
     assert.deepEqual(labels("viewer"), ["Arbetsordrar", "Lager"]);
     // The administrator has everything: the office's list and "Mina jobb".
-    assert.deepEqual(labels("customer_admin"), ["Arbetsordrar", "Mina jobb", "Lager", "Lägg upp lagret", "AI-assistent", "Dokumentation", "Användare", "Ändringslogg", "Rapporterade problem"]);
+    assert.deepEqual(labels("customer_admin"), ["Arbetsordrar", "Mina jobb", "Lager", "Lägg upp lagret", "Meddelanden", "AI-assistent", "Dokumentation", "Användare", "Ändringslogg", "Rapporterade problem"]);
     // The workshop manager leads everything but sees no audit log or problem reports.
-    assert.deepEqual(labels("workshop_manager"), ["Arbetsordrar", "Mina jobb", "Lager", "Lägg upp lagret", "AI-assistent", "Dokumentation", "Användare"]);
+    assert.deepEqual(labels("workshop_manager"), ["Arbetsordrar", "Mina jobb", "Lager", "Lägg upp lagret", "Meddelanden", "AI-assistent", "Dokumentation", "Användare"]);
     // No workshop data for a platform administrator.
     assert.deepEqual(labels("platform_admin"), ["AI-assistent", "Dokumentation", "Användare", "Ändringslogg", "Rapporterade problem"]);
   });
@@ -80,6 +80,11 @@ describe("bottomNavigation", () => {
     const bottom = bottomNavigation(admin);
     assert.equal(bottom.more, true);
     assert.deepEqual(bottom.tabs, admin.slice(0, 3));
+    // The office reads its messages on the phone more often than it sets up the stock.
+    assert.deepEqual(
+      bottomNavigation(navigationFor("office")).tabs.map((item) => item.key),
+      ["jobs", "warehouse", "messages"],
+    );
   });
 });
 

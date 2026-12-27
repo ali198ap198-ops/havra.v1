@@ -4,6 +4,7 @@ import { useApiClient } from "../api/query";
 import { browserStorage } from "../shared/storage";
 import { WORKSHOP_ROLES, can, canManageDocuments, canManageFeedback, canManageUsers, canViewAuditLog, canUseAiAssistant, hasOwnJobs, worksInTheField } from "../shared/roles";
 import type { AppUser } from "../shared/types";
+import { maySendMessages } from "../messages/staffMessages";
 import Layout from "./Layout";
 import { OLD_SETTINGS, PATHS, chosenStart, maySetUp, mayOpenOfficeView, myJobPath, settingsGroups, settingsPath, startPath, warehousePath, warehouseTab, type OfficeView } from "./navigation";
 
@@ -16,6 +17,7 @@ const ChatPage = lazy(() => import("../ai/ChatPage"));
 const KnowledgePage = lazy(() => import("../ai/KnowledgePage"));
 const MyJobsPage = lazy(() => import("../field/MyJobsPage"));
 const PhoneCallPage = lazy(() => import("../field/PhoneCallPage"));
+const MessagesPage = lazy(() => import("../messages/MessagesPage"));
 const MyTimePage = lazy(() => import("../field/MyTimePage"));
 const OfficePage = lazy(() => import("../office/OfficePage"));
 const WarehousePage = lazy(() => import("../warehouse/WarehousePage"));
@@ -136,6 +138,7 @@ function AppRoutes({ user, onLogout }: Props) {
         <Route path="lager/:tab?" element={only(workshop, <WarehouseRoute user={user} />)} />
         <Route path="lagg-upp" element={only(maySetUp(user.role), <SetupRoute user={user} />)} />
 
+        <Route path="meddelanden/:thread?" element={only(maySendMessages(user.role), <MessagesPage />)} />
         <Route path="ai/:conversationId?" element={only(canUseAiAssistant(user.role), <ChatPage role={user.role} />)} />
         <Route path="dokumentation" element={only(canManageDocuments(user.role), <KnowledgePage />)} />
         <Route path="anvandare" element={only(canManageUsers(user.role), <UsersPage currentUser={user} />)} />

@@ -48,7 +48,7 @@ OFFICE_ONLY = "Den uppgiften finns bara för kontoret och administratören."
 
 STATUS_TEXT = {
     "open": "ej påbörjad", "in_progress": "pågår", "paused": "pausad",
-    "completed": "klar att fakturera", "invoiced": "fakturerad", "no_charge": "avslutad utan faktura",
+    "completed": "klar, hos kontoret", "invoiced": "fakturerad", "no_charge": "avslutad utan faktura",
 }
 
 
@@ -143,27 +143,43 @@ def work_orders(db: Session, actor: WorkshopActor) -> ToolResult:
 # ---------------------------------------------------------------------------
 
 def billing_queue(db: Session, actor: WorkshopActor) -> list[tuple[WorkOrderDB, dict]]:
-    """The completed jobs that can be invoiced now, each with its invoice
+    """The approved jobs that can be invoiced now, each with its invoice
     basis at today's prices; those that wait for a supplier's invoice or
     parts are left out. Office only."""
     if not sees_finance(actor):
         raise denied()
     queue = db.scalars(
         select(WorkOrderDB)
-        .where(WorkOrderDB.tenant_id == actor.tenant_id, WorkOrderDB.status == "completed")
+        .where(WorkOrderDB.tenant_id == actor.tenant_id, WorkOrderDB.status == "completed",
+               WorkOrderDB.approved_at.is_not(None))
         .order_by(WorkOrderDB.completed_at.asc().nulls_last())
     )
     return [(order, priced_basis(db, actor.tenant_id, order)) for order in queue
             if not (order.open_holds or order.open_backorders)]
 
 
+def review_queue(db: Session, actor: WorkshopActor) -> list[WorkOrderDB]:
+    """The jobs technicians have sent in that the office has not reviewed,
+    the oldest first."""
+    return list(db.scalars(
+        select(WorkOrderDB)
+        .where(WorkOrderDB.tenant_id == actor.tenant_id, WorkOrderDB.status == "completed",
+               WorkOrderDB.approved_at.is_(None))
+        .order_by(WorkOrderDB.completed_at.asc().nulls_last())
+    ))
+
+
 def billing(db: Session, actor: WorkshopActor) -> ToolResult:
-    """The billing queue: completed jobs, the exact uninvoiced value
+    """The billing queue: approved jobs, the exact uninvoiced value
     (excluding VAT) and jobs whose hours or prices deviate. Office only."""
     queue = billing_queue(db, actor)
     result = ToolResult("billing", "Fakturering")
     total = sum((basis["net_amount"] for _, basis in queue), Decimal("0"))
-    result.add(f"Klara jobb som väntar på fakturering: {len(queue)}")
+    result.add(f"Godkända jobb som väntar på fakturering: {len(queue)}")
+    review = review_queue(db, actor)
+    if review:
+        result.add(f"Jobb som väntar på kontorets granskning: {len(review)} ("
+                   + ", ".join(order.order_number for order in review[:5]) + ")", order_source(review[0]))
     result.add(f"Ofakturerat värde totalt: {kronor(total)} exkl. moms")
     deviations = []
     for order, basis in queue:

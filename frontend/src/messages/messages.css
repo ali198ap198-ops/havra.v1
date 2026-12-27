@@ -1,0 +1,225 @@
+/* Meddelanden: the list of threads beside the open one; one at a time on a
+   phone. The page fills the window, so only the messages scroll. */
+
+.messages-page {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  max-width: var(--content-width);
+  height: calc(100dvh - var(--tap) - 20px - 2 * var(--space-6));
+  min-height: 360px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.messages-list {
+  border-right: 1px solid var(--color-line);
+  overflow-y: auto;
+}
+
+.messages-list h1 {
+  padding: var(--space-4);
+}
+
+.messages-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.messages-list a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.messages-list a:hover {
+  background: var(--color-surface-muted);
+}
+
+.messages-list a[aria-current="page"] {
+  background: var(--color-accent-soft);
+}
+
+.messages-who {
+  flex: 1;
+  min-width: 0;
+}
+
+.messages-who strong,
+.messages-who small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.messages-who strong {
+  font-weight: 600;
+}
+
+.messages-who small {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.messages-list a.unread strong,
+.messages-list a.unread small {
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+.messages-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.messages-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-soft);
+  font-weight: 700;
+}
+
+.messages-empty {
+  display: grid;
+  place-items: center;
+  color: var(--color-text-muted);
+}
+
+.messages-thread {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.messages-thread header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.messages-thread header small {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.messages-back {
+  display: none;
+}
+
+.messages-log {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-4);
+  background: var(--color-surface-muted);
+  overflow-y: auto;
+}
+
+.messages-none {
+  margin: auto;
+  color: var(--color-text-muted);
+}
+
+.message {
+  max-width: min(80%, 520px);
+  align-self: flex-start;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.message.mine {
+  align-self: flex-end;
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.message p {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.message time {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.message.mine time {
+  color: inherit;
+}
+
+.messages-write {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-line);
+}
+
+.messages-write textarea {
+  flex: 1;
+  min-height: var(--tap-large);
+  max-height: 160px;
+  resize: none;
+  field-sizing: content;
+}
+
+@media (max-width: 700px) {
+  .messages-page {
+    display: block;
+    height: calc(100dvh - var(--tap) - 20px - 64px - 2 * var(--space-4));
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .messages-list {
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+
+  .has-thread .messages-list,
+  .messages-empty {
+    display: none;
+  }
+
+  .messages-thread {
+    height: 100%;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    overflow: hidden;
+  }
+
+  .messages-back {
+    display: grid;
+  }
+
+  .messages-write .button span {
+    display: none;
+  }
+}

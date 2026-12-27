@@ -42,6 +42,9 @@ test('teknikern rättar tiderna efter samtalet, även när ordern är klar', asy
     const local = new Date(at - new Date(at).getTimezoneOffset() * 60_000)
     return local.toISOString().slice(0, 16)
   }, minutesAgo(80).getTime()))
+  // A corrected time needs a reason.
+  await expect(page.getByRole('button', { name: 'Spara' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Glömde starta klockan' }).click()
   await page.getByRole('button', { name: 'Spara' }).click()
   await expect(page.getByRole('alert')).toContainText(`Tiden krockar med passet på order ${job.order_number}`)
   await page.getByRole('button', { name: 'Flytta det passet också' }).click()

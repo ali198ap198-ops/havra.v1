@@ -25,6 +25,7 @@ import type { LotLine } from "../shared/types";
 import type { Gs1 } from "../shared/gs1";
 import type { WorkOrderStatus } from "../shared/jobTypes";
 import { isClosed } from "../shared/jobLogic";
+import DataTable from "../shared/DataTable";
 
 type Confirmation = {
   partId: string;
@@ -355,7 +356,7 @@ function ReceiptsTab({
           <p>Inga inleveranser har registrerats ännu.</p>
         ) : (
           <div className="data-table-wrap">
-            <table className="data-table">
+            <DataTable className="data-table">
               <thead>
                 <tr>
                   <th>Tidpunkt</th>
@@ -395,7 +396,7 @@ function ReceiptsTab({
                   );
                 })}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
       </div>

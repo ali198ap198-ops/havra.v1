@@ -1,7 +1,8 @@
 """Purchasing (inköp): suppliers, purchase suggestions and purchase orders.
 
 A purchase suggestion is computed, never stored: a part with a minimum
-level whose stock plus what is already on order falls below it is
+level whose stock plus what is already on order, less what open work orders
+have reserved (availability.py), falls below it is
 suggested up to its maximum level (twice the minimum when no maximum is
 set), and a part that work orders wait for (orderlagd) at least by what
 is not on its way yet. Orders are drafted, sent ("ordered"), and received with ordinary
@@ -158,17 +159,21 @@ class PurchasingService:
     @staticmethod
     def suggestions(db: Session, tenant_id: uuid.UUID) -> list[dict]:
         """Parts to order: stock plus what is on order, less what work
-        orders wait for, is below the minimum level. Suggested up to the
+        orders wait for or have reserved, is below the minimum level. Suggested up to the
         maximum level (or twice the minimum), and never less than what the
         work orders wait for beyond what is on order; grouped by supplier in
         the list's order."""
         ordered = on_order(db, tenant_id)
         waiting = waiting_for_orders(db, tenant_id)
+        # Imported here: availability.py builds on this module.
+        from app.workshop import availability
+
+        reserved = availability.reserved_totals(db, tenant_id)
         suppliers = {s.id: s for s in db.scalars(select(SupplierDB).where(SupplierDB.tenant_id == tenant_id))}
         rows = []
         parts = db.scalars(
             select(PartDB)
-            .where(PartDB.tenant_id == tenant_id, or_(PartDB.min_level.is_not(None), PartDB.id.in_(list(waiting))))
+            .where(PartDB.tenant_id == tenant_id, or_(PartDB.min_level.is_not(None), PartDB.id.in_([*waiting, *reserved])))
             .options(selectinload(PartDB.balances))
         )
         for part in parts:
@@ -176,7 +181,11 @@ class PurchasingService:
             coming = ordered.get(part.id, Decimal("0"))
             for_orders = waiting.get(part.id, Decimal("0"))
             needed = max(for_orders - coming, Decimal("0"))
-            available = stock + coming - for_orders
+            planned = reserved.get(part.id, Decimal("0"))
+            available = stock + coming - for_orders - planned
+            # What is planned on jobs and neither in stock nor on its way.
+            if planned > 0:
+                needed = max(needed, -available)
             if part.min_level is not None and available < part.min_level:
                 target = part.max_level if part.max_level is not None else part.min_level * 2
                 needed = max(needed, target - available)
@@ -192,6 +201,7 @@ class PurchasingService:
                 "stock": stock,
                 "on_order": coming,
                 "for_orders": for_orders,
+                "reserved": planned,
                 "min_level": part.min_level,
                 "max_level": part.max_level,
                 "suggested_quantity": quantity,

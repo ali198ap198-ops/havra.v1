@@ -12,9 +12,10 @@ from app.database import get_db
 from app.workshop import attendance_service, schemas
 from app.workshop.dependencies import WorkshopActor, job_editor, staff_leader, work_order_manager
 from app.workshop.downloads import attachment
+from app.workshop.price_access import WorkshopRoute
 
 
-router = APIRouter(prefix="/attendance")
+router = APIRouter(prefix="/attendance", route_class=WorkshopRoute)
 
 
 @router.get("/me", response_model=schemas.MyAttendance)

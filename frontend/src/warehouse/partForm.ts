@@ -58,7 +58,7 @@ export function draftFromPart(part: Part): PartDraft {
     description: part.description ?? "",
     unit: part.unit,
     decimals: !part.whole_units,
-    unitPrice: part.unit_price.replace(".", ","),
+    unitPrice: (part.unit_price ?? "").replace(".", ","),
     purchasePrice: part.purchase_price?.replace(".", ",") ?? "",
     minLevel: part.min_level === null ? "" : String(part.min_level).replace(".", ","),
     maxLevel: part.max_level == null ? "" : String(part.max_level).replace(".", ","),

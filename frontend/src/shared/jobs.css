@@ -968,6 +968,15 @@ a.job-list-item {
     width: 100%;
     justify-content: center;
   }
+
+  /* The name on its own line, the buttons under it. */
+  .registry > li > .job-row.spread {
+    flex-wrap: wrap;
+  }
+
+  .registry > li > .job-row.spread > .registry-main {
+    flex: 1 1 100%;
+  }
 }
 
 /* Företaget (office/CompanyPage.tsx): logo, details and prices, one Spara
@@ -1143,4 +1152,104 @@ a.job-list-item {
 
 .email-choice.chosen::before {
   content: "✓ ";
+}
+
+/* From the technician to the invoice: what is sent in, what the office asks
+   for, and who did what. */
+
+.job-returned {
+  padding: var(--space-4);
+  border: 1px solid var(--color-warning-border);
+  border-left: 5px solid var(--color-warning);
+  border-radius: var(--radius-md);
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+}
+
+.job-returned p {
+  margin: var(--space-1) 0;
+  color: var(--color-text);
+  font-size: var(--text-lg);
+  white-space: pre-line;
+}
+
+.submit-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-5);
+  margin: var(--space-3) 0;
+}
+
+.submit-facts dt {
+  color: var(--color-text-muted);
+}
+
+.submit-facts dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.submit-missing {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+}
+
+.submit-missing strong {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.submit-missing ul {
+  margin: var(--space-1) 0 0;
+  padding-left: 1.4em;
+}
+
+.review-log {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-log li {
+  position: relative;
+  padding: 0 0 var(--space-4) var(--space-6);
+  border-left: 2px solid var(--color-line);
+}
+
+.review-log li:last-child {
+  padding-bottom: 0;
+  border-left-color: transparent;
+}
+
+.review-log li::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: -6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-border);
+}
+
+.review-log li.approved::before {
+  background: var(--color-success);
+}
+
+.review-log li.returned::before,
+.review-log li.approval_withdrawn::before {
+  background: var(--color-warning);
+}
+
+.review-log strong {
+  display: block;
+}
+
+.review-log p {
+  white-space: pre-line;
 }

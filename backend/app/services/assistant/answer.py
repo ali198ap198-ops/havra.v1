@@ -12,6 +12,7 @@ import re
 
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.services.ai_router.router import AIUnavailable, ai_router
 from app.services.assistant import briefing as briefing_service
 from app.services import assistant_ops
@@ -27,7 +28,7 @@ MODEL_DOWN = (
 RULES_MODE = "Regelbaserat läge: svaret är nyckeltalen och länkarna, utan språkmodell."
 
 SYSTEM_PROMPT = (
-    "Du är verksamhetsassistent i Fältkoll, ett system för verkstäder med fälttekniker. "
+    f"Du är verksamhetsassistent i {settings.APP_NAME}, ett system för verkstäder med fälttekniker. "
     "Svara kort och konkret på svenska. Du får ENDAST använda fakta nedan, som är hämtade "
     "och beräknade av systemet. Räkna aldrig om, summera aldrig själv och hitta aldrig på "
     "siffror, ordernummer, artiklar eller tekniska uppgifter. Citera belopp, antal och saldon "

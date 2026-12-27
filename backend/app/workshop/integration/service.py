@@ -1,8 +1,12 @@
 """Imports from and exports to the ERP (Pyramid).
 
 - Customers and parts are imported from the ERP's files. A file is checked
-  as a whole first: one bad row and nothing is saved. A trial import
-  checks and counts without saving. Empty cells never clear a value.
+  as a whole first: one bad row and nothing is saved, unless the office
+  asks to import the good rows and leave the bad ones (skip_errors). Then
+  the run keeps the rows left out as a file, to correct and import again.
+  Rows find their customer or part by its number, so a file imported twice
+  creates nothing twice. A trial import checks and counts without saving.
+  Empty cells never clear a value.
 - Customers, parts and the invoice bases of invoiced orders are exported.
   An invoiced order is exported once; a new file for the same orders is
   made only on request (repeat_export).
@@ -209,7 +213,9 @@ def run_file(db: Session, tenant_id: uuid.UUID, run_id: uuid.UUID) -> tuple[byte
     run = _run(db, tenant_id, run_id)
     if run.content is None or run.media_type is None:
         raise not_found("File")
-    return run.content, run.media_type, run.file_name
+    # The file of an import is the rows it left out.
+    name = f"rader-med-fel-{run.file_name}" if run.direction == "import" else run.file_name
+    return run.content, run.media_type, name
 
 
 def run_order_numbers(db: Session, tenant_id: uuid.UUID, run_id: uuid.UUID) -> list[str]:
@@ -267,7 +273,8 @@ def _change(current, new) -> dict | None:
 
 
 def import_file(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, entity: RegisterEntity,
-                file_name: str | None, content: bytes, dry_run: bool) -> IntegrationRunDB:
+                file_name: str | None, content: bytes, dry_run: bool,
+                skip_errors: bool = False) -> IntegrationRunDB:
     if len(content) > MAX_FILE_BYTES:
         raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail=FILE_TOO_LARGE)
     config = config_of(_settings_row(db, tenant_id))
@@ -290,16 +297,26 @@ def import_file(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, entity: R
             plan = _plan_customers(db, tenant_id, rows, problems, lock=not dry_run)
         else:
             plan = _plan_parts(db, tenant_id, rows, problems, config, lock=not dry_run)
-        if problems:
+        problems.sort(key=lambda item: (item.row or 0, item.field or ""))
+        bad_rows = {problem.row for problem in problems}
+        plan = [change for change in plan if change["row"] not in bad_rows]
+        # With a problem in the file itself (no row), or in every row, there
+        # is nothing to save.
+        if problems and (not skip_errors or None in bad_rows or not plan):
             db.rollback()
-            _fail(run, sorted(problems, key=lambda item: (item.row or 0, item.field or "")), summary)
+            _fail(run, problems, summary)
             return _save_run(db, run)
 
         counts = defaultdict(int)
         for change in plan:
             counts[change["action"]] += 1
         run.summary = {**summary, "created": counts["created"], "updated": counts["updated"],
-                       "linked": counts["linked"], "unchanged": counts["unchanged"], "errors": 0}
+                       "linked": counts["linked"], "unchanged": counts["unchanged"], "errors": len(problems)}
+        if problems:
+            run.summary = {**run.summary, "skipped": len(bad_rows)}
+            run.errors = [problem.as_dict() for problem in problems[:MAX_PROBLEMS_KEPT]]
+            left_out = adapter.write_source(entity, [row for row in parsed.rows if row.number in bad_rows])
+            run.content, run.media_type = left_out.content, left_out.media_type
         run.changes = [
             {key: value for key, value in change.items() if not key.startswith("_")}
             for change in plan if change["action"] != "unchanged"

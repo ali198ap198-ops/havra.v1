@@ -15,6 +15,7 @@ import {
 import { usePartLots } from "./partLots";
 import { formatQuantity, roundQuantity } from "../shared/quantities";
 import { locationLabel } from "../shared/locations";
+import DataTable from "../shared/DataTable";
 
 export type LotActions = {
   changeTracking: (partId: string, data: PartTrackingChange) => Promise<void>;
@@ -130,7 +131,7 @@ function PartLotsSection({ part, locationsById, canManage, actions, currentUser 
       ) : (
         <form onSubmit={saveDate}>
           <div className="data-table-wrap">
-            <table className="data-table">
+            <DataTable className="data-table">
               <thead>
                 <tr>
                   <th>{tracking === "serial" ? "Serienummer" : "Batch"}</th>
@@ -217,7 +218,7 @@ function PartLotsSection({ part, locationsById, canManage, actions, currentUser 
                   );
                 })}
               </tbody>
-            </table>
+            </DataTable>
           </div>
           {tracingId && (
             <LotTracePanel

@@ -5,6 +5,7 @@ import { MOVEMENT_LABELS, locationLabel } from "../shared/locations";
 import { formatQuantity, formatSigned } from "../shared/quantities";
 import { formatDateTime, userLabel } from "../shared/utils";
 import { useUserDirectory } from "../shared/userDirectory";
+import DataTable from "../shared/DataTable";
 
 export type MovementFilter = { part_id?: string; location_id?: string };
 
@@ -82,7 +83,7 @@ function StockHistory({ filter, load, partsById, locationsById, currentUser, ver
         <p className="part-picker-hint">Inga lagerrörelser ännu.</p>
       ) : (
         <div className="data-table-wrap">
-          <table className="data-table">
+          <DataTable className="data-table">
             <thead>
               <tr>
                 <th>Tidpunkt</th>
@@ -130,7 +131,7 @@ function StockHistory({ filter, load, partsById, locationsById, currentUser, ver
                 );
               })}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
       {current.more && (

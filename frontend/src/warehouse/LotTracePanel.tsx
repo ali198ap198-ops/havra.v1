@@ -6,6 +6,7 @@ import { formatQuantity, formatSigned } from "../shared/quantities";
 import { formatDateTime, userLabel } from "../shared/utils";
 import { useUserDirectory } from "../shared/userDirectory";
 import type { WorkshopUser } from "../shared/types";
+import DataTable from "../shared/DataTable";
 
 type Props = {
   lotId: string;
@@ -56,7 +57,7 @@ function LotTracePanel({ lotId, unit, currentUser, onClose }: Props) {
             {customers.length > 0 && ` Har gått till: ${customers.join(", ")}.`}
           </p>
           <div className="data-table-wrap">
-            <table className="data-table">
+            <DataTable className="data-table">
               <thead>
                 <tr>
                   <th>Tidpunkt</th>
@@ -97,7 +98,7 @@ function LotTracePanel({ lotId, unit, currentUser, onClose }: Props) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         </>
       )}

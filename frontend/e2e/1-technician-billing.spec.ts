@@ -2,13 +2,14 @@
 // the office adjusts the invoice basis, downloads it and marks it invoiced.
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { PHONE, orderByNumber, signIn } from './helpers.ts'
+import { PHONE, apiWrite, orderByNumber, signIn, submitJob } from './helpers.ts'
 
 test.describe.configure({ mode: 'serial' })
 
 const WORK_TEXT = 'Bytt bromsbelägg fram, rengjort oken och provkört.'
+const FINAL_TEXT = `${WORK_TEXT} Gnisslet satt på höger sida.`
 
-test('teknikern gör jobbet i telefonen och skickar det till fakturering', async ({ browser }) => {
+test('teknikern gör jobbet i telefonen och skickar det till kontoret', async ({ browser }) => {
   const { context, page } = await signIn(browser, 'patrik@demo.se', PHONE)
 
   await page.locator('.job-list-item', { hasText: 'Gnissel från bromsar fram' }).click()
@@ -30,8 +31,9 @@ test('teknikern gör jobbet i telefonen och skickar det till fakturering', async
   await expect(travel.getByText('Enköping t/r')).toBeVisible()
 
   await page.locator('textarea.work-text').fill(WORK_TEXT)
-  await page.getByRole('button', { name: 'Klar – skicka till fakturering' }).click()
-  await expect(page.getByText('Klart! Ordern ligger nu hos kontoret för fakturering.')).toBeVisible()
+  // The technician sees no prices, on screen or from the server.
+  await expect(page.locator('main')).not.toContainText(/\d kr/)
+  await submitJob(page)
 
   const order = await orderByNumber('1001')
   expect(order.work_order.status).toBe('completed')
@@ -41,6 +43,27 @@ test('teknikern gör jobbet i telefonen och skickar det till fakturering', async
   expect(order.sessions).toHaveLength(1)
   expect(order.sessions[0]!.ended_at).not.toBeNull()
   await context.close()
+})
+
+test('kontoret begär komplettering, teknikern kompletterar och skickar igen', async ({ browser }) => {
+  const { id } = (await orderByNumber('1001')).work_order
+  const office = await signIn(browser, 'kontor@demo.se', { viewport: { width: 1280, height: 900 } })
+  await office.page.goto(`/arbetsordrar/${id}`)
+  // Not approved, so it cannot be invoiced: neither in the app nor past it.
+  await expect(office.page.getByRole('button', { name: 'Markera fakturerad' })).toBeDisabled()
+  expect(await apiWrite('kontor@demo.se', 'POST', `/workshop/work-orders/${id}/invoiced`, {})).toBe(409)
+  await office.page.getByRole('button', { name: 'Begär komplettering' }).click()
+  await office.page.getByLabel('Vad behöver teknikern komplettera?').fill('Skriv vilken sida som gnisslade.')
+  await office.page.getByRole('button', { name: 'Skicka tillbaka till teknikern' }).click()
+  await expect(office.page.getByText('Behöver komplettering', { exact: true })).toBeVisible()
+  await office.context.close()
+
+  const { context, page } = await signIn(browser, 'patrik@demo.se', PHONE)
+  await page.locator('.job-list-item', { hasText: 'Skriv vilken sida som gnisslade.' }).click()
+  await page.locator('textarea.work-text').fill(FINAL_TEXT)
+  await submitJob(page)
+  await context.close()
+  expect((await orderByNumber('1001')).work_order).toMatchObject({ status: 'completed', work_text: FINAL_TEXT })
 })
 
 test('kontoret justerar underlaget, laddar ner det och markerar ordern fakturerad', async ({ browser }) => {
@@ -56,6 +79,9 @@ test('kontoret justerar underlaget, laddar ner det och markerar ordern fakturera
   await page.getByLabel('Debiterade timmar (h)').fill('1,5')
   await page.getByRole('button', { name: 'Spara', exact: true }).click()
   await expect(page.locator('.basis-line', { hasText: 'Arbete' })).toContainText('1,5 h')
+
+  await page.getByRole('button', { name: 'Godkänn för fakturering' }).click()
+  await expect(page.getByText('Klar för fakturering', { exact: true })).toBeVisible()
 
   const downloading = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Fakturaunderlag (PDF)' }).click()

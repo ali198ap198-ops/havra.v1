@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Check, Copy, FileText, Pencil, RotateCcw } from "lucide-react";
+import { Check, Copy, FileText, Pencil } from "lucide-react";
 import type { ApiRequest, WorkshopUser } from "../shared/types";
 import { byUserLabel, type UserDirectory } from "../shared/utils";
 import DownloadButton from "../shared/DownloadButton";
@@ -21,13 +21,14 @@ import {
   workDoneText,
   type Change,
 } from "./billingLogic";
-import type { ChargeKind, InvoiceBasisLine, JobDetail } from "../shared/jobTypes";
+import type { ChargeKind, InvoiceBasis, InvoiceBasisLine, JobDetail } from "../shared/jobTypes";
 
 type Act = (run: () => Promise<unknown>, fallback: string, success?: string) => Promise<boolean>;
 
 type Props = {
   apiRequest: ApiRequest;
   detail: JobDetail;
+  basis: InvoiceBasis;
   busy: boolean;
   // Manages work orders: adjusts the basis of a completed job, reopens it.
   isOffice: boolean;
@@ -45,10 +46,9 @@ const lineKey = (line: InvoiceBasisLine) => `${line.kind}:${line.ref_id ?? ""}`;
 // row can be adjusted before the job is invoiced (hours, the rate, travel,
 // the price of a part); the backend logs each change. Once invoiced the
 // basis is frozen and shown as it was invoiced.
-function BillingPanel({ apiRequest, detail, busy, isOffice, canInvoice, currentUser, directory, act, onCopied }: Props) {
+function BillingPanel({ apiRequest, detail, basis, busy, isOffice, canInvoice, currentUser, directory, act, onCopied }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const job = detail.work_order;
-  const basis = detail.basis;
   const customer = detail.customer;
   const machine = detail.machine;
   const jobPath = `/workshop/work-orders/${job.id}`;
@@ -284,6 +284,9 @@ function BillingPanel({ apiRequest, detail, busy, isOffice, canInvoice, currentU
         </div>
       )}
 
+      {canInvoice && job.status === "completed" && !job.approved_at && (
+        <p className="job-note">Ordern faktureras när den är granskad och godkänd.</p>
+      )}
       {waits && <p className="job-note warn">Väntar på {waits}. Bocka av under Orderlagt och lego, sedan kan ordern faktureras.</p>}
 
       {isOffice && (
@@ -302,7 +305,7 @@ function BillingPanel({ apiRequest, detail, busy, isOffice, canInvoice, currentU
             <button
               type="button"
               className="button primary"
-              disabled={busy || unpriced > 0 || waits !== null}
+              disabled={busy || unpriced > 0 || waits !== null || !job.approved_at}
               onClick={() =>
                 act(
                   () => apiRequest(`${jobPath}/invoiced`, { method: "POST" }),
@@ -312,22 +315,6 @@ function BillingPanel({ apiRequest, detail, busy, isOffice, canInvoice, currentU
               }
             >
               <Check size={18} /> Markera fakturerad
-            </button>
-          )}
-          {job.status === "completed" && (
-            <button
-              type="button"
-              className="button ghost"
-              disabled={busy}
-              onClick={() =>
-                act(
-                  () => apiRequest(`${jobPath}/reopen`, { method: "POST" }),
-                  "Kunde inte öppna arbetsordern igen.",
-                  "Arbetsordern är öppen igen.",
-                )
-              }
-            >
-              <RotateCcw size={18} /> Öppna igen
             </button>
           )}
         </div>

@@ -9,6 +9,7 @@ import { trackingOf } from "../shared/lots";
 import LocationSelect from "./LocationSelect";
 import { MAX_RECEIPT_REFERENCE_LENGTH, normalizeReceiptReference } from "./receipts";
 import { remaining } from "./purchasing";
+import DataTable from "../shared/DataTable";
 
 export type TrackedLine = {
   partId: string;
@@ -161,7 +162,7 @@ function DeliveryNotePanel({ partsById, locations, onCreate, onTracked }: Props)
 
       {plain.length > 0 && (
         <div className="data-table-wrap">
-          <table className="data-table">
+          <DataTable className="data-table">
             <thead>
               <tr>
                 <th>Artikel</th>
@@ -206,7 +207,7 @@ function DeliveryNotePanel({ partsById, locations, onCreate, onTracked }: Props)
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
 

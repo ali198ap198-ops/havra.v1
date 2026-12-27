@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Mail } from "lucide-react";
 import { useApiQuery } from "../api/query";
 import { jobPath } from "../app/navigation";
 import { workshopErrorMessage } from "../shared/messages";
-import { PRIORITY_LABELS, flagsPriority, isClosed, STATUS_LABELS } from "../shared/jobLogic";
+import { PRIORITY_LABELS, flagsPriority, isClosed, STAGE_LABELS, jobStage } from "../shared/jobLogic";
 import { addDays, todayIso } from "../shared/lots";
 import { breaksText, currentDay, daySpan, daysPath, statusNow, type AttendanceList } from "../shared/attendance";
 import "../shared/attendance.css";
@@ -188,7 +188,7 @@ function SchedulePanel({ apiRequest, role, canPlan, jobs, machines, customers, t
           className={`schedule-job priority-${job.priority}${closed ? " done" : ""}${selected === job.id ? " selected" : ""}`}
           onClick={() => pick(job)}
           aria-pressed={selected === job.id}
-          title={closed ? STATUS_LABELS[job.status] : canPlan ? "Dra till en dag, eller tryck för att planera" : undefined}
+          title={closed ? STAGE_LABELS[jobStage(job)] : canPlan ? "Dra till en dag, eller tryck för att planera" : undefined}
           {...dragProps(job)}
         >
           <span className="schedule-job-top">
@@ -197,7 +197,7 @@ function SchedulePanel({ apiRequest, role, canPlan, jobs, machines, customers, t
               <span className={`priority-pill ${job.priority}`}>{PRIORITY_LABELS[job.priority]}</span>
             )}
             {late && <span className="job-late">Försenad {job.planned_date ? dayLabel(job.planned_date) : ""}</span>}
-            {closed && <span className="muted">{STATUS_LABELS[job.status]}</span>}
+            {closed && <span className="muted">{STAGE_LABELS[jobStage(job)]}</span>}
           </span>
           <span className="schedule-job-text">{customer?.name ?? "Ingen kund"}</span>
           <span className="schedule-job-text muted">
@@ -304,7 +304,7 @@ function SchedulePanel({ apiRequest, role, canPlan, jobs, machines, customers, t
               )}
             </div>
           ) : (
-            <p className="muted">{isClosed(selectedJob.status) ? `${STATUS_LABELS[selectedJob.status]}.` : "Bara kontoret planerar jobb."}</p>
+            <p className="muted">{isClosed(selectedJob.status) ? `${STAGE_LABELS[jobStage(selectedJob)]}.` : "Bara kontoret planerar jobb."}</p>
           )}
         </div>
       )}

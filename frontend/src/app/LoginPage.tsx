@@ -1,5 +1,6 @@
+import { APP_NAME } from "../shared/appName";
 import { useState, type FormEvent } from "react";
-import { Wrench } from "lucide-react";
+import BrandMark from "./BrandMark";
 import { CONNECTION_ERROR_MESSAGE, loginErrorMessage } from "../api/errors";
 import type { Session } from "../api/session";
 import { createAccountRequest } from "./account";
@@ -56,7 +57,7 @@ function LoginPage({ session, onSignedIn }: Props) {
     return (
       <div className="login-page">
         <div className="login-card">
-          <Wrench size={42} aria-hidden="true" />
+          <BrandMark size={42} />
           <h1>Nytt lösenord</h1>
           <PasswordByCode
             request={createAccountRequest(session, onSignedIn)}
@@ -76,8 +77,8 @@ function LoginPage({ session, onSignedIn }: Props) {
   return (
     <div className="login-page">
       <form className="login-card" onSubmit={(event) => void submit(event)}>
-        <Wrench size={42} aria-hidden="true" />
-        <h1>Fältkoll</h1>
+        <BrandMark size={42} />
+        <h1>{APP_NAME}</h1>
         <p>Logga in för att se dina jobb</p>
 
         <label htmlFor="email">E-postadress</label>

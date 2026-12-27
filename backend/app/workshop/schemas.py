@@ -195,6 +195,13 @@ class WorkOrderResponse(BaseModel):
     completed_by: uuid.UUID | None = None
     invoiced_at: datetime | None = None
     invoiced_by: uuid.UUID | None = None
+    # The office's review: approved for invoicing, or back with the
+    # technician for what return_comment asks for.
+    approved_at: datetime | None = None
+    approved_by: uuid.UUID | None = None
+    returned_at: datetime | None = None
+    returned_by: uuid.UUID | None = None
+    return_comment: str | None = None
     # When and by whom the work text was written.
     work_text_edited_at: datetime | None = None
     work_text_edited_by: uuid.UUID | None = None
@@ -239,6 +246,35 @@ class ClockAction(BaseModel):
 
 class WorkOrderComplete(ClockAction):
     work_text: str | None = Field(default=None, max_length=10_000)
+
+
+def _required_text(value: str) -> str:
+    value = value.strip()
+    if not value:
+        raise ValueError("Write a text")
+    return value
+
+
+# Why a time was corrected; asked for on every correction.
+Reason = Annotated[str, Field(min_length=1, max_length=500), AfterValidator(_required_text)]
+
+
+class WorkOrderReturn(BaseModel):
+    """What the technician must add or correct before the order is approved."""
+
+    comment: Annotated[str, Field(min_length=1, max_length=2000), AfterValidator(_required_text)]
+
+
+class WorkOrderReviewResponse(BaseModel):
+    """One step between the technician and the office."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    kind: Literal["submitted", "returned", "approved", "approval_withdrawn", "reopened"]
+    comment: str | None
+    user_id: uuid.UUID
+    created_at: datetime
 
 
 # Most of one kind on one row: a day of travel, ten call-outs, 5 000 km.
@@ -306,6 +342,7 @@ class WorkSessionResponse(BaseModel):
     original_ended_at: datetime | None = None
     adjusted_at: datetime | None = None
     adjusted_by: uuid.UUID | None = None
+    adjust_reason: str | None = None
 
 
 class WorkSessionUpdate(BaseModel):
@@ -316,6 +353,7 @@ class WorkSessionUpdate(BaseModel):
     started_at: AwareDatetime
     ended_at: AwareDatetime | None = None
     move_others: bool = False
+    reason: Reason
 
 
 class WorkOrderChargeUpdate(BaseModel):
@@ -391,6 +429,11 @@ class CampaignResponse(BaseModel):
 class InvoiceHoldCreate(BaseModel):
     supplier: str = Field(min_length=1, max_length=255)
     note: str | None = Field(default=None, max_length=2000)
+    # Excluding VAT.
+    expected_amount: Price | None = None
+    expected_date: date | None = None
+    # Who follows it up; the office may name anyone in the company.
+    responsible_id: uuid.UUID | None = None
 
     @model_validator(mode="after")
     def clean(self):
@@ -415,10 +458,34 @@ class InvoiceHoldResponse(BaseModel):
     id: uuid.UUID
     supplier: str
     note: str | None
+    expected_amount: Decimal | None = None
+    expected_date: date | None = None
+    responsible_id: uuid.UUID | None = None
     created_by: uuid.UUID
     created_at: datetime
     released_at: datetime | None
     released_by: uuid.UUID | None
+
+
+class InvoiceHoldUpdate(BaseModel):
+    """Only the fields sent change; null empties one."""
+
+    note: str | None = Field(default=None, max_length=2000)
+    expected_amount: Price | None = None
+    expected_date: date | None = None
+    responsible_id: uuid.UUID | None = None
+
+
+class OpenInvoiceHold(InvoiceHoldResponse):
+    """A supplier's invoice that has not come, for the office's list."""
+
+    work_order_id: uuid.UUID
+    order_number: str
+    order_status: str
+    customer_name: str | None
+    # Whole days since it was registered, and past the expected date.
+    age_days: int
+    overdue: bool
 
 
 class BackorderCreate(BaseModel):
@@ -828,6 +895,8 @@ class WorkOrderDetail(BaseModel):
     campaign: CampaignResponse | None = None
     invoice_holds: list[InvoiceHoldResponse] = []
     backorders: list[BackorderResponse] = []
+    # Every step between the technician and the office, newest first.
+    reviews: list[WorkOrderReviewResponse] = []
 
 
 class PartPriceSet(BaseModel):
@@ -1731,6 +1800,8 @@ class PurchaseSuggestion(BaseModel):
     on_order: QuantityOut
     # Waited for by work orders (orderlagda), not yet received.
     for_orders: QuantityOut
+    # Planned on open work orders and not yet taken.
+    reserved: QuantityOut
     # None: the part is only suggested for work orders.
     min_level: QuantityOut | None
     max_level: QuantityOut | None
@@ -1740,6 +1811,23 @@ class PurchaseSuggestion(BaseModel):
     supplier_article_number: str | None
     purchase_price: Decimal | None
     lead_time_days: int | None
+
+
+class PartReservation(BaseModel):
+    work_order_id: uuid.UUID
+    order_number: str
+    planned_date: date | None
+    quantity: QuantityOut
+
+
+class PartAvailability(BaseModel):
+    """What of a part is spoken for and on its way; see availability.py."""
+
+    part_id: uuid.UUID
+    reserved: QuantityOut
+    on_order: QuantityOut
+    for_orders: QuantityOut
+    reserved_for: list[PartReservation]
 
 
 class PurchaseOrderLineIn(BaseModel):
@@ -1904,7 +1992,7 @@ class WorkBreakTimes(BaseModel):
     ended_at: AwareDatetime | None = None
 
 
-class WorkDayTimes(BaseModel):
+class WorkDaySpan(BaseModel):
     """A day as corrected. ended_at is left out only while the day is open;
     giving it ends the day. `breaks` replaces the breaks it had."""
 
@@ -1913,12 +2001,17 @@ class WorkDayTimes(BaseModel):
     breaks: list[WorkBreakTimes] = Field(default_factory=list, max_length=20)
 
 
+class WorkDayTimes(WorkDaySpan):
+    # Why the day is corrected or written in.
+    reason: Reason
+
+
 class WorkDayCreate(WorkDayTimes):
     # Left out: the caller.
     user_id: uuid.UUID | None = None
 
 
-class ClockedTimes(WorkDayTimes):
+class ClockedTimes(WorkDaySpan):
     """What the clock said before the first correction."""
 
 
@@ -1940,6 +2033,7 @@ class WorkDayResponse(BaseModel):
     adjusted_at: datetime | None
     adjusted_by: uuid.UUID | None
     added_by: uuid.UUID | None
+    adjust_reason: str | None = None
 
 
 class MyAttendance(BaseModel):
@@ -1977,3 +2071,36 @@ class StaffReport(BaseModel):
 
 class StaffReportSwitch(BaseModel):
     enabled: bool
+
+
+# -------------------------
+# Messages between the staff
+# -------------------------
+
+class StaffMessage(BaseModel):
+    id: uuid.UUID
+    mine: bool
+    # The sender's address.
+    sender: str | None
+    text: str
+    created_at: datetime
+
+
+class StaffThread(BaseModel):
+    """"alla" or a colleague's id; email and role are None for "alla"."""
+
+    key: str
+    email: str | None
+    role: str | None
+    # False: the account is deactivated and gets no more messages.
+    active: bool
+    unread: int
+    last: StaffMessage | None
+
+
+class StaffMessageCreate(BaseModel):
+    text: Annotated[str, Field(min_length=1, max_length=2000), AfterValidator(_required_text)]
+
+
+class StaffMessagesRead(BaseModel):
+    up_to: AwareDatetime | None = None

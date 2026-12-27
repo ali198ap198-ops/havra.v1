@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ImageOff, ScanBarcode, Trash2, Upload } from "lucide-react";
-import type { Part, PartBarcodeCreate, PartUpdate, ReconciliationCreate, StockLocation, Supplier, WorkshopUser } from "../shared/types";
+import { available } from "./availability";
+import type { Part, PartAvailability, PartBarcodeCreate, PartUpdate, ReconciliationCreate, StockLocation, Supplier, WorkshopUser } from "../shared/types";
 import ScrapSection from "./ScrapSection";
 import { useApiQuery } from "../api/query";
 import { workshopErrorMessage } from "../shared/messages";
@@ -19,6 +20,7 @@ import { KIND_LABELS, defaultLocation, locationLabel } from "../shared/locations
 import PartLotsSection, { type LotActions } from "./PartLotsSection";
 import LabelsButton from "./LabelsButton";
 import { TRACKING_LABELS, trackingOf } from "../shared/lots";
+import DataTable from "../shared/DataTable";
 
 // The camera reader is large: loaded the first time someone scans here.
 const BarcodeScanner = lazy(() => import("../shared/BarcodeScanner"));
@@ -44,6 +46,8 @@ type Props = {
   currentUser: WorkshopUser;
   canManage: boolean;
   actions: PartCardActions;
+  // What open work orders have reserved and what is on its way.
+  availability?: PartAvailability;
   onClose: () => void;
 };
 
@@ -62,6 +66,7 @@ function PartCardPanel({
   currentUser,
   canManage,
   actions,
+  availability,
   onClose,
 }: Props) {
   const [draft, setDraft] = useState<PartDraft>(() => draftFromPart(part));
@@ -249,6 +254,25 @@ function PartCardPanel({
             {part.below_minimum && <span className="part-number-badge warn">Under miniminivå</span>}
             {part.needs_count && <span className="part-number-badge warn">Behöver räknas</span>}
           </dd>
+          <dt>Reserverat</dt>
+          <dd>
+            {(availability?.reserved ?? 0) === 0 ? (
+              "Inget"
+            ) : (
+              <>
+                {formatQuantity(availability!.reserved, part.unit)} till{" "}
+                {availability!.reserved_for.map((each) => `order ${each.order_number} (${formatQuantity(each.quantity, part.unit)})`).join(", ")}
+              </>
+            )}
+          </dd>
+          <dt>Tillgängligt</dt>
+          <dd>{formatQuantity(available(part, availability), part.unit)}</dd>
+          {(availability?.on_order ?? 0) > 0 && (
+            <>
+              <dt>Beställt</dt>
+              <dd>{formatQuantity(availability!.on_order, part.unit)} på väg</dd>
+            </>
+          )}
           <dt>Plats</dt>
           <dd>
             {part.default_location_id
@@ -298,10 +322,14 @@ function PartCardPanel({
             {part.supplier_article_number ? ` · art.nr ${part.supplier_article_number}` : ""}
             {part.lead_time_days != null ? ` · ${part.lead_time_days} dagars leveranstid` : ""}
           </dd>
-          <dt>Försäljningspris</dt>
-          <dd>{formatMoney(part.unit_price)} per {part.unit}</dd>
-          <dt>Inköpspris</dt>
-          <dd>{part.purchase_price === null ? "Inte angivet" : `${formatMoney(part.purchase_price)} per ${part.unit}`}</dd>
+          {part.unit_price !== null && (
+            <>
+              <dt>Försäljningspris</dt>
+              <dd>{formatMoney(part.unit_price)} per {part.unit}</dd>
+              <dt>Inköpspris</dt>
+              <dd>{part.purchase_price === null ? "Inte angivet" : `${formatMoney(part.purchase_price)} per ${part.unit}`}</dd>
+            </>
+          )}
         </dl>
       </div>
 
@@ -475,7 +503,7 @@ function PartCardPanel({
         </p>
       ) : (
         <div className="data-table-wrap">
-          <table className="data-table">
+          <DataTable className="data-table">
             <thead>
               <tr>
                 <th>Kod</th>
@@ -517,7 +545,7 @@ function PartCardPanel({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
 

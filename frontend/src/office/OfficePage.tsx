@@ -15,6 +15,7 @@ import ErpPanel from "./ErpPanel";
 import CustomersPanel from "./CustomersPanel";
 import MachinesPanel from "./MachinesPanel";
 import SchedulePanel from "./SchedulePanel";
+import OpenHolds from "./OpenHolds";
 import { activeMachines } from "./registryLogic";
 import { PRIORITIES, PRIORITY_LABELS, flagsPriority, campaignText, campaignsFor, formatHours, officeGroups, plannedText, waitsFor } from "../shared/jobLogic";
 import { todayIso } from "../shared/lots";
@@ -118,6 +119,7 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
     const { machine, customer } = describe(job);
     return matchesSearch(search, jobFields(job, machine, customer));
   };
+  const searching = search.trim() !== "";
   const groups = officeGroups(jobs.filter(matches));
   const today = todayIso();
 
@@ -216,18 +218,27 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
             aria-label="Sök arbetsorder"
           />
           {section(
-            "Klara att fakturera",
+            "Klara för granskning",
+            groups.toReview,
+            "Inget väntar på granskning.",
+            plansJobs ? "Teknikern är klar. Öppna ordern, kontrollera den och godkänn, eller be om komplettering." : undefined,
+          )}
+          {groups.returned.length > 0 &&
+            section("Behöver komplettering", groups.returned, "", "Ligger hos teknikern med kontorets kommentar.")}
+          {section(
+            "Klara för fakturering",
             groups.toInvoice,
             "Inget väntar på fakturering.",
             plansJobs ? "Öppna en order för att se underlaget, kopiera det och markera den fakturerad." : undefined,
           )}
           {groups.onHold.length > 0 &&
             section(
-              "Klara men väntar",
+              "Godkända men väntar",
               groups.onHold,
               "",
               "Faktureras när leverantörens faktura eller de orderlagda delarna har kommit.",
             )}
+          {!searching && <OpenHolds role={currentUser.role} />}
           {section("Pågår", groups.active, "Inga jobb pågår.")}
           {section("Ej påbörjade", groups.waiting, "Inga nya jobb.")}
           {section("Senast fakturerade", groups.invoiced, "Inget fakturerat ännu.")}

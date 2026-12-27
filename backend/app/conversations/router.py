@@ -37,7 +37,7 @@ router = APIRouter(tags=["AI"])
 ai_user = require_permission(Permission.USE_AI)
 
 SYSTEM_PROMPT = (
-    "Du är verksamhetsassistent i Fältkoll. Svara kort och konkret på svenska. Använd ENDAST "
+    f"Du är verksamhetsassistent i {settings.APP_NAME}. Svara kort och konkret på svenska. Använd ENDAST "
     "fakta och dokumentation nedan, som systemet har hämtat och räknat fram. Räkna aldrig om, "
     "hitta aldrig på siffror, ordernummer, artiklar eller tekniska uppgifter. Citera siffror "
     "exakt. Om svaret saknas, säg det. Prioritera och föreslå nästa steg."

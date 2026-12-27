@@ -15,6 +15,8 @@ import {
   photoPath,
   plannedDayText,
   plannedText,
+  jobStage,
+  missingBeforeSubmit,
   officeGroups,
   telHref,
 } from "../src/shared/jobLogic.ts";
@@ -167,16 +169,54 @@ describe("photos", () => {
   });
 });
 
+describe("jobStage", () => {
+  it("follows the job from new to invoiced", () => {
+    const at = "2026-12-05T12:00:00Z";
+    const stages: [Partial<Job>, string][] = [
+      [{}, "new"],
+      [{ assigned_to: "me" }, "planned"],
+      [{ planned_date: "2026-12-07" }, "planned"],
+      [{ status: "in_progress" }, "in_progress"],
+      [{ status: "completed" }, "review"],
+      [{ status: "paused", returned_at: at }, "returned"],
+      // Sent in again after the correction.
+      [{ status: "completed", returned_at: null }, "review"],
+      [{ status: "completed", approved_at: at }, "approved"],
+      [{ status: "invoiced", approved_at: at }, "invoiced"],
+      [{ status: "no_charge" }, "no_charge"],
+    ];
+    for (const [fields, stage] of stages) assert.equal(jobStage(job(fields)), stage);
+  });
+
+  it("shows a returned job by itself on Mina jobb", () => {
+    const groups = myJobs([job({ id: "r", status: "paused", assigned_to: "me", planned_date: "2026-12-05", returned_at: "2026-12-05T12:00:00Z" })], "me", "2026-12-05");
+    assert.deepEqual([groups.returned.map((j) => j.id), groups.today], [["r"], []]);
+  });
+});
+
+describe("missingBeforeSubmit", () => {
+  const detail = { work_order: job({}), lines: [], charges: [], photos: [], backorders: [] };
+  it("lists what a job lacks, and nothing when it is complete", () => {
+    assert.equal(missingBeforeSubmit(detail, 0, " ").length, 4);
+    const line = { part_id: "p", article_number: "1", name: "Filter", location: null, unit: "st", quantity: 1, unit_price: null, amount: null };
+    assert.deepEqual(missingBeforeSubmit({ ...detail, lines: [line] }, 3600, "Bytt filter", 1), []);
+  });
+});
+
 describe("officeGroups", () => {
-  it("puts finished jobs to invoice first, oldest first, and sorts order numbers numerically", () => {
+  it("keeps finished jobs apart by the office's review, oldest first, and sorts order numbers numerically", () => {
     const groups = officeGroups([
       job({ id: "a", order_number: "1010", status: "open" }),
       job({ id: "b", order_number: "999", status: "open" }),
-      job({ id: "c", status: "completed", completed_at: "2026-12-05T12:00:00Z" }),
-      job({ id: "d", status: "completed", completed_at: "2026-12-04T12:00:00Z" }),
+      job({ id: "c", status: "completed", completed_at: "2026-12-05T12:00:00Z", approved_at: "2026-12-06T12:00:00Z" }),
+      job({ id: "d", status: "completed", completed_at: "2026-12-04T12:00:00Z", approved_at: "2026-12-06T12:00:00Z" }),
+      job({ id: "g", status: "completed", completed_at: "2026-12-04T12:00:00Z" }),
+      job({ id: "h", status: "paused", returned_at: "2026-12-05T13:00:00Z" }),
       job({ id: "e", status: "paused" }),
       job({ id: "f", status: "invoiced", invoiced_at: "2026-12-05T09:00:00Z" }),
     ]);
+    assert.deepEqual(groups.toReview.map((j) => j.id), ["g"]);
+    assert.deepEqual(groups.returned.map((j) => j.id), ["h"]);
     assert.deepEqual(groups.toInvoice.map((j) => j.id), ["d", "c"]);
     assert.deepEqual(groups.waiting.map((j) => j.id), ["b", "a"]);
     assert.deepEqual(groups.active.map((j) => j.id), ["e"]);

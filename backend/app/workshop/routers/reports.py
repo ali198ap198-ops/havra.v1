@@ -8,18 +8,19 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.workshop import labels, reports, schemas
-from app.workshop.dependencies import WorkshopActor, viewer
+from app.workshop.dependencies import WorkshopActor, price_viewer, viewer
 from app.workshop.downloads import attachment
+from app.workshop.price_access import WorkshopRoute
 
 
-router = APIRouter(prefix="/reports")
+router = APIRouter(prefix="/reports", route_class=WorkshopRoute)
 
 
 @router.get("/stock-value.{file_format}", response_class=Response)
 def get_stock_value(
     file_format: Literal["csv", "xlsx"],
     db: Session = Depends(get_db),
-    actor: WorkshopActor = Depends(viewer),
+    actor: WorkshopActor = Depends(price_viewer),
 ):
     """The stock value list: every balance at the part's purchase and
     sales price as they are now."""
@@ -33,7 +34,7 @@ def get_movements(
     date_from: date = Query(alias="from"),
     date_to: date = Query(alias="to"),
     db: Session = Depends(get_db),
-    actor: WorkshopActor = Depends(viewer),
+    actor: WorkshopActor = Depends(price_viewer),
 ):
     """Every stock movement in the period (at most a year), as the ledger
     holds it."""
@@ -46,7 +47,7 @@ def get_slow_movers(
     file_format: Literal["csv", "xlsx"],
     months: int = Query(default=12, ge=1, le=60),
     db: Session = Depends(get_db),
-    actor: WorkshopActor = Depends(viewer),
+    actor: WorkshopActor = Depends(price_viewer),
 ):
     """Parts in stock with no withdrawal for `months` months."""
     content, media_type, name = reports.slow_movers_file(db, actor.tenant_id, months, file_format)
@@ -58,7 +59,7 @@ def get_shrinkage(
     date_from: date = Query(alias="from"),
     date_to: date = Query(alias="to"),
     db: Session = Depends(get_db),
-    actor: WorkshopActor = Depends(viewer),
+    actor: WorkshopActor = Depends(price_viewer),
 ):
     """Oil and other goods that go missing: per part, what went to jobs and
     to the workshop's own use, and what the counts found missing."""

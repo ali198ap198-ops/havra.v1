@@ -23,6 +23,7 @@ import {
   pendingReconciliations,
   withdrawalCountByWorkOrder,
 } from "./overview";
+import DataTable from "../shared/DataTable";
 
 export type OverviewTarget =
   | "withdrawals"
@@ -289,7 +290,7 @@ function OverviewTab({
             <p className="part-picker-hint">Inga uttag har registrerats.</p>
           ) : (
             <div className="data-table-wrap">
-              <table className="data-table overview-table">
+              <DataTable className="data-table overview-table">
                 <thead>
                   <tr>
                     <th>Tidpunkt</th>
@@ -310,7 +311,7 @@ function OverviewTab({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           )}
         </section>

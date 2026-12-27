@@ -414,6 +414,7 @@ def _invoiced_order(as_, users, office="office"):
     order = finished_job(as_, users, part=disc, quantity=2, machine_id=machine["id"])
     ok(as_(office).post(f"/workshop/work-orders/{order['id']}/charges", json={"kind": "travel_time", "quantity": 1}),
        201)
+    ok(as_(office).post(f"/workshop/work-orders/{order['id']}/approve"))
     ok(as_(office).post(f"/workshop/work-orders/{order['id']}/invoiced"))
     return customer, order
 
@@ -573,6 +574,7 @@ def test_the_customers_reference_goes_with_the_exported_invoice_basis(shop):
     disc = make_part(as_, stock=5, price="1450.00", number="10-4410")
     order = finished_job(as_, users, part=disc, quantity=1, machine_id=machine["id"])
     ok(as_("office").patch(f"/workshop/work-orders/{order['id']}", json={"customer_reference": "  Inköp 4471 / Eva  "}))
+    ok(as_("office").post(f"/workshop/work-orders/{order['id']}/approve"))
     ok(as_("office").post(f"/workshop/work-orders/{order['id']}/invoiced"))
     ok(as_("office").patch(f"/workshop/customers/{customer['id']}", json={"customer_number": "K100"}))
     ok(save(as_, start="2000-01-01"))
@@ -583,3 +585,42 @@ def test_the_customers_reference_goes_with_the_exported_invoice_basis(shop):
     # Invoiced: the reference is locked with the rest of the order.
     locked = as_("office").patch(f"/workshop/work-orders/{order['id']}", json={"customer_reference": "Annan"})
     assert locked.status_code == 409
+
+
+# -------------------------
+# Files with both good and bad rows
+# -------------------------
+
+def test_the_good_rows_are_imported_and_the_bad_ones_come_back_as_a_file(shop):
+    _, _, as_ = shop
+    rows = ["K1;Rätt AB;;;;;;;", "K2;Fel pris AB;;;;;12.50;;", "K3;Också rätt AB;;;;;850;;", "k1;Dubblett AB;;;;;;;"]
+
+    def send(content, **extra):
+        return as_("office").post("/workshop/integration/import/customers", data=extra,
+                                  files={"file": ("kunder.csv", content, "text/csv")})
+
+    trial = ok(send(customers_csv(*rows), skip_errors="true", dry_run="true"), 201)
+    assert customers(as_) == {}
+    run = ok(send(customers_csv(*rows), skip_errors="true"), 201)
+    assert (run["status"], run["summary"]["created"], run["summary"]["errors"]) == ("succeeded", 2, 2)
+    assert trial["summary"] == run["summary"]
+    assert sorted(customers(as_)) == ["Också rätt AB", "Rätt AB"]
+    assert [error["row"] for error in run["errors"]] == [3, 5]
+
+    left = as_("office").get(f"/workshop/integration/runs/{run['id']}/file")
+    assert left.status_code == 200, left.text
+    assert [row["Kundnr"] for row in read_csv(left.content)] == ["K2", "k1"]
+
+    # Corrected and sent again: only what was left is created, nothing twice.
+    fixed = left.content.replace(b"12.50", b"12,50").replace(b"k1;", b"K4;")
+    again = ok(send(fixed), 201)
+    assert (again["status"], again["summary"]["created"]) == ("succeeded", 2)
+    whole = ok(send(customers_csv(rows[0], rows[2])), 201)
+    assert whole["summary"]["created"] == 0 and len(customers(as_)) == 4
+
+
+def test_a_file_with_only_bad_rows_imports_nothing(shop):
+    _, _, as_ = shop
+    run = ok(as_("office").post("/workshop/integration/import/customers", data={"skip_errors": "true"},
+                                files={"file": ("k.csv", customers_csv(";Utan nummer AB;;;;;;;"), "text/csv")}), 201)
+    assert run["status"] == "failed" and customers(as_) == {}

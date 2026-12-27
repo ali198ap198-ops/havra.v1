@@ -23,6 +23,7 @@ export type WorkDay = DayTimes & {
   adjusted_at: string | null;
   adjusted_by: string | null;
   added_by: string | null;
+  adjust_reason?: string | null;
 };
 
 export type MyAttendance = { day: WorkDay | null; report_enabled: boolean };

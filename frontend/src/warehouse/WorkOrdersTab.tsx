@@ -9,6 +9,7 @@ import type {
 import { workshopErrorMessage } from "../shared/messages";
 import { formatDateTime, userLabel } from "../shared/utils";
 import { useUserDirectory } from "../shared/userDirectory";
+import DataTable from "../shared/DataTable";
 
 type WorkOrdersTabProps = {
   workOrders: WorkOrder[];
@@ -112,7 +113,7 @@ function WorkOrdersTab({
           <p>Inga arbetsordrar har registrerats ännu.</p>
         ) : (
           <div className="data-table-wrap">
-            <table className="data-table">
+            <DataTable className="data-table">
               <thead>
                 <tr>
                   <th>Nummer</th>
@@ -155,7 +156,7 @@ function WorkOrdersTab({
                   );
                 })}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
       </div>
@@ -168,7 +169,7 @@ function WorkOrdersTab({
             <p>Inga uttag har registrerats på arbetsordern.</p>
           ) : (
             <div className="data-table-wrap">
-              <table className="data-table">
+              <DataTable className="data-table">
                 <thead>
                   <tr>
                     <th>Tidpunkt</th>
@@ -198,7 +199,7 @@ function WorkOrdersTab({
                     );
                   })}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           )}
         </div>

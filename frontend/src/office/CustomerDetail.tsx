@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Archive, ArchiveRestore, ArrowLeft, ChevronRight, Mail, Pencil, Phone, Plus } from "lucide-react";
 import { PATHS } from "../app/navigation";
-import { STATUS_LABELS, isClosed } from "../shared/jobLogic";
+import { STAGE_LABELS, jobStage, isClosed } from "../shared/jobLogic";
 import type { ApiRequest } from "../shared/types";
 import { EMPTY_MACHINE_FORM, customerForm, customerTermsText, machineForm } from "./registryLogic";
 import { CustomerFields, MachineFields } from "./registryForms";
@@ -271,7 +271,7 @@ function CustomerDetail({ apiRequest, canEdit, canPlan, customer, customers, mac
                   </strong>
                   {job.description && <span>{job.description}</span>}
                   <span className="job-muted">
-                    <span className={`status-pill ${job.status}`}>{STATUS_LABELS[job.status]}</span> {job.created_at.slice(0, 10)}
+                    <span className={`status-pill ${jobStage(job)}`}>{STAGE_LABELS[jobStage(job)]}</span> {job.created_at.slice(0, 10)}
                   </span>
                 </span>
                 <ChevronRight size={20} aria-hidden="true" />

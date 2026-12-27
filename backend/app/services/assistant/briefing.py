@@ -49,6 +49,13 @@ def _office(db: Session, actor: WorkshopActor) -> list[dict]:
             f"Totalt {kronor(total)} exkl. moms.", "Vilka jobb väntar på fakturering?",
             tools.order_source(queue[0][0]),
         ))
+    submitted = tools.review_queue(db, actor)
+    if submitted:
+        items.append(_item(
+            "submitted", "high", f"{_plural(len(submitted), 'jobb väntar', 'jobb väntar')} på granskning",
+            "Teknikern är klar: " + ", ".join(o.order_number for o in submitted[:5]) + ".",
+            "Vilka jobb väntar på granskning och fakturering?", tools.order_source(submitted[0]),
+        ))
     orders = tools.open_orders(db, actor)
     late = [o for o in orders if o.planned_date is not None and o.planned_date < today()]
     if late:

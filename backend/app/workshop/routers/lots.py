@@ -9,9 +9,10 @@ from app.database import get_db
 from app.workshop import schemas
 from app.workshop.dependencies import WorkshopActor, parts_manager, viewer
 from app.workshop.lots_service import lots_service
+from app.workshop.price_access import WorkshopRoute
 
 
-router = APIRouter()
+router = APIRouter(route_class=WorkshopRoute)
 
 
 @router.get("/parts/{part_id}/lots", response_model=list[schemas.StockLotResponse])

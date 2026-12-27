@@ -8,9 +8,10 @@ from app.database import get_db
 from app.workshop import part_images, schemas
 from app.workshop.dependencies import WorkshopActor, parts_manager, viewer
 from app.workshop.parts_service import parts_service
+from app.workshop.price_access import WorkshopRoute
 
 
-router = APIRouter(prefix="/parts")
+router = APIRouter(prefix="/parts", route_class=WorkshopRoute)
 
 
 @router.post(

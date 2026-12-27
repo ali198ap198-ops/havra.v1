@@ -666,10 +666,10 @@ describe("runs", () => {
 });
 
 describe("stock comparison and profiles", () => {
-  it("says how much Fältkoll differs from the ERP, in plain Swedish", () => {
+  it("says how much the app differs from the ERP, in plain Swedish", () => {
     const base = { part_id: "p", article_number: "HY-1", name: "Olja", unit: "l", ours: 5, theirs: 7.5, value: null };
-    assert.equal(stockDiffText({ ...base, diff: -2.5 }), "2,5 l färre i Fältkoll");
-    assert.equal(stockDiffText({ ...base, diff: 3 }), "3 l fler i Fältkoll");
+    assert.equal(stockDiffText({ ...base, diff: -2.5 }), "2,5 l färre i Havra");
+    assert.equal(stockDiffText({ ...base, diff: 3 }), "3 l fler i Havra");
   });
 
   it("fills the form from a profile and keeps the saved mapping for stock", () => {

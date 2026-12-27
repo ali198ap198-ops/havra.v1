@@ -215,7 +215,7 @@ function PartAdder({ parts, onPick, placeholder, busy, where }: Props) {
                 </span>
                 <small>
                   {stockText(part, where?.(part) ?? null)}
-                  {part.unit_price !== undefined ? ` · ${formatMoney(part.unit_price)}/${part.unit}` : ""}
+                  {part.unit_price != null ? ` · ${formatMoney(part.unit_price)}/${part.unit}` : ""}
                 </small>
               </button>
             </li>

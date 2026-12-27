@@ -26,6 +26,7 @@ import {
   progressText,
 } from "./stockCounts";
 import StockCountView, { type StockCountActions } from "./StockCountView";
+import DataTable from "../shared/DataTable";
 
 type Props = {
   counts: StockCountSummary[];
@@ -242,7 +243,7 @@ function StockCountsTab({
           <p>Inga inventeringar än.</p>
         ) : (
           <div className="data-table-wrap">
-            <table className="data-table">
+            <DataTable className="data-table">
               <thead>
                 <tr>
                   <th>Namn</th>
@@ -287,7 +288,7 @@ function StockCountsTab({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
       </div>

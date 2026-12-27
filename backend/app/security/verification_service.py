@@ -51,7 +51,7 @@ MAX_PER_ADDRESS = ((timedelta(minutes=15), 3), (timedelta(days=1), 10))
 MAX_PER_IP = ((timedelta(hours=1), 20),)
 RETENTION = timedelta(days=1)
 
-SENDER = "Fältkoll"
+SENDER = settings.APP_NAME
 
 
 class CodeThrottled(Exception):
@@ -183,7 +183,7 @@ def request_password_reset(db: Session, email: str, ip_address: str) -> EmailMes
     if user is None:
         return None
     return _message(
-        email, f"{code} är din kod till Fältkoll",
+        email, f"{code} är din kod till {settings.APP_NAME}",
         f"Skriv in koden {code} i appen för att välja ett nytt lösenord. Den gäller i {CODE_MINUTES} minuter.",
         "Lämna aldrig ut koden till någon. Har du inte bett om den kan du strunta i det här mejlet, "
         "ditt lösenord är oförändrat.",
@@ -214,7 +214,7 @@ def reset_password(db: Session, email: str, code: str, new_password: str) -> Iss
 
 def password_changed_notice(email: str) -> EmailMessage:
     return _message(
-        email, "Ditt lösenord till Fältkoll har ändrats",
+        email, f"Ditt lösenord till {settings.APP_NAME} har ändrats",
         "Lösenordet till ditt konto har precis ändrats, och alla andra enheter har loggats ut.",
         "Var det inte du? Välj \"Glömt lösenordet?\" på inloggningssidan och sätt ett nytt direkt, "
         "och säg till den som är administratör hos er.",
@@ -236,7 +236,7 @@ def request_email_change(db: Session, user: UserDB, new_email: str, ip_address: 
     if _taken(db, new_email, user.id):
         raise EmailTaken()
     return _message(
-        new_email, f"{code} är din kod till Fältkoll",
+        new_email, f"{code} är din kod till {settings.APP_NAME}",
         f"Skriv in koden {code} i appen för att börja logga in med {new_email}. Den gäller i {CODE_MINUTES} minuter.",
         "Lämna aldrig ut koden till någon. Har du inte bett om den kan du strunta i det här mejlet.",
     )
@@ -272,7 +272,7 @@ def change_email(db: Session, user: UserDB, code: str) -> EmailChanged:
 
 def email_changed_notice(old_email: str, new_email: str) -> EmailMessage:
     return _message(
-        old_email, "Din e-postadress i Fältkoll har ändrats",
+        old_email, f"Din e-postadress i {settings.APP_NAME} har ändrats",
         f"Ditt konto loggar nu in med {new_email} i stället för den här adressen.",
         "Var det inte du? Kontakta genast den som är administratör hos er.",
     )

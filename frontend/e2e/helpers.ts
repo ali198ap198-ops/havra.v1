@@ -50,6 +50,14 @@ export function syncStatus(page: Page) {
   return page.locator('.sync-status')
 }
 
+/** The technician checks the summary and sends the job to the office. */
+export async function submitJob(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Klar – granska och skicka' }).click()
+  await expect(page.getByRole('heading', { name: 'Kontrollera innan du skickar' })).toBeVisible()
+  await page.getByRole('button', { name: /^Skicka (ändå )?till kontoret$/ }).click()
+  await expect(page.getByText('Klart! Ordern ligger nu hos kontoret för granskning.')).toBeVisible()
+}
+
 /** GET from the API as `email`, the way the server sees the data. */
 export async function apiGet<T>(email: string, path: string): Promise<T> {
   const api = await apiRequest.newContext({ baseURL: 'http://localhost:4173' })

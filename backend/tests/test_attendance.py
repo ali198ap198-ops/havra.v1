@@ -45,7 +45,8 @@ def report(as_, who="admin", **params):
 
 def body(start, stop, *breaks):
     return {"started_at": at(start), "ended_at": None if stop is None else at(stop),
-            "breaks": [{"started_at": at(a), "ended_at": None if b is None else at(b)} for a, b in breaks]}
+            "breaks": [{"started_at": at(a), "ended_at": None if b is None else at(b)} for a, b in breaks],
+            "reason": "Glömde stämpla"}
 
 
 def test_a_day_with_a_break_pauses_the_job_and_goes_on_with_it(shop):

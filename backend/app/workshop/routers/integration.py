@@ -24,9 +24,10 @@ from app.workshop.integration.schemas import (
     PendingInvoices,
 )
 from app.workshop.models import IntegrationRunDB
+from app.workshop.price_access import WorkshopRoute
 
 
-router = APIRouter(prefix="/integration")
+router = APIRouter(prefix="/integration", route_class=WorkshopRoute)
 
 integrator = require_workshop_permission(Permission.MANAGE_INTEGRATIONS)
 stock_keeper = require_workshop_permission(Permission.MANAGE_PARTS, Permission.MANAGE_INTEGRATIONS)
@@ -78,14 +79,17 @@ def import_file(
     entity: Literal["customers", "parts"],
     file: UploadFile = File(description="A CSV or XML file from the ERP, at most 5 MB"),
     dry_run: bool = Form(default=False),
+    skip_errors: bool = Form(default=False, description="Import the good rows and leave the bad ones out"),
     db: Session = Depends(get_db),
     actor: WorkshopActor = Depends(integrator),
 ):
     """Customers or parts from the ERP. The file is checked as a whole:
     with any error nothing is saved, and the run lists every error. With
+    skip_errors the good rows are saved, and the ones left out are the
+    run's file (GET /runs/{id}/file), to correct and import again. With
     dry_run the run says what would change, and nothing is saved."""
     content = file.file.read(MAX_FILE_BYTES + 1)
-    run = service.import_file(db, actor.tenant_id, actor.user_id, entity, file.filename, content, dry_run)
+    run = service.import_file(db, actor.tenant_id, actor.user_id, entity, file.filename, content, dry_run, skip_errors)
     return _detail(db, actor, run)
 
 
@@ -150,7 +154,8 @@ def get_run(run_id: uuid.UUID, db: Session = Depends(get_db), actor: WorkshopAct
 
 @router.get("/runs/{run_id}/file")
 def run_file(run_id: uuid.UUID, db: Session = Depends(get_db), actor: WorkshopActor = Depends(integrator)):
-    """The file an export made, as it was made."""
+    """The file an export made, as it was made; for an import, the rows it
+    left out."""
     content, media_type, name = service.run_file(db, actor.tenant_id, run_id)
     return attachment(content, media_type, name)
 

@@ -1,4 +1,10 @@
-# Fältkoll (platform.v2) - Project Guide
+# Havra (platform.v2) - Project Guide
+
+The product is called Havra, on the website and in the app. The name the
+app shows is in two places only: `APP_NAME` in
+`backend/app/core/config.py` and `frontend/src/shared/appName.ts`
+(`tests/appName.test.ts` checks `index.html` and the manifest against it).
+Older text and names in the code may say Fältkoll.
 
 Working guide for developers and AI coding assistants. Read it before
 changing code. Product direction is in `DEVELOPMENT_ROADMAP.md`.
@@ -9,7 +15,7 @@ merged. What changed since the original is summarised in
 
 ## 1. Product direction
 
-Fältkoll is the work order, the stock and the invoice basis of a workshop
+Havra is the work order, the stock and the invoice basis of a workshop
 with technicians in the field. The direction, what is done and what is
 left are in `DEVELOPMENT_ROADMAP.md`. In short:
 
@@ -19,7 +25,7 @@ left are in `DEVELOPMENT_ROADMAP.md`. In short:
   location, a work order, a user and a time; the ledger is never
   rewritten, and differences are found by counting and corrected
   traceably.
-- **The ERP invoices:** Fältkoll makes the invoice basis; Pyramid (or
+- **The ERP invoices:** Havra makes the invoice basis; Pyramid (or
   another system through its own adapter) makes the invoice.
 - **Works without coverage:** what the technician and the warehouse do
   works offline and arrives once.
@@ -275,12 +281,23 @@ record is always taken from the logged-in session, never from the request.
   `urgent`; default `normal`) and an optional `planned_date`, when
   creating it or later with PATCH.
 - Status: `open` -> `in_progress` <-> `paused` -> `completed` -> `invoiced`.
+  Between `completed` and `invoiced` the office reviews the order (below).
+  The app shows the stage (`jobStage` in `shared/jobLogic.ts`): Ny, Planerad,
+  Pågår, Pausad, Klar för granskning, Behöver komplettering, Klar för
+  fakturering, Fakturerad.
   `start` assigns the job to the user if it is free; a technician may not
   work on a job assigned to someone else (403). `complete` stops the clock
   and sets `billed_hours` to every started quarter of the time worked (at
   least 0.25). The office adjusts the invoice basis while `completed` (see
   Office and invoicing below), can `reopen` it, or mark it `invoiced`.
   Withdrawals, returns and receipts to a closed order give 409.
+- **Review.** `POST …/approve` (`INVOICE`) sets `approved_at` and
+  `approved_by`; `POST …/return` with a comment sends the order back to the
+  technician (`returned_at`, `return_comment`), who corrects it and sends
+  it again. `invoiced` answers 409 without an approval. A later change to
+  what is billed (time, lines, travel, text, prices) withdraws the
+  approval in the same transaction. Every step is a row in
+  `work_order_reviews` and in the audit log.
 - The office changes the description and the machine of an order until
   it is completed. An archived machine, or a machine of an archived
   customer, gets no new orders (409).
@@ -383,7 +400,7 @@ record is always taken from the logged-in session, never from the request.
 
 #### Office and invoicing (`billing.py`, `work_order_service.py`, `field_service.py`)
 
-Fältkoll makes the invoice basis; the invoice itself is made in the ERP
+Havra makes the invoice basis; the invoice itself is made in the ERP
 (Pyramid). All prices exclude VAT.
 
 - **The company's prices** (`workshop_settings`, one row per tenant;
@@ -510,7 +527,7 @@ name) and `Cache-Control: no-store`. Nothing is stored on the server.
 
 #### Pyramid: files in and out (`integration/`)
 
-Fältkoll makes the invoice basis; Pyramid invoices. The two systems
+Havra makes the invoice basis; Pyramid invoices. The two systems
 exchange files that the office moves by hand: invoice bases out, customers
 and parts in, and the registers out when Pyramid needs them. Everything is
 on the office's "Pyramid" tab (`MANAGE_INTEGRATIONS`: office and
@@ -974,6 +991,29 @@ the User-Agent header. At most 30 per user and hour (429).
 Administrators get the page "Feedback" (`/feedback`) with a count of new
 ones in the menu. No e-mail is sent yet (no mail server).
 
+#### Prices are not the technician's (`price_access.py`)
+
+`VIEW_PRICES` belongs to every role but `technician`. All workshop routers
+use `WorkshopRoute`, which replaces the fields in `MONEY_FIELDS` with null in
+every answer to a user without it, so a new endpoint is covered from the
+start. Exports, the invoice basis, the billing check, reports and the list
+of waiting supplier invoices answer 403. The app shows no price where the
+server sent none.
+
+#### Reserved and available stock (`availability.py`)
+
+For each article: in stock, reserved (planned on open orders, less what is
+already taken and what the order waits for), available (in stock minus
+reserved) and on order. A reservation never stops a withdrawal. It is computed when read and never stored, so it cannot
+drift from the ledger.
+
+#### Messages (`staff_messages.py`, `frontend/src/messages/`)
+
+Meddelanden: one thread for everyone in the company and one between each
+pair (`SEND_MESSAGES`, every role but the reader). Only the two people in a
+thread can read it, administrators included in that rule. The app asks for
+news every 15 seconds while it is open; there are no push notices.
+
 #### Roles
 
 The roles and their permissions are listed once, in `ROLE_PERMISSIONS` in
@@ -983,7 +1023,7 @@ and a frontend test fails if the two differ.
 | Role (label) | Workshop | AI assistant (`USE_AI`) | Documents (`MANAGE_KNOWLEDGE`) | Users (`MANAGE_USERS`) |
 |---|---|---|---|---|
 | `viewer` (Läsare) | Read everything | No | No | No |
-| `technician` (Tekniker) | Read; take jobs, run the clock, work text, travel and photos, withdrawals and returns, moving stock (loading their van) | Yes | No | No |
+| `technician` (Tekniker) | Read, but no prices; take jobs, run the clock, work text, travel and photos, withdrawals and returns, moving stock (loading their van) | Yes | No | No |
 | `warehouse` (Lagermedarbetare) | Read; parts, numbers and locations, receipts, transfers, counts (not their approval), jobs like a technician, withdrawals and returns | Yes | No | No |
 | `office` (Kontor) | Read; create, plan (priority, planned day, assignee, description, machine), reopen work orders, adjust the invoice basis, set the company's prices and invoice, correct travel and photos on any job, add, edit and archive customers and machines, receipts, integrations | Yes | No | No |
 | `customer_admin` (Administratör) | Everything above, and approving counts | Yes | Yes | Own tenant; creates office, warehouse, technician and viewer users, changes their role, deactivates them and sets new passwords |
@@ -1117,7 +1157,7 @@ and is sent when there is one, once.
   `public/icons/` make it installable ("Lägg till på hemskärmen"). The
   worker is registered in production builds only (`src/app/appUpdate.ts`).
   A new release is downloaded in the background; "En ny version av
-  Fältkoll är hämtad. Uppdatera" then switches to it and reloads once,
+  Havra är hämtad. Uppdatera" then switches to it and reloads once,
   and the old files stay cached until then.
 - **What the phone keeps** (`src/offline/idb.ts`, IndexedDB `faltkoll`):
   every GET answer of the signed-in user (orders, the job details, parts,
@@ -1316,7 +1356,7 @@ and is sent when there is one, once.
 ## 4. Database and migrations
 
 The schema is built by migrations only. The chain has a single head,
-`d2f6b8a4c1e7`:
+`f1b7d3e9a5c2`:
 
 ```text
 <base> -> 0f1501a3b94c  create tenants and users
@@ -1353,7 +1393,9 @@ The schema is built by migrations only. The chain has a single head,
        -> c5e8a2d7f3b1  add campaigns, invoice holds, parts on order and phone support
        -> a9d4f7c2e6b8  add verification codes
        -> b3e7d1f5a9c2  add corrected work session times
-       -> d2f6b8a4c1e7  add attendance (head)
+       -> d2f6b8a4c1e7  add attendance
+       -> e8a4c2f6d1b9  add the review of work orders
+       -> f1b7d3e9a5c2  add staff messages (head)
 ```
 
 - `0f1501a3b94c` creates `tenants` and `users`, which the removed
@@ -1530,6 +1572,13 @@ The schema is built by migrations only. The chain has a single head,
 - `d2f6b8a4c1e7` adds `work_days`, `work_breaks` and
   `workshop_settings.staff_report_enabled`. Its downgrade refuses while
   there are clocked days, since they may be the basis for wages.
+- `e8a4c2f6d1b9` adds the approval and the return of an order,
+  `work_order_reviews`, the reason for a corrected time, and the expected
+  amount, expected day and responsible person of a waiting supplier
+  invoice. Orders already completed wait for review after the upgrade.
+  Its downgrade refuses while there are reviews.
+- `f1b7d3e9a5c2` adds `staff_messages` and `staff_message_reads`. Its
+  downgrade refuses while there are messages.
 - `alembic check` does not see changed CHECK constraints, so a migration
   that widens one is written by hand.
 - After `alembic upgrade head`, `alembic check` reports no differences
@@ -1723,8 +1772,8 @@ whoever merges:
      set under "Inställningar" once Pyramid's import format is known.
    - One column per field; a value cannot be split over columns or built
      from several.
-   - Stock balances are not imported or exported; Fältkoll keeps its own.
-   - An empty cell never clears a value; a value is removed in Fältkoll.
+   - Stock balances are not imported or exported; Havra keeps its own.
+   - An empty cell never clears a value; a value is removed in Havra.
    - A mapped column that is missing from the file stops the import, so a
      misspelt name is never silently ignored.
    - CSV in Windows-1252 or ISO-8859-1 writes characters the encoding

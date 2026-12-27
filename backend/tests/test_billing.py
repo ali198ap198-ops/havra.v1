@@ -247,6 +247,7 @@ def test_invoicing_freezes_the_basis(shop, office):
     charges = f"/workshop/work-orders/{order['id']}/charges"
     callout = ok(office().post(charges, json={"kind": "callout", "quantity": 1}), 201)
 
+    ok(office().post(f"/workshop/work-orders/{order['id']}/approve"))
     # A row without a price stops the invoicing.
     invoice = f"/workshop/work-orders/{order['id']}/invoiced"
     assert office().post(invoice).status_code == 409
@@ -401,6 +402,7 @@ def test_the_office_is_named_in_the_user_directory(shop, office):
     disc = make_part(as_, stock=5)
     order = finished_job(as_, users, part=disc, quantity=1)
     ok(office().put(f"/workshop/work-orders/{order['id']}/parts/{disc['id']}/price", json={"unit_price": "1"}))
+    ok(office().post(f"/workshop/work-orders/{order['id']}/approve"))
     ok(office().post(f"/workshop/work-orders/{order['id']}/invoiced"))
     named = {entry["id"] for entry in as_("tech").get("/workshop/users").json()}
     assert str(office.id) in named
@@ -416,11 +418,13 @@ def test_the_migration_removes_billing_and_comes_back(shop, office):
     ok(set_prices(office(), hourly_rate="950"))
     ok(office().patch(f"/workshop/customers/{customer['id']}", json={"hourly_rate": "800"}))
     order = finished_job(as_, users, machine_id=machine["id"])
+    ok(office().post(f"/workshop/work-orders/{order['id']}/approve"))
     ok(office().post(f"/workshop/work-orders/{order['id']}/invoiced"))
 
     with test_engine.connect() as connection:
         outer = connection.begin()
         try:
+            connection.execute(text("DELETE FROM work_order_reviews"))
             command.downgrade(alembic_config(connection), "e5c3a9d7b1f4")
             status = connection.execute(
                 text("SELECT status, billed_hours FROM work_orders WHERE id = :id"), {"id": order["id"]},

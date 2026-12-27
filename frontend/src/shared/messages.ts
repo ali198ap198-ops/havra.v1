@@ -27,6 +27,14 @@ const BACKEND_MESSAGES: Record<string, string> = {
   "Customer not found": "Kunden hittades inte.",
   "Machine not found": "Maskinen hittades inte.",
   "The work order is already invoiced": "Arbetsordern är redan fakturerad.",
+  "The work order must be approved before it is invoiced": "Ordern måste granskas och godkännas innan den faktureras.",
+  "The work order is already approved": "Ordern är redan godkänd.",
+  "Only a completed work order can be approved": "Bara en order som teknikern har skickat in kan godkännas.",
+  "Only a completed, not yet invoiced work order can be sent back":
+    "Bara en order som är klar och inte fakturerad kan skickas tillbaka.",
+  "You cannot write to yourself": "Du kan inte skriva till dig själv.",
+  "The account is deactivated and cannot get messages": "Kontot är avstängt och kan inte ta emot meddelanden.",
+  "Thread not found": "Konversationen hittades inte.",
   "The work order is already completed": "Arbetsordern är redan klar.",
   // Attendance.
   "You are not clocked in": "Du är inte instämplad. Stämpla in först.",

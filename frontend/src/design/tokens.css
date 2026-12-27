@@ -1,4 +1,4 @@
-/* Fältkoll design tokens.
+/* Design tokens.
  *
  * Every colour, size and radius the app uses is a token here; the rest of
  * the CSS uses only these. Light is the default. Dark follows the device
@@ -15,31 +15,31 @@
 :root {
   color-scheme: light;
 
-  /* Surfaces: a cool, icy background with clean white cards on it */
-  --color-bg: #f4f8fc;
+  /* Surfaces: a warm light neutral with white cards on it */
+  --color-bg: #f4f3ef;
   --color-surface: #ffffff;
-  --color-surface-muted: #f8fbfe;
-  --color-surface-sunken: #eaf1f8;
+  --color-surface-muted: #faf9f6;
+  --color-surface-sunken: #ebe9e3;
 
-  /* Text: soft slate, and a muted blue-grey for secondary text */
-  --color-text: #1e293b;
-  --color-text-soft: #2c3e55;
-  --color-text-muted: #52657a;
+  /* Text: graphite, and a muted grey for secondary text */
+  --color-text: #1a222b;
+  --color-text-soft: #33404d;
+  --color-text-muted: #56616d;
   /* Example text in an empty field: clearly lighter than a typed value. */
-  --color-text-placeholder: #8494a7;
+  --color-text-placeholder: #868e97;
 
-  /* Lines: thin light blue-grey dividers and card edges, and the borders of
+  /* Lines: thin warm grey dividers and card edges, and the borders of
      controls (inputs, buttons), which need 3:1 to be seen */
-  --color-line: #dce6f0;
-  --color-border: #71879f;
+  --color-line: #dedad1;
+  --color-border: #7d858d;
 
-  /* The action colour: a calm steel blue */
-  --color-accent: #2f6299;
-  --color-accent-strong: #244e7c;
-  --color-accent-text: #2f6299;
-  --color-accent-soft: #e3eefa;
-  --color-accent-soft-text: #1d3d63;
-  --color-accent-border: #a9c4e3;
+  /* The action colour: a dark steel blue */
+  --color-accent: #1f4364;
+  --color-accent-strong: #163049;
+  --color-accent-text: #1f4f7a;
+  --color-accent-soft: #e4ebf1;
+  --color-accent-soft-text: #173450;
+  --color-accent-border: #a5b8c9;
   --color-on-accent: #ffffff;
 
   /* States: clear text on light pastel backgrounds, a border, and a solid
@@ -57,16 +57,18 @@
   --color-danger-soft: #fdecec;
   --color-danger-border: #f2b1b1;
 
-  /* The menu: white, like the cards */
-  --color-nav-bg: #ffffff;
-  --color-nav-active: #e3eefa;
-  --color-nav-text: #2c3e55;
-  --color-nav-text-active: #1d3d63;
+  /* The menu: graphite, in both themes. The mark is the one warm colour: the
+     page you are on, and the clock while it runs. */
+  --color-nav-bg: #17212b;
+  --color-nav-active: #28353f;
+  --color-nav-text: #c9d1d8;
+  --color-nav-text-active: #ffffff;
+  --color-mark: #e8772e;
 
-  --color-overlay: rgb(30 41 59 / 0.4);
-  --color-focus: #c2410c;
-  --shadow-raised: 0 1px 2px rgb(30 41 59 / 0.04), 0 4px 14px rgb(47 98 153 / 0.05);
-  --shadow-overlay: 0 16px 40px rgb(30 41 59 / 0.16);
+  --color-overlay: rgb(23 33 43 / 0.5);
+  --color-focus: #c2500c;
+  --shadow-raised: 0 1px 2px rgb(23 33 43 / 0.06);
+  --shadow-overlay: 0 16px 40px rgb(23 33 43 / 0.2);
 
   /* The user's own size on a computer (src/design/size.ts): 1 is compact. */
   --scale: 1;
@@ -75,7 +77,8 @@
 
   /* Type. Compact on a computer, so more fits and the page is easy to take
      in; larger on phones (below). */
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Barlow Semi Condensed", "Inter", system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
   --text-xs: calc(0.6875rem * var(--scale));
   --text-sm: calc(0.75rem * var(--scale));
@@ -87,9 +90,9 @@
   --tap: calc(30px * var(--scale));
   --tap-large: calc(34px * var(--scale));
   --tap-huge: calc(38px * var(--scale));
-  --radius-sm: 8px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 5px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
   --radius-pill: 999px;
   --space-1: calc(4px * var(--scale));
   --space-2: calc(5px * var(--scale));
@@ -129,22 +132,22 @@
 /* Dark: chosen in the app, or the device's choice when none was made. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-bg: #070b14;
-  --color-surface: #111827;
-  --color-surface-muted: #172033;
-  --color-surface-sunken: #1e293b;
+  --color-bg: #0f151b;
+  --color-surface: #18212a;
+  --color-surface-muted: #1e2933;
+  --color-surface-sunken: #25313c;
   --color-text: #f8fafc;
   --color-text-soft: #e2e8f0;
   --color-text-muted: #aab7c8;
   --color-text-placeholder: #7d8a9b;
-  --color-line: #2b3749;
-  --color-border: #8b9ab0;
-  --color-accent: #3a6fa8;
+  --color-line: #303d49;
+  --color-border: #8896a4;
+  --color-accent: #3a71a6;
   --color-accent-strong: #9cc3ec;
   --color-accent-text: #9cc3ec;
-  --color-accent-soft: #15283f;
+  --color-accent-soft: #1c3245;
   --color-accent-soft-text: #dbeafe;
-  --color-accent-border: #4f86c2;
+  --color-accent-border: #4b7ea8;
   --color-on-accent: #ffffff;
   --color-success: #15803d;
   --color-success-text: #bbf7d0;
@@ -158,12 +161,13 @@
   --color-danger-text: #fecaca;
   --color-danger-soft: #450a0a;
   --color-danger-border: #f87171;
-  --color-nav-bg: #020617;
-  --color-nav-active: #15283f;
+  --color-nav-bg: #0a0f14;
+  --color-nav-active: #25313c;
   --color-nav-text: #cbd5e1;
   --color-nav-text-active: #ffffff;
+  --color-mark: #e8772e;
   --color-overlay: rgb(0 0 0 / 0.75);
-  --color-focus: #fbbf24;
+  --color-focus: #f2a154;
   --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.5);
   --shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.6);
 }
@@ -171,22 +175,22 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --color-bg: #070b14;
-    --color-surface: #111827;
-    --color-surface-muted: #172033;
-    --color-surface-sunken: #1e293b;
+    --color-bg: #0f151b;
+    --color-surface: #18212a;
+    --color-surface-muted: #1e2933;
+    --color-surface-sunken: #25313c;
     --color-text: #f8fafc;
     --color-text-soft: #e2e8f0;
     --color-text-muted: #aab7c8;
-  --color-text-placeholder: #7d8a9b;
-    --color-line: #2b3749;
-    --color-border: #8b9ab0;
-    --color-accent: #3a6fa8;
+    --color-text-placeholder: #7d8a9b;
+    --color-line: #303d49;
+    --color-border: #8896a4;
+    --color-accent: #3a71a6;
     --color-accent-strong: #9cc3ec;
     --color-accent-text: #9cc3ec;
-    --color-accent-soft: #15283f;
+    --color-accent-soft: #1c3245;
     --color-accent-soft-text: #dbeafe;
-    --color-accent-border: #4f86c2;
+    --color-accent-border: #4b7ea8;
     --color-on-accent: #ffffff;
     --color-success: #15803d;
     --color-success-text: #bbf7d0;
@@ -200,12 +204,13 @@
     --color-danger-text: #fecaca;
     --color-danger-soft: #450a0a;
     --color-danger-border: #f87171;
-    --color-nav-bg: #020617;
-    --color-nav-active: #15283f;
+    --color-nav-bg: #0a0f14;
+    --color-nav-active: #25313c;
     --color-nav-text: #cbd5e1;
     --color-nav-text-active: #ffffff;
+    --color-mark: #e8772e;
     --color-overlay: rgb(0 0 0 / 0.75);
-    --color-focus: #fbbf24;
+    --color-focus: #f2a154;
     --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.5);
     --shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.6);
   }

@@ -38,6 +38,7 @@ from reportlab.platypus import (
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.config import PDF_FONTS, settings
 from app.security.models import UserDB
 from app.workshop import billing, refill_service
@@ -265,7 +266,7 @@ def _render(story: list, header: tuple[str, str, str], title: str, footer: tuple
     document = SimpleDocTemplate(
         buffer, pagesize=A4, leftMargin=MARGIN, rightMargin=MARGIN,
         topMargin=top, bottomMargin=(16 + 3.2 * len(footer)) * mm, title=printable(title),
-        author=printable(header[0]), creator="Fältkoll",
+        author=printable(header[0]), creator=settings.APP_NAME,
     )
     document.build(story, canvasmaker=partial(_NumberedCanvas, header=header, footer=footer, logo=reader))
     return buffer.getvalue()

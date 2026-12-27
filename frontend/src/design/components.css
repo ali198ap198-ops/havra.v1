@@ -405,18 +405,26 @@
 }
 
 .status-pill.open,
+.status-pill.planned,
 .status-pill.info {
   background: var(--color-accent-soft);
   color: var(--color-accent-soft-text);
 }
 
 .status-pill.in_progress,
+.status-pill.returned,
 .status-pill.warning,
 .priority-pill.high {
   background: var(--color-warning-soft);
   color: var(--color-warning-text);
 }
 
+.status-pill.review {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.status-pill.approved,
 .status-pill.completed,
 .status-pill.success {
   background: var(--color-success-soft);
@@ -574,4 +582,32 @@ details.fold[open] {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+/* Common answers as buttons, e.g. why a time is corrected. */
+
+.reason-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 var(--space-2);
+}
+
+.chip {
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }

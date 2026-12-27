@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from "react";
-import { Check, Clock, PackageCheck, PackageOpen, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Check, Clock, PackageCheck, PackageOpen, Pencil, Trash2 } from "lucide-react";
 import { useApiQuery } from "../api/query";
 import { parseMoney, withMarkup, moneyInput, formatPercent } from "../office/billingLogic";
-import { BACKORDER_LABELS } from "../shared/jobLogic";
+import { BACKORDER_LABELS, formatMoney } from "../shared/jobLogic";
 import { formatQuantity } from "../shared/quantities";
 import type { Backorder, InvoiceHold, JobDetail, Prices, StockPart } from "../shared/jobTypes";
+import type { UserDirectory } from "../shared/utils";
 import PartAdder from "./PartAdder";
+import HoldForm, { type HoldFields } from "./HoldForm";
 
 type Props = {
   detail: JobDetail;
@@ -17,31 +19,23 @@ type Props = {
   busy: boolean;
   onOrderPart: (part: StockPart, quantity: number) => void;
   onCancelPart: (line: Backorder) => void;
-  onHold: (supplier: string, note: string | null) => Promise<boolean>;
+  // Who can follow up a supplier's invoice.
+  people: UserDirectory;
+  onHold: (hold: HoldFields) => Promise<boolean>;
+  onUpdate: (hold: InvoiceHold, change: Omit<HoldFields, "supplier">) => Promise<boolean>;
   onRelease: (hold: InvoiceHold, price: string | null) => Promise<boolean>;
 };
 
 // Parts ordered home for the job, and invoices from others (lego) that must
 // come before the customer is invoiced.
-function JobWaits({ detail, parts, mayAdd, isOffice, busy, onOrderPart, onCancelPart, onHold, onRelease }: Props) {
+function JobWaits({ detail, parts, mayAdd, isOffice, busy, onOrderPart, onCancelPart, people, onHold, onUpdate, onRelease }: Props) {
   const [adding, setAdding] = useState<"part" | "invoice" | null>(null);
-  const [supplier, setSupplier] = useState("");
-  const [note, setNote] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
   const [releasing, setReleasing] = useState<string | null>(null);
   const backorders = (detail.backorders ?? []).filter((line) => line.status !== "cancelled");
   const holds = detail.invoice_holds ?? [];
   const waiting = holds.some((hold) => !hold.released_at) || backorders.some((line) => line.status !== "received");
   if (!mayAdd && !waiting) return null;
-
-  async function submitHold(event: FormEvent) {
-    event.preventDefault();
-    if (!supplier.trim() || busy) return;
-    if (await onHold(supplier.trim(), note.trim() || null)) {
-      setSupplier("");
-      setNote("");
-      setAdding(null);
-    }
-  }
 
   return (
     <section className="job-card job-waits">
@@ -82,9 +76,42 @@ function JobWaits({ detail, parts, mayAdd, isOffice, busy, onOrderPart, onCancel
               {hold.released_at ? <Check size={18} aria-hidden="true" /> : <Clock size={18} aria-hidden="true" />}
               <span className="wait-main">
                 <strong>Faktura från {hold.supplier}</strong>
-                {hold.note && <small className="job-muted">{hold.note}</small>}
+                <small className="job-muted">
+                  {[
+                    hold.note,
+                    hold.expected_amount && `väntat ${formatMoney(hold.expected_amount)}`,
+                    !hold.released_at && hold.expected_date && `väntas ${hold.expected_date}`,
+                    hold.responsible_id && `${people.get(hold.responsible_id) ?? "Okänd"} följer upp`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
               </span>
               <span className={`status-pill ${hold.released_at ? "success" : "warning"}`}>{hold.released_at ? "Har kommit" : "Väntar"}</span>
+              {isOffice && !hold.released_at && releasing !== hold.id && (
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Ändra uppgifter om fakturan från ${hold.supplier}`}
+                  aria-expanded={editing === hold.id}
+                  disabled={busy}
+                  onClick={() => setEditing(editing === hold.id ? null : hold.id)}
+                >
+                  <Pencil size={16} />
+                </button>
+              )}
+              {editing === hold.id && releasing !== hold.id && (
+                <HoldForm
+                  hold={hold}
+                  isOffice={isOffice}
+                  people={people}
+                  busy={busy}
+                  onCancel={() => setEditing(null)}
+                  onSave={async ({ note, expected_amount, expected_date, responsible_id }) => {
+                    if (await onUpdate(hold, { note, expected_amount, expected_date, responsible_id })) setEditing(null);
+                  }}
+                />
+              )}
               {isOffice && !hold.released_at && releasing !== hold.id && (
                 <button type="button" className="button secondary" disabled={busy} onClick={() => setReleasing(hold.id)}>
                   Fakturan har kommit
@@ -132,26 +159,15 @@ function JobWaits({ detail, parts, mayAdd, isOffice, busy, onOrderPart, onCancel
         </>
       )}
       {mayAdd && adding === "invoice" && (
-        <form className="job-form" onSubmit={(event) => void submitHold(event)}>
-          <div className="job-row wrap">
-            <label className="job-field grow">
-              <span>Vem ska skicka fakturan?</span>
-              <input value={supplier} maxLength={200} autoFocus onChange={(event) => setSupplier(event.target.value)} placeholder="T.ex. Enköpings Svets" />
-            </label>
-            <label className="job-field grow">
-              <span>Vad gäller det? (valfritt)</span>
-              <input value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} placeholder="T.ex. svarvning av axel" />
-            </label>
-          </div>
-          <div className="job-row">
-            <button type="submit" className="button primary" disabled={busy || !supplier.trim()}>
-              Håll inne fakturan
-            </button>
-            <button type="button" className="button ghost" onClick={() => setAdding(null)}>
-              Avbryt
-            </button>
-          </div>
-        </form>
+        <HoldForm
+          isOffice={isOffice}
+          people={people}
+          busy={busy}
+          onCancel={() => setAdding(null)}
+          onSave={async (hold) => {
+            if (await onHold(hold)) setAdding(null);
+          }}
+        />
       )}
     </section>
   );

@@ -7,10 +7,11 @@ from app.database import get_db
 from app.workshop import billing, company_logo, emailing, part_images, schemas
 from app.workshop.dependencies import WorkshopActor, company_manager, invoicer, registry_manager, viewer
 from app.workshop.field_service import field_service
+from app.workshop.price_access import WorkshopRoute
 from app.workshop.registry_service import registry_service
 
 
-router = APIRouter()
+router = APIRouter(route_class=WorkshopRoute)
 
 
 @router.get("/customers", response_model=list[schemas.CustomerResponse])
