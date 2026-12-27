@@ -19,7 +19,15 @@
 	# client with the client's address, which the backend trusts one hop of
 	# (TRUSTED_PROXY_HOPS=1).
 	handle /api/* {
-		request_body {
+		# Lägg upp lagret takes a whole stock list of up to 50 MB
+		# (MAX_FILE_BYTES in app/workshop/setup_import.py), plus the form
+		# around it. Everything else stays small.
+		@lists path /api/workshop/setup-import/*
+		@others not path /api/workshop/setup-import/*
+		request_body @lists {
+			max_size 55MB
+		}
+		request_body @others {
 			max_size 25MB
 		}
 		reverse_proxy backend:8000 {

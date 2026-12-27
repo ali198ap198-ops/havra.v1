@@ -14,7 +14,6 @@ from app.database import get_db
 from app.security.permissions import Permission, has_permission
 from app.workshop import setup_import
 from app.workshop.dependencies import WorkshopActor, require_workshop_permission
-from app.workshop.integration.files import MAX_FILE_BYTES
 
 
 router = APIRouter(prefix="/setup-import")
@@ -55,12 +54,12 @@ def fields(actor: WorkshopActor = Depends(setup_user)):
 
 @router.post("/read")
 def read_file(
-    file: UploadFile = File(description="An Excel workbook (.xlsx) or a CSV file, at most 5 MB"),
+    file: UploadFile = File(description="An Excel workbook (.xlsx) or a CSV file, at most 50 MB"),
     actor: WorkshopActor = Depends(setup_user),
 ):
     """The file's columns, its first rows, what list it most likely is and
     the suggested column for every field. Nothing is saved."""
-    content = file.file.read(MAX_FILE_BYTES + 1)
+    content = file.file.read(setup_import.MAX_FILE_BYTES + 1)
     result = setup_import.describe(content)
     allowed = _allowed(actor)
     if result["entity"] not in allowed:
@@ -70,7 +69,7 @@ def read_file(
 
 def _run(file: UploadFile, entity: str, mapping: str, save: bool, db: Session, actor: WorkshopActor) -> dict:
     _check_entity(actor, entity)
-    content = file.file.read(MAX_FILE_BYTES + 1)
+    content = file.file.read(setup_import.MAX_FILE_BYTES + 1)
     return setup_import.run(db, actor.tenant_id, actor.user_id, entity, content, _mapping(mapping), save,
                             file.filename)
 

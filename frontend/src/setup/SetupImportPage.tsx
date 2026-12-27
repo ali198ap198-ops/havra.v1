@@ -30,7 +30,10 @@ import {
 } from "./setupImport";
 
 const BASE = "/workshop/setup-import";
-const MAX_BYTES = 5 * 1024 * 1024;
+// The server's limits (MAX_FILE_BYTES in setup_import.py).
+const MAX_BYTES = 50 * 1024 * 1024;
+// From this size the page says that reading can take a while.
+const LARGE_BYTES = 3 * 1024 * 1024;
 
 type Props = { apiRequest: ApiRequest; role: UserRole };
 
@@ -62,15 +65,29 @@ function SetupImportPage({ apiRequest, role }: Props) {
   const [busy, setBusy] = useState<"" | "read" | "check" | "save">("");
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [readingLarge, setReadingLarge] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   // Only the answer to the latest check is shown.
   const latest = useRef(0);
+  // The check on its way to the server. A new choice waits for it, and
+  // only the latest choice is sent: a large file takes a while to check.
+  const running = useRef<Promise<void>>(Promise.resolve());
 
   async function check(nextFile: File, nextEntity: SetupEntity, nextMapping: Mapping) {
-    if (mappingProblems(nextEntity, nextMapping).length) return;
     const id = ++latest.current;
+    if (mappingProblems(nextEntity, nextMapping).length) {
+      setBusy("");
+      return;
+    }
     setBusy("check");
     setError("");
+    await running.current;
+    if (id !== latest.current) return;
+    running.current = sendCheck(id, nextFile, nextEntity, nextMapping);
+    await running.current;
+  }
+
+  async function sendCheck(id: number, nextFile: File, nextEntity: SetupEntity, nextMapping: Mapping) {
     try {
       const form = new FormData();
       form.append("file", nextFile);
@@ -87,14 +104,16 @@ function SetupImportPage({ apiRequest, role }: Props) {
 
   async function choose(next: File | undefined) {
     if (!next) return;
+    latest.current++;
     setSaved(null);
     setChecked(null);
     setError("");
     if (next.size > MAX_BYTES) {
-      setError("Filen är större än 5 MB. Dela upp den i flera filer.");
+      setError("Filen är större än 50 MB. Dela upp den i flera filer.");
       return;
     }
     setBusy("read");
+    setReadingLarge(next.size > LARGE_BYTES);
     try {
       const form = new FormData();
       form.append("file", next);
@@ -155,6 +174,10 @@ function SetupImportPage({ apiRequest, role }: Props) {
     } finally {
       setBusy("");
     }
+  }
+
+  function reading(doing: string) {
+    return readingLarge ? `${doing}, det kan ta någon minut...` : `${doing}...`;
   }
 
   function drop(event: DragEvent) {
@@ -220,9 +243,9 @@ function SetupImportPage({ apiRequest, role }: Props) {
             </span>
           ) : (
             <span>
-              <strong>{busy === "read" ? "Läser filen..." : "Välj en fil eller dra hit den"}</strong>
+              <strong>{busy === "read" ? reading("Läser filen") : "Välj en fil eller dra hit den"}</strong>
               <span className="muted">
-                Excel (.xlsx) eller CSV, högst 5 MB. Exporten från Winbas eller Pyramid går bra som den är.
+                Excel (.xlsx) eller CSV, högst 50 MB och 50 000 rader. Exporten från Winbas eller Pyramid går bra som den är.
               </span>
             </span>
           )}
@@ -326,7 +349,7 @@ function SetupImportPage({ apiRequest, role }: Props) {
       {description && file && (
         <section className="job-card">
           <h2>3. Kontrollera och lägg in</h2>
-          {busy === "check" && <p className="muted">Kontrollerar filen...</p>}
+          {busy === "check" && <p className="muted">{reading("Kontrollerar filen")}</p>}
           {!current && busy !== "check" && problems.length === 0 && (
             <button type="button" onClick={() => void check(file, entity, mapping)}>
               Kontrollera filen
@@ -388,7 +411,7 @@ function SetupImportPage({ apiRequest, role }: Props) {
                   onClick={() => void save()}
                 >
                   {busy === "save"
-                    ? "Lägger in..."
+                    ? reading("Lägger in")
                     : toSave === 0
                       ? "Inget att lägga in"
                       : `Lägg in ${toSave.toLocaleString("sv-SE")} ${toSave === 1 ? noun[0] : noun[1]}`}

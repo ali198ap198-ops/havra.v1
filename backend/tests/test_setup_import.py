@@ -15,6 +15,7 @@ from sqlalchemy import func, select
 
 from conftest import TestingSessionLocal
 
+from app.workshop import setup_import
 from app.workshop.models import PartDB, StockBalanceDB, StockMovementDB
 from app.workshop.setup_import import _number_text, describe, guess_entity, suggest
 
@@ -275,3 +276,35 @@ def test_files_that_cannot_be_read(shop):
     assert bad.status_code == 422 and "not in the file" in bad.json()["detail"]
     missing = post(as_, "check", content, entity="parts", mapping={"name": "Namn"})
     assert missing.status_code == 422
+
+
+def test_a_whole_stock_list_larger_than_the_erp_limits(shop):
+    # The ERP import stops at 5 MB and 20,000 rows; this does not.
+    _, _, as_ = shop
+    rows = 21_000
+    note = "x" * 230
+    content = csv_file("Artnr;Benämning;Enhet;Utpris;Saldo;Anteckning",
+                       *(f"A-{number};Filter {number};st;289,00;{number % 3};{note}" for number in range(rows)))
+    assert len(content) > 5 * 1024 * 1024
+    mapping = {"article_number": "Artnr", "name": "Benämning", "unit": "Enhet", "unit_price": "Utpris",
+               "quantity": "Saldo"}
+    saved = ok(post(as_, "save", content, entity="parts", mapping=mapping))
+    assert (saved["saved"], saved["created"], saved["opening_balances"]) == (True, rows, 14_000)
+    with TestingSessionLocal() as db:
+        assert db.scalar(select(func.sum(StockBalanceDB.quantity))) == 21_000
+        assert db.scalar(select(func.count()).select_from(StockMovementDB)) == 14_000
+    again = ok(post(as_, "check", content, entity="parts", mapping=mapping))
+    assert (again["unchanged"], again["errors"], again["balances_kept"]) == (rows, 0, 14_000)
+
+
+def test_files_over_the_limits_are_refused(shop, monkeypatch):
+    _, _, as_ = shop
+    monkeypatch.setattr(setup_import, "MAX_ROWS", 2)
+    many = post(as_, "read", csv_file("Artnr;Namn", "A;1", "B;2", "C;3"))
+    assert many.status_code == 422 and "more than 2 rows" in many.json()["detail"]
+    monkeypatch.setattr(setup_import, "MAX_UNPACKED_BYTES", 100)
+    unpacked = post(as_, "read", xlsx_file([["Artnr", "Namn"], ["A", "B"]]), name="stor.xlsx")
+    assert unpacked.status_code == 413 and "CSV" in unpacked.json()["detail"]
+    monkeypatch.setattr(setup_import, "MAX_FILE_BYTES", 10)
+    large = post(as_, "read", csv_file("Artnr;Namn", "A;B"))
+    assert large.status_code == 413 and large.json()["detail"] == "The file is larger than 50 MB"
