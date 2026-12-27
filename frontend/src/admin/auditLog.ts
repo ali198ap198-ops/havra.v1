@@ -42,6 +42,7 @@ export const AUDIT_FILTERS: ReadonlyArray<{ label: string; actions: readonly str
     label: "Arbetsordrar och fakturering",
     actions: [
       "work_order.hours_adjusted",
+      "work_order.session_adjusted",
       "work_order.rate_adjusted",
       "work_order.charge_adjusted",
       "work_order.price_adjusted",
@@ -208,6 +209,15 @@ export function describeChanges(changes: unknown): string {
     .join(", ");
 }
 
+// "27 dec. 10:00–11:30", or "…–pågår" for a clock that ran.
+function sessionSpan(value: unknown): string {
+  const { started_at: from, ended_at: to } = (value ?? {}) as { started_at?: string | null; ended_at?: string | null };
+  const at = (iso: string, options: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleString("sv-SE", options);
+  if (!from) return "okänd tid";
+  const clock: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
+  return `${at(from, { day: "numeric", month: "short", ...clock })}–${to ? at(to, clock) : "pågår"}`;
+}
+
 // Travel rows and photos can be removed by the office as well as by whoever
 // added them; say so when it was someone else's.
 function addedByOther(entry: AuditEntry): string {
@@ -246,6 +256,8 @@ export function describeEntry(entry: AuditEntry): string {
     }
     case "work_order.hours_adjusted":
       return `Justerade timmarna på order ${text(d.order_number)} från ${swedishNumber(d.from)} h till ${swedishNumber(d.to)} h`;
+    case "work_order.session_adjusted":
+      return `Ändrade ett arbetspass på order ${text(d.order_number)} från ${sessionSpan(d.from)} till ${sessionSpan(d.to)}`;
     case "work_order.rate_adjusted":
       return `Ändrade timpriset på order ${text(d.order_number)} från ${kronor(d.from, "kundens eller företagets")} till ${kronor(d.to, "kundens eller företagets")}`;
     case "work_order.charge_adjusted": {

@@ -28,6 +28,16 @@ const BACKEND_MESSAGES: Record<string, string> = {
   "Machine not found": "Maskinen hittades inte.",
   "The work order is already invoiced": "Arbetsordern är redan fakturerad.",
   "The work order is already completed": "Arbetsordern är redan klar.",
+  // Corrected work sessions.
+  "Work session not found": "Arbetspasset hittades inte.",
+  "The work session is someone else's": "Du kan bara ändra dina egna arbetspass.",
+  "The time before work sessions has no start and stop": "Den tiden har ingen start och stopp att ändra.",
+  "The clock still runs. Pause it before you change when it stopped.":
+    "Klockan går. Pausa den innan du ändrar när passet slutade.",
+  "Give when the work session stopped": "Ange när passet slutade.",
+  "The work session must stop after it starts": "Passet måste sluta efter att det började.",
+  "The work session cannot be in the future": "Tiden kan inte ligga framåt i tiden.",
+  "A work session is at most 24 hours": "Ett arbetspass kan vara högst 24 timmar. Kontrollera datumet.",
   "Hours can be adjusted when the job is completed and not yet invoiced":
     "Timmarna kan bara ändras när jobbet är klart och inte fakturerat.",
   "Only a completed, not yet invoiced work order can be reopened":
@@ -241,9 +251,32 @@ const BACKEND_MESSAGES: Record<string, string> = {
   "File not found": "Körningen har ingen fil.",
 };
 
+// "2026-12-27 10:00 to 2026-12-27 11:30" -> "2026-12-27 10:00–11:30".
+function sessionSpan(text: string): string {
+  const [from = "", to = ""] = text.split(" to ");
+  if (to === "now") return `${from}–pågår`;
+  return `${from}–${to.slice(0, 10) === from.slice(0, 10) ? to.slice(11) : to}`;
+}
+
 // Messages with a batch or serial number, a date, a location or a quantity
 // in them. Quantities come as "2.5"; shown as "2,5".
 const PATTERN_MESSAGES: [RegExp, (match: RegExpExecArray) => string][] = [
+  [
+    /^The time runs into the work on order (\S+), (.+)$/,
+    (match) => `Tiden krockar med passet på order ${match[1]}, ${sessionSpan(match[2] ?? "")}.`,
+  ],
+  [
+    /^The time runs over all of the work on order (\S+), (.+)$/,
+    (match) => `Tiden täcker hela passet på order ${match[1]}, ${sessionSpan(match[2] ?? "")}. Ändra det passet först.`,
+  ],
+  [
+    /^The time lies inside the work on order (\S+), (.+)$/,
+    (match) => `Tiden ligger mitt i passet på order ${match[1]}, ${sessionSpan(match[2] ?? "")}. Ändra det passet först.`,
+  ],
+  [
+    /^Order (\S+) is invoiced and its time cannot be moved$/,
+    (match) => `Passet på order ${match[1]} kan inte flyttas, för den är redan fakturerad.`,
+  ],
   [/^(.+) is listed twice$/, (match) => `${match[1]} finns två gånger i listan.`],
   [/^At most ([\d.]+) on one row$/, (match) => `Högst ${(match[1] ?? "").replace(".", ",")} på en rad.`],
   [/^Give the best-before date of (.+)$/, (match) => `Ange bäst före-datum för ${match[1]}.`],

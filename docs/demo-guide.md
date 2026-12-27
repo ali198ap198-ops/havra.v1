@@ -196,6 +196,10 @@ kontoret får ett färdigt underlag i stället för en lapp.
   minuter ger ingen faktura. Appen märker inte själv att telefonen ringer,
   men en växel eller telefonens automation kan öppna
   `/samtal?nummer=0701740627`.
+- **Rätta tiden:** öppna samtalet eller jobbet (även under Nyligen klara),
+  tryck på Arbetspass och sedan pennan. Ändra start och stopp. Krockar
+  tiden med ett annat pass väljer du "Flytta det passet också". Det går
+  tills ordern är fakturerad.
 - **Svinn:** Lager › Översikt › Rapporter visar för olja och annan lösvara
   vad som gått åt på jobben, till eget bruk och vad som saknades vid
   inventering.

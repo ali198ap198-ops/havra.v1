@@ -1,8 +1,10 @@
-import { Pause, Play } from "lucide-react";
-import { userLabel, type UserDirectory } from "../shared/utils";
+import { useState } from "react";
+import { Pause, Pencil, Play } from "lucide-react";
+import { byUserLabel, userLabel, type UserDirectory } from "../shared/utils";
 import type { WorkshopUser } from "../shared/types";
 import { billableHours, formatClock, formatHours } from "../shared/jobLogic";
 import type { Job, WorkSession } from "../shared/jobTypes";
+import SessionEditor, { type AdjustSession } from "./SessionEditor";
 
 type Props = {
   job: Job;
@@ -14,6 +16,9 @@ type Props = {
   busy: boolean;
   currentUser: WorkshopUser;
   directory: UserDirectory;
+  // Which sessions may be corrected, and how they are saved.
+  mayAdjust: (session: WorkSession) => boolean;
+  onAdjust: AdjustSession;
   onStart: () => void;
   onPause: () => void;
 };
@@ -21,10 +26,18 @@ type Props = {
 const time = (iso: string) => new Date(iso).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
 const day = (iso: string) => new Date(iso).toLocaleDateString("sv-SE", { weekday: "short", day: "numeric", month: "short" });
 
+function span(start: string, end: string | null) {
+  const days = end && day(end) !== day(start) ? ` (${day(end)})` : "";
+  return `${day(start)} ${time(start)}–${end ? time(end) : "pågår"}${days}`;
+}
+
 // The clock runs only after Påbörja. Every stretch of work from Påbörja
 // (or Fortsätt) to Pausa or Klar is a session of its own, so a job paused
 // over several days adds up exactly.
-function JobClock({ job, sessions, seconds, closed, mayWork, busy, currentUser, directory, onStart, onPause }: Props) {
+function JobClock({
+  job, sessions, seconds, closed, mayWork, busy, currentUser, directory, mayAdjust, onAdjust, onStart, onPause,
+}: Props) {
+  const [editing, setEditing] = useState<string | null>(null);
   const running = Boolean(job.timer_started_at);
   return (
     <section className="job-card clock-card">
@@ -58,21 +71,37 @@ function JobClock({ job, sessions, seconds, closed, mayWork, busy, currentUser, 
           <ul>
             {sessions.map((session) => (
               <li key={session.id}>
-                {session.started_at ? (
-                  <span>
-                    {day(session.started_at)} {time(session.started_at)}–
-                    {session.ended_at ? time(session.ended_at) : "pågår"}
-                    {session.ended_at && day(session.ended_at) !== day(session.started_at)
-                      ? ` (${day(session.ended_at)})`
-                      : ""}
+                <div className="session-line">
+                  <span>{session.started_at ? span(session.started_at, session.ended_at) : "Tid före arbetspass"}</span>
+                  <span className="job-muted">
+                    {formatClock(session.seconds)}
+                    {session.user_id ? ` · ${userLabel(session.user_id, currentUser, directory)}` : ""}
                   </span>
-                ) : (
-                  <span>Tid före arbetspass</span>
+                  {mayAdjust(session) && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Ändra passet ${session.started_at ? span(session.started_at, session.ended_at) : ""}`}
+                      aria-expanded={editing === session.id}
+                      disabled={busy}
+                      onClick={() => setEditing(editing === session.id ? null : session.id)}
+                    >
+                      <Pencil size={16} />
+                    </button>
+                  )}
+                </div>
+                {session.adjusted_by && session.original_started_at && (
+                  <p className="job-note">
+                    Ändrat av {byUserLabel(session.adjusted_by, currentUser, directory)}. Klockan visade{" "}
+                    {session.original_ended_at
+                      ? span(session.original_started_at, session.original_ended_at)
+                      : `start ${day(session.original_started_at)} ${time(session.original_started_at)}`}
+                    .
+                  </p>
                 )}
-                <span className="job-muted">
-                  {formatClock(session.seconds)}
-                  {session.user_id ? ` · ${userLabel(session.user_id, currentUser, directory)}` : ""}
-                </span>
+                {editing === session.id && mayAdjust(session) && (
+                  <SessionEditor session={session} busy={busy} onAdjust={onAdjust} onClose={() => setEditing(null)} />
+                )}
               </li>
             ))}
           </ul>

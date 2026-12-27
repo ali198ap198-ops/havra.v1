@@ -899,6 +899,7 @@ requires.
 | GET | `/workshop/work-orders/{id}/service-report.pdf`, `/invoice-basis.pdf`, `/workshop/reports/stock-value.{csv,xlsx}`, `/workshop/stock-counts/{id}/report.{csv,xlsx}` | `VIEW_DATA`; the count report shows system stock during a blind count only with `APPROVE_COUNTS` |
 | POST | `/workshop/withdrawals`, `/workshop/returns` | `WORK_ON_JOBS` |
 | POST | `/workshop/work-orders`, `/workshop/work-orders/{id}/reopen` | `MANAGE_WORK_ORDERS` |
+| PATCH | `/workshop/work-orders/{id}/sessions/{session_id}` | `WORK_ON_JOBS` (own sessions) or `MANAGE_WORK_ORDERS`, until invoiced |
 | POST | `/workshop/work-orders/{id}/invoiced` | `INVOICE` |
 | POST, PATCH | `/workshop/customers`, `/workshop/machines`, `/{id}`, `/{id}/archive`, `/{id}/restore` | `MANAGE_REGISTRY` |
 | PUT | `/workshop/prices` | `INVOICE` |
@@ -1278,7 +1279,7 @@ and is sent when there is one, once.
 ## 4. Database and migrations
 
 The schema is built by migrations only. The chain has a single head,
-`c5e8a2d7f3b1`:
+`b3e7d1f5a9c2`:
 
 ```text
 <base> -> 0f1501a3b94c  create tenants and users
@@ -1312,7 +1313,9 @@ The schema is built by migrations only. The chain has a single head,
        -> d4e1a7c9b3f5  add the customer's reference
        -> a8f2c6e1d9b4  add the company logo
        -> f1b7c3e9a2d4  add the workshop manager role
-       -> c5e8a2d7f3b1  add campaigns, invoice holds, parts on order and phone support (head)
+       -> c5e8a2d7f3b1  add campaigns, invoice holds, parts on order and phone support
+       -> a9d4f7c2e6b8  add verification codes
+       -> b3e7d1f5a9c2  add corrected work session times (head)
 ```
 
 - `0f1501a3b94c` creates `tenants` and `users`, which the removed
@@ -1482,6 +1485,10 @@ The schema is built by migrations only. The chain has a single head,
   waits for an invoice or a part. Otherwise it **permanently deletes**
   campaigns, released holds, delivered parts-on-order lines, distances and
   the new settings.
+- `b3e7d1f5a9c2` adds `work_sessions.original_started_at`,
+  `original_ended_at`, `adjusted_at` and `adjusted_by`. Its downgrade
+  **permanently deletes** them: corrected times stay, and the audit log
+  keeps what they were.
 - `alembic check` does not see changed CHECK constraints, so a migration
   that widens one is written by hand.
 - After `alembic upgrade head`, `alembic check` reports no differences

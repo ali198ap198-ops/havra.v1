@@ -34,6 +34,7 @@ class AuditAction(str, Enum):
     PART_TRACKING_CHANGED = "part.tracking_changed"
     STOCK_LOT_CHANGED = "stock_lot.changed"
     WORK_ORDER_HOURS_ADJUSTED = "work_order.hours_adjusted"
+    WORK_ORDER_SESSION_ADJUSTED = "work_order.session_adjusted"
     WORK_ORDER_REOPENED = "work_order.reopened"
     WORK_ORDER_INVOICED = "work_order.invoiced"
     WORK_ORDER_EMAILED = "work_order.emailed"

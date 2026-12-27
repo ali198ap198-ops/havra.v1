@@ -14,12 +14,13 @@ export async function signIn(
   browser: Browser,
   email: string,
   options: Parameters<Browser['newContext']>[0] = {},
+  password = DEMO_PASSWORD,
 ): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext(options)
   const page = await context.newPage()
   await page.goto('/')
   await page.getByLabel('E-postadress').fill(email)
-  await page.getByLabel('Lösenord', { exact: true }).fill(DEMO_PASSWORD)
+  await page.getByLabel('Lösenord', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Logga in' }).click()
   await expect(page.locator('.topbar')).toBeVisible()
   return { context, page }
@@ -65,10 +66,12 @@ export async function apiGet<T>(email: string, path: string): Promise<T> {
 }
 
 /** PATCH (or another write) through the API as `email`. */
-export async function apiWrite(email: string, method: 'PATCH' | 'POST', path: string, data: unknown): Promise<number> {
+export async function apiWrite(
+  email: string, method: 'PATCH' | 'POST', path: string, data: unknown, password = DEMO_PASSWORD,
+): Promise<number> {
   const api = await apiRequest.newContext({ baseURL: 'http://localhost:4173' })
   try {
-    const login = await api.post('/api/auth/login', { data: { email, password: DEMO_PASSWORD } })
+    const login = await api.post('/api/auth/login', { data: { email, password } })
     const { access_token: token } = (await login.json()) as { access_token: string }
     const response = await api.fetch(`/api${path}`, {
       method,

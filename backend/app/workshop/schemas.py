@@ -301,6 +301,21 @@ class WorkSessionResponse(BaseModel):
     ended_at: datetime | None
     # Up to now for the running session.
     seconds: int
+    # What the clock said, and who corrected it; None when never corrected.
+    original_started_at: datetime | None = None
+    original_ended_at: datetime | None = None
+    adjusted_at: datetime | None = None
+    adjusted_by: uuid.UUID | None = None
+
+
+class WorkSessionUpdate(BaseModel):
+    """Corrected start and stop of a work session. Leave ended_at out while
+    the clock still runs. A person's sessions never overlap: move_others
+    moves the start or stop of the ones this one runs into."""
+
+    started_at: AwareDatetime
+    ended_at: AwareDatetime | None = None
+    move_others: bool = False
 
 
 class WorkOrderChargeUpdate(BaseModel):

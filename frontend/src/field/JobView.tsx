@@ -19,6 +19,7 @@ import JobCampaign from "./JobCampaign";
 import JobPhotos from "./JobPhotos";
 import JobWaits from "./JobWaits";
 import MachineHistory from "./MachineHistory";
+import type { AdjustSession } from "./SessionEditor";
 import PartAdder from "./PartAdder";
 import PhoneCallPanel from "./PhoneCallPanel";
 import ServiceKitCard from "./ServiceKitCard";
@@ -30,6 +31,7 @@ import DownloadButton from "../shared/DownloadButton";
 import EmailDocument from "../shared/EmailDocument";
 import { emailOptions } from "../shared/emailLogic";
 import { formatQuantity, roundQuantity } from "../shared/quantities";
+import { runsIntoAnother } from "../shared/sessionTimes";
 import {
   CHARGE_LABELS,
   PRIORITIES,
@@ -485,6 +487,28 @@ function JobView({
     if (started) onOpenJob?.(resume.id);
   };
 
+  // Times that run into another of the person's sessions are not an error of
+  // the page: the form asks whether that session is to move as well.
+  const adjustSession: AdjustSession = async (session, times, moveOthers) => {
+    let runsInto: string | undefined;
+    const done = await act(
+      async () => {
+        try {
+          await apiRequest(`${jobPath}/sessions/${session.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ ...times, move_others: moveOthers }),
+          });
+        } catch (err) {
+          if (!(err instanceof ApiError) || !runsIntoAnother(err.detail)) throw err;
+          runsInto = workshopErrorMessage(err, "Tiden krockar med ett annat arbetspass.");
+        }
+      },
+      "Kunde inte ändra tiden.",
+      () => (runsInto ? "" : "Tiden är ändrad. Kontoret ser vad klockan visade från början."),
+    );
+    return { saved: done && !runsInto, runsInto };
+  };
+
   const orderParts = (lines: { part_id: string; quantity: number }[], success: string) =>
     act(
       async () => {
@@ -719,6 +743,11 @@ function JobView({
           busy={busy}
           currentUser={currentUser}
           directory={directory}
+          mayAdjust={(session) =>
+            session.started_at !== null && job.status !== "invoiced" && !projected.pendingClock &&
+            (isOffice || (canWork && session.user_id === currentUser.id))
+          }
+          onAdjust={adjustSession}
           onStart={() => void act(() => apiRequest(`${jobPath}/start`, { method: "POST", queue: true }), "Kunde inte starta klockan.")}
           onPause={() => {
             // Påbörja turned into Pausa under the finger: not a press on Pausa.

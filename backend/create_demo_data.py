@@ -28,7 +28,7 @@ below are public.
 
 import uuid
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -54,7 +54,6 @@ from app.workshop.models import (
     StockTransferDB,
     SupplierDB,
     WorkOrderPlannedPartDB,
-    WorkSessionDB,
 )
 from app.workshop.stock_count_service import stock_count_service
 from app.workshop.stock_service import stock_service
@@ -257,6 +256,7 @@ DONE_JOBS = [
         "parts": [("40-0610", "1", "8D"), ("40-0520", "1", "2A")],
         "charges": [],
         "minutes": 100,
+        "ended_ago": 240,
         "work_text": "1000-timmarsservice enligt schema: bytt motorolja och oljefilter, smort alla leder.",
         "invoiced": True,
     },
@@ -268,6 +268,7 @@ DONE_JOBS = [
         "parts": [("10-4415", "1")],
         "charges": [("travel_time", "0.5", "Industrivägen 4 tur och retur")],
         "minutes": 72,
+        "ended_ago": 240,
         "work_text": "Bytt bromsbelägg fram. Skivorna mätta till 26,2 mm, inom gränsen.",
         "invoiced": True,
     },
@@ -301,13 +302,15 @@ def _done_job(db, tenant_id: uuid.UUID, job: dict, technician: uuid.UUID, office
               machine_id: uuid.UUID, parts: dict, places: dict):
     """A finished job, through the same services as the app: the
     technician starts the clock, takes the parts from the van, registers
-    the travel and finishes; the office marks it invoiced if it was. Only
-    the start of the work session is moved back, so the job took a while."""
+    the travel and finishes; the office marks it invoiced if it was. The
+    clock is pressed as if earlier today, one job after the other."""
+    ended = datetime.now(timezone.utc) - timedelta(minutes=job.get("ended_ago", 0))
     order = work_order_service.create_work_order(db, tenant_id, schemas.WorkOrderCreate(
         order_number=job["order_number"], description=job["description"],
         machine_id=machine_id, assigned_to=technician,
     ))
-    work_order_service.start(db, tenant_id, order.id, technician, UserRole.TECHNICIAN.value)
+    work_order_service.start(db, tenant_id, order.id, technician, UserRole.TECHNICIAN.value,
+                             ended - timedelta(minutes=job["minutes"]))
     for article, quantity, *shelf in job["parts"]:
         stock_service.create_withdrawal(db, tenant_id, technician, schemas.PartWithdrawalCreate(
             part_id=parts[article].id, work_order_id=order.id, quantity=Decimal(quantity),
@@ -317,13 +320,8 @@ def _done_job(db, tenant_id: uuid.UUID, job: dict, technician: uuid.UUID, office
         field_service.add_charge(db, tenant_id, order.id, technician, UserRole.TECHNICIAN.value,
                                  schemas.WorkOrderChargeCreate(kind=kind, quantity=Decimal(quantity),
                                                                note=note))
-    session = db.scalar(select(WorkSessionDB).where(
-        WorkSessionDB.work_order_id == order.id, WorkSessionDB.ended_at.is_(None),
-    ))
-    session.started_at -= timedelta(minutes=job["minutes"])
-    db.commit()
     work_order_service.complete(db, tenant_id, order.id, technician, UserRole.TECHNICIAN.value,
-                                schemas.WorkOrderComplete(work_text=job["work_text"]))
+                                schemas.WorkOrderComplete(work_text=job["work_text"], at=ended))
     if job["invoiced"]:
         work_order_service.mark_invoiced(db, tenant_id, order.id, office)
     return order
