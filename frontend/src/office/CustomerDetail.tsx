@@ -259,7 +259,7 @@ function CustomerDetail({ apiRequest, canEdit, canPlan, customer, customers, mac
       <h2 className="job-subhead">
         Arbetsordrar <span className="count">{customerJobs.length}</span>
       </h2>
-      <ul className="job-list">
+      <ul className="job-list job-lines">
         {customerJobs.map((job) => {
           const machine = job.machine_id ? machineById.get(job.machine_id) : undefined;
           return (

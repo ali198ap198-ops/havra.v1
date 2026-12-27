@@ -72,27 +72,27 @@
      in; larger on phones (below). */
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
-  --text-xs: 0.75rem;
-  --text-sm: 0.8125rem;
-  --text-md: 0.875rem;
-  --text-lg: 1.0625rem;
-  --text-xl: 1.375rem;
+  --text-xs: 0.6875rem;
+  --text-sm: 0.75rem;
+  --text-md: 0.8125rem;
+  --text-lg: 0.9375rem;
+  --text-xl: 1.1875rem;
 
   /* Size. Controls are compact for a mouse; phones get finger-sized ones. */
-  --tap: 36px;
-  --tap-large: 40px;
-  --tap-huge: 48px;
+  --tap: 30px;
+  --tap-large: 34px;
+  --tap-huge: 38px;
   --radius-sm: 8px;
   --radius-md: 10px;
   --radius-lg: 14px;
   --radius-pill: 999px;
   --space-1: 4px;
-  --space-2: 6px;
-  --space-3: 10px;
-  --space-4: 14px;
-  --space-5: 20px;
-  --space-6: 28px;
-  --content-width: 1180px;
+  --space-2: 5px;
+  --space-3: 8px;
+  --space-4: 11px;
+  --space-5: 14px;
+  --space-6: 20px;
+  --content-width: 1440px;
   --reading-width: 680px;
 }
 

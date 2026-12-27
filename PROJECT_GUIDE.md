@@ -1018,9 +1018,14 @@ after login) and gets the error above.
     background reaches WCAG AA contrast (4.5:1; 3:1 for borders of fields
     and for focus rings) in both themes, and that the dark theme sets
     every colour.
-  - Gloves: buttons, fields, menu items and tabs are at least 48 px high
-    (`--tap`), the main actions of the job 56 to 68 px, and text in fields
-    is at least 16 px. Every element has the same thick focus ring.
+  - Gloves, on phones and touch screens: buttons, fields, menu items and
+    tabs are at least 48 px high (`--tap`), the main actions of the job 56
+    to 64 px, and text in fields is at least 16 px. Every element has the
+    same focus ring.
+  - The computer is compact, so a page seldom needs scrolling: 30 px
+    controls and 13 px text (`tokens.css`), and `desktop.css` (loaded last,
+    only for a mouse and a window of at least 1000 px) puts lists on one
+    line per row and cards side by side. Check a layout change in both.
   - `base.css` (reset, text, fields, a button without a class) and
     `components.css` (page and section headings, cards, notices, buttons:
     `button primary`, `secondary`, `ghost`, `danger`, `big`, `huge`;

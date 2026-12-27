@@ -156,11 +156,13 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
 
   const section = (title: string, list: Job[], empty: string, hint?: string) => (
     <>
-      <h2 className="job-subhead">
-        {title} <span className="count">{list.length}</span>
-      </h2>
-      {hint && list.length > 0 && <p className="job-note">{hint}</p>}
-      <ul className="job-list">{list.length ? list.map(row) : <li className="job-empty">{empty}</li>}</ul>
+      <div className="job-list-heading">
+        <h2 className="job-subhead">
+          {title} <span className="count">{list.length}</span>
+        </h2>
+        {hint && list.length > 0 && <p className="job-note">{hint}</p>}
+      </div>
+      <ul className="job-list job-lines">{list.length ? list.map(row) : <li className="job-empty">{empty}</li>}</ul>
     </>
   );
 
@@ -176,20 +178,22 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
 
   return (
     <div className={`job-page wide${view === "schedule" ? " full" : ""}`}>
-      <div className="job-row spread">
-        <h1>{view === "orders" || view === "new" ? "Arbetsordrar" : tabs.find(([id]) => id === view)?.[1]}</h1>
-        <button type="button" className="button ghost" onClick={reload} aria-label="Uppdatera">
-          <RefreshCw size={18} />
-        </button>
-      </div>
+      <div className="office-head">
+        <div className="job-row spread">
+          <h1>{view === "orders" || view === "new" ? "Arbetsordrar" : tabs.find(([id]) => id === view)?.[1]}</h1>
+          <button type="button" className="button ghost" onClick={reload} aria-label="Uppdatera">
+            <RefreshCw size={18} />
+          </button>
+        </div>
 
-      <nav className="segmented page-tabs" aria-label="Kontoret" ref={tabsRef}>
-        {tabs.map(([id, label]) => (
-          <Link key={id} to={OFFICE_PATHS[id]} aria-current={view === id ? "page" : undefined}>
-            {id === "new" && <Plus size={16} aria-hidden="true" />} {label}
-          </Link>
-        ))}
-      </nav>
+        <nav className="segmented page-tabs" aria-label="Kontoret" ref={tabsRef}>
+          {tabs.map(([id, label]) => (
+            <Link key={id} to={OFFICE_PATHS[id]} aria-current={view === id ? "page" : undefined}>
+              {id === "new" && <Plus size={16} aria-hidden="true" />} {label}
+            </Link>
+          ))}
+        </nav>
+      </div>
 
       {(error || notice) && (
         <p className={error ? "job-error" : "job-success"} role="status">

@@ -1,0 +1,600 @@
+/* The computer: more of each page at once, so there is less to scroll.
+ *
+ * Sizes come from tokens.css; this file only changes layout, and is loaded
+ * last. It applies to a mouse and a wide window. Phones, tablets and narrow
+ * windows keep the layout of the other files: one column, finger-sized. */
+
+/* Wrappers that only matter here. Elsewhere they are as if they were not
+   there, and their children follow each other in the page. */
+.office-head,
+.job-column,
+.job-list-heading,
+.registry-split {
+  display: contents;
+}
+
+@media (min-width: 1000px) and (pointer: fine) {
+  /* Frame */
+  .sidebar {
+    width: 204px;
+  }
+
+  .sidebar.closed {
+    width: 0;
+  }
+
+  .brand {
+    margin-bottom: var(--space-5);
+  }
+
+  .company-mark {
+    margin-top: 0;
+  }
+
+  .topbar {
+    height: calc(var(--tap) + 12px);
+  }
+
+  .content {
+    max-width: calc(var(--content-width) + 2 * var(--space-6));
+    padding: var(--space-4) var(--space-6);
+  }
+
+  .welcome-card {
+    margin-bottom: var(--space-4);
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .page,
+  .job-page {
+    gap: var(--space-3);
+  }
+
+  .job-page.wide,
+  .job-page.wide.full,
+  .job-page.my-jobs,
+  .job-page.job-split {
+    max-width: var(--content-width);
+  }
+
+  .card,
+  .job-card {
+    padding: var(--space-3) var(--space-5);
+  }
+
+  .card > h2,
+  .job-card > h2 {
+    margin-bottom: var(--space-2);
+  }
+
+  .notice,
+  .job-error,
+  .job-success {
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .table th,
+  .table td {
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .part-adder-row input,
+  .job-search,
+  .job-field input,
+  .job-field select,
+  .job-field textarea,
+  .work-text {
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-sm);
+  }
+
+  .job-field input[type="checkbox"],
+  .job-field input[type="radio"] {
+    width: 16px;
+    min-height: 16px;
+  }
+
+  textarea,
+  .job-field textarea,
+  .work-text {
+    min-height: 60px;
+  }
+
+  .form-grid {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: var(--space-3) var(--space-4);
+  }
+
+  .job-form > .job-note {
+    margin: 0;
+  }
+
+  .job-field small {
+    font-weight: 400;
+  }
+
+  .segmented {
+    padding: 3px;
+  }
+
+  .segmented > a,
+  .segmented > button,
+  .segmented > label {
+    min-height: calc(var(--tap) - 4px);
+    padding: 0 var(--space-3);
+    border-radius: 7px;
+  }
+
+  /* The office: the title and the tabs share a line. The title has a fixed
+     width, so the tabs stay put when the page changes. */
+  .office-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+
+  .office-head > .job-row {
+    flex: 0 0 170px;
+  }
+
+  .office-head > .segmented {
+    flex: 1;
+  }
+
+  /* Lists: one line per job or customer. */
+  .job-list-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-3);
+    margin-top: var(--space-2);
+  }
+
+  .job-list-heading > *,
+  .job-subhead {
+    margin: 0;
+  }
+
+  .job-list {
+    gap: 4px;
+  }
+
+  .job-list-item {
+    min-height: 34px;
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-md);
+  }
+
+  .job-lines .job-list-main {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 5fr) minmax(0, 2.5fr);
+    align-items: baseline;
+    gap: 0 var(--space-5);
+  }
+
+  .job-empty {
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-md);
+    text-align: left;
+  }
+
+  /* Mina jobb: the cards side by side. */
+  .my-jobs .job-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: var(--space-3);
+  }
+
+  .my-jobs .job-list-item {
+    align-items: flex-start;
+    height: 100%;
+  }
+
+  /* One job in two columns. While it is worked on: who, the clock and the
+     parts to the left; the work, travel and pictures to the right. Once
+     finished, the invoice basis has the right side to itself. The last row
+     takes the space left over, so there are no gaps between the cards. */
+  .job-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    align-items: start;
+  }
+
+  .job-split > .back {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .job-split > .job-column:nth-of-type(1),
+  .job-split.closed > .job-column:nth-of-type(3) {
+    grid-row: 2 / 4;
+  }
+
+  .job-split > .job-column:nth-of-type(1),
+  .job-split.closed > .job-column:nth-of-type(2) {
+    grid-column: 1;
+  }
+
+  .job-split > .job-column:nth-of-type(2),
+  .job-split > .job-column:nth-of-type(3) {
+    grid-column: 2;
+  }
+
+  .job-split.closed > .job-column:nth-of-type(1) {
+    grid-row: 2;
+  }
+
+  .job-split.closed > .job-column:nth-of-type(2) {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .job-column {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .job-card.slip {
+    border-top-width: 3px;
+  }
+
+  .contact-link {
+    display: inline-flex;
+    min-height: 24px;
+    margin-right: var(--space-5);
+  }
+
+  .machine-card {
+    margin-top: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .machine-card summary,
+  .sessions summary,
+  .machine-history summary,
+  .order-edit summary {
+    min-height: 26px;
+    margin-top: 0;
+  }
+
+  .job-task,
+  .order-edit,
+  .job-actions {
+    margin-top: var(--space-2);
+  }
+
+  .clock-card {
+    gap: var(--space-1);
+  }
+
+  .clock {
+    font-size: 26px;
+    line-height: 1.2;
+  }
+
+  .lines li,
+  .basis-lines > li,
+  .wait-list > li {
+    padding: var(--space-2) 0;
+  }
+
+  .basis-line .icon-button {
+    width: var(--tap);
+    height: var(--tap);
+  }
+
+  .basis-group-head {
+    margin-top: var(--space-3);
+  }
+
+  .sums {
+    row-gap: 2px;
+  }
+
+  /* Machines: the list to the left, the new card beside it. */
+  .registry-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    align-items: start;
+    gap: var(--space-4);
+  }
+
+  .registry-split > :only-child {
+    grid-column: 1 / -1;
+  }
+
+  .registry-new {
+    position: sticky;
+    top: calc(var(--tap) + 12px + var(--space-4));
+  }
+
+  .registry-new .job-field.grow {
+    flex-basis: 110px;
+  }
+
+  .registry {
+    gap: 4px;
+  }
+
+  .registry > li.job-card {
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-md);
+  }
+
+  .registry .job-row.top {
+    align-items: center;
+  }
+
+  .registry-main {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-5);
+  }
+
+  .registry-toolbar {
+    margin-bottom: 0;
+  }
+
+  .registry-toolbar .button {
+    flex-shrink: 0;
+  }
+
+  .customer-facts {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    margin-top: var(--space-3);
+  }
+
+  /* Företaget */
+  .company-page {
+    gap: var(--space-3);
+  }
+
+  .logo-preview {
+    width: 160px;
+    height: 60px;
+    padding: var(--space-2);
+  }
+
+  /* Pyramid */
+  .erp {
+    gap: var(--space-3);
+  }
+
+  .erp-mapping {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-2) var(--space-4) var(--space-3);
+  }
+
+  .erp-runs > li,
+  .erp-result {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .erp-list li {
+    padding: var(--space-2) 0;
+  }
+
+  /* Assistant: today's priorities, one line each. */
+  .briefing {
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .briefing-item {
+    padding: 3px 0 3px var(--space-3);
+  }
+
+  .chat-layout {
+    height: calc(100vh - var(--tap) - 12px - 2 * var(--space-4));
+  }
+
+  /* The warehouse */
+  .page-heading {
+    align-items: center;
+  }
+
+  .page-heading > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-4);
+  }
+
+  .page-heading p {
+    margin: 0;
+  }
+
+  .workshop-page {
+    gap: 0;
+  }
+
+  .workshop-tabs {
+    margin-bottom: var(--space-4);
+  }
+
+  .workshop-tab {
+    gap: 5px;
+    padding: var(--space-1) 6px;
+  }
+
+  .panel-card,
+  .overview-section {
+    padding: var(--space-4) var(--space-5);
+    margin-bottom: var(--space-4);
+  }
+
+  .workshop-page .panel-card h2,
+  .list-section h2 {
+    margin-bottom: var(--space-2);
+  }
+
+  .workshop-detail {
+    margin-top: var(--space-4);
+  }
+
+  .part-picker-hint {
+    margin: 0 0 var(--space-2);
+  }
+
+  .panel-form-grid {
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: var(--space-3) var(--space-4);
+  }
+
+  .panel-form-grid label,
+  .workshop-withdrawal-form label,
+  .workshop-field,
+  .lot-fields label {
+    gap: 3px;
+  }
+
+  .panel-form-grid input,
+  .panel-form-grid select,
+  .panel-select {
+    padding: var(--space-1) var(--space-3);
+  }
+
+  .panel-form-grid .panel-select,
+  .workshop-withdrawal-form .panel-select {
+    width: 100%;
+    max-width: none;
+  }
+
+  .panel-primary-button {
+    margin-top: var(--space-3);
+  }
+
+  .workshop-list-heading {
+    justify-content: flex-start;
+    gap: var(--space-3);
+    margin-bottom: var(--space-2);
+  }
+
+  .workshop-search {
+    width: 340px;
+    max-width: 100%;
+  }
+
+  .workshop-list-heading > h2 {
+    margin-right: auto;
+  }
+
+  .workshop-list-heading .panel-primary-button {
+    margin-top: 0;
+  }
+
+  .data-table th,
+  .data-table td,
+  .reconciliation-table th,
+  .reconciliation-table td {
+    padding: 3px var(--space-3);
+  }
+
+  /* Buttons in a table row are what makes the row high. */
+  .workshop-page .row-actions button,
+  .row-actions button {
+    min-height: 26px;
+    padding: 0 var(--space-3);
+  }
+
+  .stock-pill,
+  .part-number-badge,
+  .count-status,
+  .reconciliation-status {
+    padding: 2px 8px;
+  }
+
+  .overview-cards {
+    gap: var(--space-3);
+    margin: var(--space-3) 0;
+  }
+
+  .overview-card {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-5);
+  }
+
+  .overview-card-hint {
+    margin-left: auto;
+  }
+
+  .overview-calm {
+    margin-bottom: var(--space-3);
+    padding: var(--space-3) var(--space-5);
+  }
+
+  .overview-sections {
+    align-items: start;
+    gap: var(--space-3);
+  }
+
+  .overview-section {
+    margin-bottom: 0;
+  }
+
+  .overview-section-wide {
+    grid-column: auto;
+  }
+
+  .overview-table td:first-child {
+    white-space: nowrap;
+  }
+
+  .overview-section-heading {
+    margin-bottom: var(--space-1);
+  }
+
+  .overview-list li {
+    padding: 4px 0;
+  }
+
+  .warehouse-reports h4 {
+    margin: var(--space-3) 0 0;
+  }
+
+  .count-kinds {
+    margin: var(--space-2) 0;
+  }
+
+  .count-kind {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .count-line {
+    padding: 4px var(--space-4);
+  }
+
+  .count-lines {
+    gap: 4px;
+    margin: var(--space-2) 0;
+  }
+
+  .count-line-part {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-4);
+  }
+
+  .count-place h3 {
+    margin-top: var(--space-2);
+  }
+
+  .count-step {
+    width: 34px;
+  }
+
+  .checkbox-label.checkbox-label {
+    padding-bottom: var(--space-1);
+  }
+
+  .lot-serial-list .checkbox-label.checkbox-label {
+    padding-bottom: 0;
+  }
+}
