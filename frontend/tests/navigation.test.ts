@@ -96,12 +96,12 @@ describe("addresses", () => {
     assert.deepEqual(Object.values(OFFICE_PATHS), ["/arbetsordrar", "/schema", "/arbetsordrar/ny", "/kunder", "/maskiner", "/pyramid"]);
   });
 
-  it("shows the company to the office and the size on a computer only", () => {
-    assert.deepEqual(settingsFor("office", true), ["size", "company"]);
-    assert.deepEqual(settingsFor("customer_admin", false), ["company"]);
-    assert.deepEqual(settingsFor("technician", true), ["size"]);
-    assert.deepEqual(settingsFor("technician", false), []);
-    assert.deepEqual(settingsFor("platform_admin", true), ["size"]);
+  it("shows the company to the office, the size on a computer and the account to everyone", () => {
+    assert.deepEqual(settingsFor("office", true), ["size", "company", "account"]);
+    assert.deepEqual(settingsFor("customer_admin", false), ["company", "account"]);
+    assert.deepEqual(settingsFor("technician", true), ["size", "account"]);
+    assert.deepEqual(settingsFor("technician", false), ["account"]);
+    assert.deepEqual(settingsFor("platform_admin", true), ["size", "account"]);
   });
 
   it("gives every warehouse tab and Pyramid section an address that leads back to it", () => {

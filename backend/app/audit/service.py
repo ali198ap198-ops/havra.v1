@@ -26,6 +26,9 @@ class AuditAction(str, Enum):
     USER_ACTIVATED = "user.activated"
     USER_PASSWORD_RESET = "user.password_reset"
     USER_PASSWORD_CHANGED = "user.password_changed"
+    # With a code sent by e-mail, after forgetting it.
+    USER_PASSWORD_RECOVERED = "user.password_recovered"
+    USER_EMAIL_CHANGED = "user.email_changed"
     SESSION_REUSE_DETECTED = "session.reuse_detected"
     PART_PRICE_CHANGED = "part.price_changed"
     PART_TRACKING_CHANGED = "part.tracking_changed"

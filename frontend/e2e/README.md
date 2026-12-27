@@ -14,6 +14,7 @@ database. They run in CI (`.github/workflows/ci.yml`, job "End-to-end").
 | `6-email.spec.ts` | The office opens an order, "Skicka med e-post" suggests the technician or the customer depending on the document, a wrong address is caught, and the job sheet is sent (logged only: no mail server in the test) and in the audit log. |
 | `7-setup-import.spec.ts` | Lägg upp lagret: the warehouse reads in a CSV stock list (columns suggested from the headers, one bad price stops the whole file, then two new articles with opening balances), and the office reads in a machine list whose owner is created as a new customer. |
 | `8-schedule.spec.ts` | Schema: the office opens the week, taps an unplanned job, gives it to Sara on a day of the week shown, sees it in her cell, and mails the day's job sheets to the technicians (logged only) and in the audit log. |
+| `10-account-codes.spec.ts` | A technician on a phone who forgot the password gets a code (read from the backend's log: no mail server in the test), is refused with a wrong one, chooses a new password and is signed in; then changes the address and the password under Inställningar, Konto. |
 
 Each test checks the result through the API as well as on screen.
 

@@ -2,14 +2,15 @@ import { Link } from "react-router";
 import { SETTINGS_PATHS, type SettingsSection } from "../app/navigation";
 import CompanyPage from "../office/CompanyPage";
 import { can } from "../shared/roles";
-import type { ApiRequest, WorkshopUser } from "../shared/types";
+import type { ApiRequest, AppUser } from "../shared/types";
+import AccountSettings from "./AccountSettings";
 import SizeSettings from "./SizeSettings";
 
-const LABELS: Record<SettingsSection, string> = { size: "Storlek", company: "Företaget" };
+const LABELS: Record<SettingsSection, string> = { size: "Storlek", company: "Företaget", account: "Konto" };
 
 type Props = {
   apiRequest: ApiRequest;
-  currentUser: WorkshopUser;
+  currentUser: AppUser;
   // The tabs this user has, and the open one (navigation.ts, settingsFor).
   sections: SettingsSection[];
   section: SettingsSection;
@@ -32,7 +33,9 @@ function SettingsPage({ apiRequest, currentUser, sections, section }: Props) {
           </nav>
         )}
       </div>
-      {section === "company" ? (
+      {section === "account" ? (
+        <AccountSettings email={currentUser.email} />
+      ) : section === "company" ? (
         <CompanyPage apiRequest={apiRequest} currentUser={currentUser} canEdit={can(currentUser.role, "invoice")} />
       ) : (
         <SizeSettings />

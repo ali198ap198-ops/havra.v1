@@ -35,7 +35,7 @@ export const AUDIT_FILTERS: ReadonlyArray<{ label: string; actions: readonly str
   },
   {
     label: "Lösenord och inloggning",
-    actions: ["user.password_reset", "user.password_changed", "session.reuse_detected"],
+    actions: ["user.password_reset", "user.password_changed", "user.password_recovered", "user.email_changed", "session.reuse_detected"],
   },
   { label: "Priser och företaget", actions: ["part.price_changed", "prices.changed", "company_details.changed", "company_logo.changed"] },
   {
@@ -233,6 +233,10 @@ export function describeEntry(entry: AuditEntry): string {
       return `Satte ett nytt lösenord för ${text(d.email)}`;
     case "user.password_changed":
       return "Bytte sitt eget lösenord";
+    case "user.password_recovered":
+      return "Valde ett nytt lösenord med en kod från e-posten";
+    case "user.email_changed":
+      return `Bytte sin e-postadress från ${text(d.from)} till ${text(d.to)}`;
     case "session.reuse_detected":
       return `En kopierad inloggning upptäcktes för ${text(d.email)}. Alla dess sessioner avslutades.`;
     case "part.price_changed": {

@@ -13,7 +13,8 @@ export const PATHS = {
   schedule: "/schema",
   registry: "/kunder",
   machines: "/maskiner",
-  // Inställningar: the size on this computer, and the company.
+  // Inställningar: the size on this computer, the company, and your own
+  // address and password.
   settings: "/installningar",
   company: "/installningar/foretaget",
   pyramid: "/pyramid",
@@ -129,19 +130,21 @@ export function mayOpenOfficeView(role: UserRole, view: OfficeView): boolean {
 }
 
 // The sections of Inställningar, in the order of the tabs.
-export type SettingsSection = "size" | "company";
+export type SettingsSection = "size" | "company" | "account";
 
 export const SETTINGS_PATHS: Record<SettingsSection, string> = {
   size: `${PATHS.settings}/storlek`,
   company: PATHS.company,
+  account: `${PATHS.settings}/konto`,
 };
 
 /** The sections this user has. The size is only for a computer: phones and
- * touch screens have fixed sizes. */
+ * touch screens have fixed sizes. Everyone has their own account. */
 export function settingsFor(role: UserRole, onComputer: boolean): SettingsSection[] {
   const sections: SettingsSection[] = [];
   if (onComputer) sections.push("size");
   if (WORKSHOP_ROLES.includes(role) && !worksInTheField(role)) sections.push("company");
+  sections.push("account");
   return sections;
 }
 

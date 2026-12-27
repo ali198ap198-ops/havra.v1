@@ -11,7 +11,7 @@ from app.core.idempotency import IdempotencyRecordDB
 from app.database import Base
 from app.feedback.models import FeedbackDB
 from app.public.models import ContactRequestDB
-from app.security.models import LoginAttemptDB, RefreshTokenDB, UserDB
+from app.security.models import LoginAttemptDB, RefreshTokenDB, UserDB, VerificationCodeDB
 from app.services.assistant.models import AssistantProposalDB
 from app.services.knowledge.models import KnowledgeChunkDB, KnowledgeDocumentDB
 from app.tenants.db_models import TenantDB
@@ -38,6 +38,7 @@ MODELS = (
     UserDB,
     RefreshTokenDB,
     LoginAttemptDB,
+    VerificationCodeDB,
     ConversationDB,
     MessageDB,
     KnowledgeDocumentDB,

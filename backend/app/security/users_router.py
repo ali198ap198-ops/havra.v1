@@ -238,7 +238,7 @@ def reset_user_password(
     _require_admin(user)
 
     if str(user.user_id) == str(user_id):
-        raise _forbidden("Byt ditt eget lösenord under Mitt konto.")
+        raise _forbidden("Byt ditt eget lösenord under Inställningar, Konto.")
 
     target = _target_user(db, user, user_id)
     _require_managed(user, target)
