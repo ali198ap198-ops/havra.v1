@@ -163,6 +163,12 @@ export type WorkSession = {
   ended_at: string | null;
   // Up to now for the running session.
   seconds: number;
+  // What the clock said, and who corrected it; null when never corrected.
+  // original_ended_at is null for a clock that still ran.
+  original_started_at?: string | null;
+  original_ended_at?: string | null;
+  adjusted_at?: string | null;
+  adjusted_by?: string | null;
 };
 
 export type JobCharge = {

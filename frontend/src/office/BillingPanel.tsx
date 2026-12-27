@@ -5,6 +5,7 @@ import { byUserLabel, type UserDirectory } from "../shared/utils";
 import DownloadButton from "../shared/DownloadButton";
 import { formatQuantity } from "../shared/quantities";
 import { CHARGE_UNITS, formatClock, formatMoney, waitsFor } from "../shared/jobLogic";
+import { correctedSessions } from "../shared/sessionTimes";
 import {
   RATE_SOURCE_TEXT,
   basisGroups,
@@ -77,6 +78,10 @@ function BillingPanel({ apiRequest, detail, busy, isOffice, canInvoice, currentU
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiRequest, canInvoice, checkKey]);
 
+  // A corrected time is no longer what the clock said.
+  const corrected = correctedSessions(detail.sessions).length > 0;
+  const workedLabel = corrected ? "Arbetad tid" : "Klockan visade";
+
   async function save(path: string, method: "PATCH" | "PUT", change: Change, fallback: string, success: string) {
     if ("problem" in change || change.body === null) return;
     const body = change.body;
@@ -97,7 +102,7 @@ function BillingPanel({ apiRequest, detail, busy, isOffice, canInvoice, currentU
               suffix: "kr/h",
             },
           ]}
-          hint={`Klockan visade ${formatClock(job.worked_seconds)}.`}
+          hint={`${workedLabel} ${formatClock(job.worked_seconds)}.`}
           busy={busy}
           change={([hours = "", rate = ""]) => laborChange(job, hours, rate)}
           onSave={(change) => save(jobPath, "PATCH", change, "Kunde inte ändra arbetet.", "Arbetet är ändrat. Ändringen är loggad.")}
@@ -258,11 +263,14 @@ function BillingPanel({ apiRequest, detail, busy, isOffice, canInvoice, currentU
         </p>
       )}
       <p className="job-note">
-        Klockan visade {formatClock(job.worked_seconds)}
+        {workedLabel} {formatClock(job.worked_seconds)}
         {job.completed_at ? `, klar ${job.completed_at.slice(0, 10)}` : ""}
         {job.invoiced_at ? `, fakturerad ${job.invoiced_at.slice(0, 10)}` : ""}
         {job.invoiced_by ? ` av ${byUserLabel(job.invoiced_by, currentUser, directory)}` : ""}.
       </p>
+      {isOffice && corrected && (
+        <p className="job-note warn">Arbetstiden är ändrad i efterhand. Se vad klockan visade under Arbetspass.</p>
+      )}
       {mayAdjust && <p className="job-note">Ändringar i underlaget sparas i ändringsloggen.</p>}
       {warnings.length > 0 && (
         <div className="job-note warn billing-check" role="status">

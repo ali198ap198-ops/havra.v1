@@ -165,6 +165,21 @@ def pause_work_order(
     )
 
 
+@router.patch("/{work_order_id}/sessions/{session_id}", response_model=schemas.WorkOrderResponse)
+def adjust_session(
+    work_order_id: uuid.UUID,
+    session_id: uuid.UUID,
+    data: schemas.WorkSessionUpdate,
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(job_editor),
+):
+    """Correct when a work session started and stopped, until the order is
+    invoiced. Technicians correct their own, the office anyone's."""
+    return work_order_service.adjust_session(
+        db, actor.tenant_id, work_order_id, session_id, actor.user_id, actor.role, data,
+    )
+
+
 @router.post("/{work_order_id}/complete", response_model=schemas.WorkOrderResponse)
 def complete_work_order(
     work_order_id: uuid.UUID,

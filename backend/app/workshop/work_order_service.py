@@ -11,6 +11,7 @@ import uuid
 
 from datetime import datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
@@ -18,6 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.audit.service import AuditAction, record
+from app.core.config import settings
 from app.security.models import UserDB
 from app.security.permissions import ASSIGNABLE_ROLES, Permission, has_permission
 from app.workshop.common import (
@@ -77,6 +79,15 @@ PART_NOT_ON_ORDER = "The part is not on the work order"
 # sent this long afterwards.
 MAX_ACTION_AGE = timedelta(days=30)
 ACTION_TOO_OLD = "The time is more than 30 days old"
+# A longer session is a clock somebody forgot, or a wrong date.
+MAX_SESSION = timedelta(hours=24)
+NOT_YOUR_SESSION = "The work session is someone else's"
+SESSION_WITHOUT_TIMES = "The time before work sessions has no start and stop"
+SESSION_STILL_RUNS = "The clock still runs. Pause it before you change when it stopped."
+SESSION_NEEDS_STOP = "Give when the work session stopped"
+SESSION_STOPS_BEFORE_START = "The work session must stop after it starts"
+SESSION_IN_FUTURE = "The work session cannot be in the future"
+SESSION_TOO_LONG = "A work session is at most 24 hours"
 
 _ASSIGNABLE = {role.value for role in ASSIGNABLE_ROLES}
 
@@ -111,6 +122,92 @@ def _end_session(session: WorkSessionDB, at: datetime) -> None:
     # Never before it started, so a late press cannot give negative time.
     session.ended_at = max(at, session.started_at)
     session.seconds = int((session.ended_at - session.started_at).total_seconds())
+
+
+def _set_times(session: WorkSessionDB, started: datetime, ended: datetime | None, user_id: uuid.UUID) -> dict:
+    """Correct a session's times, keeping the clock's own; returns the
+    change for the audit log."""
+    before = {"started_at": session.started_at, "ended_at": session.ended_at}
+    if session.original_started_at is None:
+        session.original_started_at = session.started_at
+        session.original_ended_at = session.ended_at
+    elif session.original_ended_at is None:
+        # Corrected while the clock ran; it has stopped since.
+        session.original_ended_at = session.ended_at
+    session.adjusted_at = now()
+    session.adjusted_by = user_id
+    session.started_at = started
+    if ended is not None:
+        _end_session(session, ended)
+    after = {"started_at": session.started_at, "ended_at": session.ended_at}
+    return {
+        "of_user_id": str(session.user_id),
+        "from": {key: value.isoformat() if value else None for key, value in before.items()},
+        "to": {key: value.isoformat() if value else None for key, value in after.items()},
+    }
+
+
+def _overlapping(db: Session, session: WorkSessionDB, started: datetime, ended: datetime | None,
+                 lock: bool = False) -> list[WorkSessionDB]:
+    """The same person's other sessions that share time with started–ended
+    (no end: still running)."""
+    query = select(WorkSessionDB).where(
+        WorkSessionDB.tenant_id == session.tenant_id,
+        WorkSessionDB.user_id == session.user_id,
+        WorkSessionDB.id != session.id,
+        WorkSessionDB.started_at.is_not(None),
+        func.coalesce(WorkSessionDB.ended_at, now()) > started,
+        # One without length takes no time from anyone.
+        WorkSessionDB.started_at < func.coalesce(WorkSessionDB.ended_at, now()),
+    ).order_by(WorkSessionDB.started_at, WorkSessionDB.id)
+    if ended is not None:
+        query = query.where(WorkSessionDB.started_at < ended)
+    return list(db.scalars(query.with_for_update().execution_options(populate_existing=True) if lock else query))
+
+
+def _make_room(other: WorkSessionDB, order_number: str, started: datetime, ended: datetime | None,
+               move: bool) -> tuple[datetime, datetime | None]:
+    """The times `other` gets when it gives way to started–ended. Refused
+    when nothing or two pieces would be left of it, or without `move`."""
+    zone = ZoneInfo(settings.WORKSHOP_TIMEZONE)
+    span = " to ".join(
+        value.astimezone(zone).strftime("%Y-%m-%d %H:%M") if value else "now"
+        for value in (other.started_at, other.ended_at)
+    )
+    starts_first = other.started_at < started
+    stops_last = ended is not None and (other.ended_at is None or other.ended_at > ended)
+    if starts_first == stops_last:
+        raise conflict(f"The time runs over all of the work on order {order_number}, {span}" if not starts_first
+                       else f"The time lies inside the work on order {order_number}, {span}")
+    if starts_first and other.ended_at is None:
+        raise conflict(f"The time lies inside the work on order {order_number}, {span}")
+    if not move:
+        raise conflict(f"The time runs into the work on order {order_number}, {span}")
+    return (other.started_at, started) if starts_first else (ended, other.ended_at)
+
+
+def _hours_follow(db: Session, work_order: WorkOrderDB, seconds_before: int, user_id: uuid.UUID) -> None:
+    """After a corrected time on a finished order: the hours to bill follow
+    the clock, unless the office has set them. A support call goes to or
+    from invoicing as if it had ended with these times."""
+    if work_order.status not in ("completed", "no_charge"):
+        return
+    db.flush()
+    db.refresh(work_order)
+    last_end = _last_end(db, work_order.tenant_id, work_order_id=work_order.id)
+    if last_end is not None and work_order.completed_at is not None:
+        work_order.completed_at = max(work_order.completed_at, last_end)
+    if work_order.status == "completed" and work_order.billed_hours != billable_hours(seconds_before):
+        return
+    if _nothing_to_charge(db, work_order):
+        if work_order.status == "completed":
+            _audit(db, work_order, AuditAction.WORK_ORDER_NOT_CHARGED, user_id,
+                   {"minutes": math.ceil(work_order.worked_seconds / 60)})
+        work_order.billed_hours = Decimal("0")
+        work_order.status = "no_charge"
+    else:
+        work_order.billed_hours = billable_hours(work_order.worked_seconds)
+        work_order.status = "completed"
 
 
 def _last_end(db: Session, tenant_id: uuid.UUID, **where) -> datetime | None:
@@ -539,6 +636,71 @@ class WorkOrderService:
             raise
 
     @staticmethod
+    def adjust_session(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID, session_id: uuid.UUID,
+                       user_id: uuid.UUID, role: str, data) -> WorkOrderDB:
+        """Correct when a session started and stopped. Allowed until the
+        order is invoiced, also after Klar; the clock's own times are kept
+        and the change is logged. With data.move_others the person's
+        sessions it runs into give way, on whichever order they are."""
+        try:
+            session = db.scalar(select(WorkSessionDB).where(
+                WorkSessionDB.id == session_id, WorkSessionDB.tenant_id == tenant_id,
+                WorkSessionDB.work_order_id == work_order_id,
+            ))
+            if session is None:
+                raise not_found("Work session")
+            started, ended = data.started_at, data.ended_at
+            # Every order is locked in id order, as in start, and what was
+            # read before the locks is read again.
+            order_ids = {work_order_id}
+            if data.move_others and session.user_id is not None:
+                order_ids |= {other.work_order_id for other in _overlapping(db, session, started, ended)}
+            locked = {
+                order_id: get_work_order(db, tenant_id, order_id, lock=True) for order_id in sorted(order_ids)
+            }
+            work_order = locked[work_order_id]
+            db.refresh(session, with_for_update=True)
+            if session.user_id is None:
+                raise conflict(SESSION_WITHOUT_TIMES)
+            if session.user_id != user_id and not is_office(role):
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NOT_YOUR_SESSION)
+            if work_order.status == "invoiced":
+                raise conflict(WORK_ORDER_INVOICED)
+            if session.running and ended is not None:
+                raise conflict(SESSION_STILL_RUNS)
+            if not session.running and ended is None:
+                raise conflict(SESSION_NEEDS_STOP)
+            current = now()
+            if ended is not None and ended <= started:
+                raise conflict(SESSION_STOPS_BEFORE_START)
+            if (ended or started) > current:
+                raise conflict(SESSION_IN_FUTURE)
+            if (ended or current) - started > MAX_SESSION:
+                raise conflict(SESSION_TOO_LONG)
+            if (started, ended) == (session.started_at, session.ended_at):
+                db.rollback()
+                return get_work_order(db, tenant_id, work_order_id)
+
+            seconds_before = {order_id: order.worked_seconds for order_id, order in locked.items()}
+            for other in _overlapping(db, session, started, ended, lock=True):
+                order = locked.get(other.work_order_id) or get_work_order(db, tenant_id, other.work_order_id)
+                times = _make_room(other, order.order_number, started, ended, data.move_others)
+                if other.work_order_id not in locked:
+                    raise conflict(CONCURRENT_CHANGE)
+                if order.status == "invoiced":
+                    raise conflict(f"Order {order.order_number} is invoiced and its time cannot be moved")
+                _audit(db, order, AuditAction.WORK_ORDER_SESSION_ADJUSTED, user_id,
+                       _set_times(other, *times, user_id))
+            _audit(db, work_order, AuditAction.WORK_ORDER_SESSION_ADJUSTED, user_id,
+                   _set_times(session, started, ended, user_id))
+            for order_id, order in locked.items():
+                _hours_follow(db, order, seconds_before[order_id], user_id)
+            return _save(db, work_order)
+        except Exception:
+            db.rollback()
+            raise
+
+    @staticmethod
     def reopen(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID,
                user_id: uuid.UUID) -> WorkOrderDB:
         try:
@@ -652,6 +814,10 @@ class WorkOrderService:
                     max(0, int((at - session.started_at).total_seconds())) if session.running
                     else session.seconds
                 ),
+                "original_started_at": session.original_started_at,
+                "original_ended_at": session.original_ended_at,
+                "adjusted_at": session.adjusted_at,
+                "adjusted_by": session.adjusted_by,
             }
             for session in work_order.sessions
         ]

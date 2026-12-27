@@ -75,6 +75,7 @@ varje pull request och i [`PROJECT_GUIDE.md`](../PROJECT_GUIDE.md).
 | [#66](https://github.com/ali198ap198-ops/platform.v2/pull/66) | Glömt lösenord och byte av e-postadress med en sexsiffrig kod via e-post. "Glömt lösenordet?" på inloggningen, och fliken **Konto** under Inställningar för alla roller. Koden gäller i 15 minuter och fem försök; andra enheter loggas ut och ägaren får ett mejl om ändringen. Kräver att e-post är inställt på servern (`SMTP_*`). Migration `a9d4f7c2e6b8`. |
 | [#67](https://github.com/ali198ap198-ops/platform.v2/pull/67) | Lägg upp lagret tar större filer: upp till 50 MB (var 5 MB) och 50 000 rader (var 20 000) per fil. Startsaldona sparas i omgångar, så en stor lagerlista går fortare att lägga in. Webbservern släpper igenom de större filerna bara för den sidan. Pyramid-importen har kvar 5 MB. Ingen migration. |
 | [#68](https://github.com/ali198ap198-ops/platform.v2/pull/68) | **Inställningar** är en enda sida i grupper man skrollar mellan, med en lista till vänster på datorn: Mitt konto, Utseende och app, Företaget, Användare och roller, Lager och inventering, Fakturering och kopplingar, AI och kunskapsbas, Säkerhet och system, Om Havra och juridik. Varje roll ser bara sina grupper. Nytt: startsida, ljud och vibration vid skanning, blindräkning som standard, töm sparade sidor och logga ut andra enheter (`POST /auth/logout-others`). Priser och kampanjer har en egen sida (`/installningar/priser`). Företagets uppgifter och logga ändras bara av administratör och verkmästare (ny behörighet `manage_company`), även på servern. **Användare** visar roll med förklaring, servicebil och status, förklarar fel på svenska och skyddar den sista administratören. Ingen migration. |
+| [#69](https://github.com/ali198ap198-ops/platform.v2/pull/69) | **Rätta arbetstider i efterhand.** Teknikern ändrar start och stopp på sina egna arbetspass, även när ordern eller samtalet är klart, tills ordern är fakturerad; kontoret kan ändra allas. Krockar tiden med ett annat pass kan det passet flyttas samtidigt, på vilken order det än ligger. Debiterade timmar följer med om inte kontoret har satt dem själv. Klockans egna tider sparas och visas, och ändringen loggas. Migration `b3e7d1f5a9c2`. |
 
 ## Databasen
 
@@ -105,6 +106,7 @@ downgrade som är provad i CI; vad en downgrade raderar står i
 | `f1b7c3e9a2d4` | Rollen verkmästare |
 | `c5e8a2d7f3b1` | Kampanjer, väntande leverantörsfakturor, orderlagda delar, telefonsupport (downgrade vägrar medan något väntar) |
 | `a9d4f7c2e6b8` | Koder via e-post för nytt lösenord och ny adress |
+| `b3e7d1f5a9c2` | Rättade arbetspass: klockans egna tider och vem som ändrade (downgrade raderar dem, de rättade tiderna är kvar) |
 
 ## Beslut som Ali har tagit
 

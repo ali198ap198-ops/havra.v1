@@ -328,6 +328,9 @@ class WorkSessionDB(Base):
     session, and each work order at most one. A session with neither user
     nor start holds the time worked before sessions were recorded
     (migration e5c3a9d7b1f4).
+
+    The times can be corrected until the order is invoiced. The first
+    correction keeps what the clock said in original_*.
     """
 
     __tablename__ = "work_sessions"
@@ -349,6 +352,12 @@ class WorkSessionDB(Base):
         CheckConstraint(
             "started_at IS NULL OR ended_at IS NOT NULL OR seconds = 0",
             name="ck_work_sessions_running",
+        ),
+        CheckConstraint(
+            "(adjusted_at IS NULL) = (adjusted_by IS NULL)"
+            " AND (adjusted_at IS NULL) = (original_started_at IS NULL)"
+            " AND (original_ended_at IS NULL OR original_started_at IS NOT NULL)",
+            name="ck_work_sessions_adjusted",
         ),
         ForeignKeyConstraint(
             ["work_order_id", "tenant_id"],
@@ -380,6 +389,15 @@ class WorkSessionDB(Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Whole seconds from start to end, set when the session ends.
     seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # The clock's own times and who corrected them last; None when never
+    # corrected. original_ended_at is None while the clock still runs.
+    original_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    original_ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    adjusted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    adjusted_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_sessions_adjusted_by_users"),
+        nullable=True,
+    )
 
     @property
     def running(self) -> bool:
