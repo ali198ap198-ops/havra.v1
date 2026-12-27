@@ -8,6 +8,7 @@ import { OfflineContext } from "../offline/OfflineContext";
 import { RETRY_MS, createOfflineStore } from "../offline/store";
 import type { AppUser } from "../shared/types";
 import { NO_UPDATES, startAppUpdates } from "./appUpdate";
+import { AccountContext, createAccountRequest } from "./account";
 import AppRoutes from "./AppRoutes";
 import LoginPage from "./LoginPage";
 import { SERVICE_WORKER_FILE } from "./serviceWorkerProtocol";
@@ -56,6 +57,12 @@ function App() {
     setToken(null);
     setUser(null);
     setProfileError("");
+  }
+
+  // A new session: signed in, or the account's password or address changed.
+  function signedIn(newToken: string) {
+    client.clear();
+    setToken(newToken);
   }
 
   // The waiting changes are sent when the network comes back, when the app
@@ -147,10 +154,7 @@ function App() {
         {!token && !user ? (
           <LoginPage
             session={session}
-            onSignedIn={(signedIn) => {
-              client.clear();
-              setToken(signedIn);
-            }}
+            onSignedIn={signedIn}
           />
         ) : !user ? (
           <div className="login-page">
@@ -168,7 +172,9 @@ function App() {
             </div>
           </div>
         ) : (
-          <AppRoutes user={user} onLogout={logout} />
+          <AccountContext.Provider value={createAccountRequest(session, signedIn)}>
+            <AppRoutes user={user} onLogout={logout} />
+          </AccountContext.Provider>
         )}
       </BrowserRouter>
       </AppUpdateContext.Provider>
