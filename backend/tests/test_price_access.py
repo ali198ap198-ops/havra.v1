@@ -7,7 +7,6 @@ import pytest
 from fastapi.routing import APIRoute
 from pydantic import BaseModel
 
-from app.main import app
 from app.workshop import price_access, schemas
 from app.workshop.price_access import MONEY_FIELDS, WorkshopRoute
 

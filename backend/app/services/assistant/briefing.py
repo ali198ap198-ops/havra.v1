@@ -153,7 +153,7 @@ def _technician(db: Session, actor: WorkshopActor) -> list[dict]:
     if mine:
         items.append(_item(
             "today", "normal", f"{_plural(len(mine), 'jobb', 'jobb')} för dig idag",
-            ", ".join(f"{o.order_number} {o.description or ''}".strip() for o in mine[:4]) + ".",
+            ", ".join(f"{o.order_number} {(o.description or '').rstrip('. ')}".strip() for o in mine[:4]) + ".",
             "Vad ska jag ta tag i först idag?", tools.order_source(mine[0]),
         ))
     van = tools.van_of(db, actor)

@@ -38,7 +38,6 @@ from reportlab.platypus import (
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.core.config import PDF_FONTS, settings
 from app.security.models import UserDB
 from app.workshop import billing, refill_service
