@@ -639,6 +639,10 @@ class CompanyDetails(BaseModel):
     email: str | None = Field(default=None, max_length=255)
     bankgiro: str | None = Field(default=None, max_length=20)
     payment_terms: str | None = Field(default=None, max_length=200)
+    # Whom the customer talks to; optional, never a placeholder.
+    contact_name: str | None = Field(default=None, max_length=200)
+    contact_phone: str | None = Field(default=None, max_length=50)
+    contact_email: str | None = Field(default=None, max_length=255)
 
 
 class PricesResponse(PricesUpdate):

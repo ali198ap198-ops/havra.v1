@@ -1030,6 +1030,13 @@ after login) and gets the error above.
     menu (`design/size.ts`, 90–150 %, kept in `localStorage`): it sets
     `--scale`, which the sizes in `tokens.css` and `desktop.css` are
     multiplied by. Give new fixed widths there the same factor.
+  - No page is wider than `--content-width` and no form wider than
+    `--form-width` (`tokens.css`), centred in a wide window, so nothing is
+    stretched when the browser is zoomed out.
+  - "Inställningar" is a page (`settings/SettingsPage.tsx`,
+    `/installningar/<tab>`): Storlek (computers only) and Företaget. A tab
+    is a line in `settingsFor` and `SETTINGS_PATHS` (`app/navigation.ts`);
+    the menu shows the page to every role that has a tab.
   - `base.css` (reset, text, fields, a button without a class) and
     `components.css` (page and section headings, cards, notices, buttons:
     `button primary`, `secondary`, `ghost`, `danger`, `big`, `huge`;

@@ -10,7 +10,6 @@ import JobView from "../field/JobView";
 import MachinePicker from "../shared/MachinePicker";
 import { jobFields, matchesSearch } from "../shared/search";
 import ErpPanel from "./ErpPanel";
-import CompanyPage from "./CompanyPage";
 import CustomersPanel from "./CustomersPanel";
 import MachinesPanel from "./MachinesPanel";
 import SchedulePanel from "./SchedulePanel";
@@ -66,7 +65,6 @@ function useOfficeData() {
 function OfficePage({ apiRequest, currentUser, view }: Props) {
   const plansJobs = can(currentUser.role, "manage_work_orders");
   const managesRegistry = can(currentUser.role, "manage_registry");
-  const setsPrices = can(currentUser.role, "invoice");
   const integrates = can(currentUser.role, "manage_integrations");
   const { jobs, machines, customers, parts, technicians, locations, loading, error: loadError, reload } = useOfficeData();
   const error = loadError !== null ? workshopErrorMessage(loadError, LOAD_ERROR) : "";
@@ -172,7 +170,6 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
     ...(plansJobs ? ([["new", "Ny arbetsorder"]] as [OfficeView, string][]) : []),
     ["registry", "Kunder"],
     ["machines", "Maskiner"],
-    ["company", "Företaget"],
     ...(integrates ? ([["pyramid", "Pyramid"]] as [OfficeView, string][]) : []),
   ];
 
@@ -255,8 +252,6 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
           customers={customers}
           technicians={technicians}
         />
-      ) : view === "company" ? (
-        <CompanyPage apiRequest={apiRequest} currentUser={currentUser} canEdit={setsPrices} />
       ) : view === "machines" ? (
         <MachinesPanel
           apiRequest={apiRequest}

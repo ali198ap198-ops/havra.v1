@@ -70,6 +70,8 @@
 
   /* The user's own size on a computer (src/design/size.ts): 1 is compact. */
   --scale: 1;
+  /* The same for the frame around the page (size.ts, holdFrame). */
+  --frame: var(--scale);
 
   /* Type. Compact on a computer, so more fits and the page is easy to take
      in; larger on phones (below). */
@@ -95,7 +97,10 @@
   --space-4: calc(11px * var(--scale));
   --space-5: calc(14px * var(--scale));
   --space-6: calc(20px * var(--scale));
-  --content-width: 1440px;
+  /* A page never gets wider than this, so nothing is stretched out on a
+     large screen or when the browser is zoomed out. */
+  --content-width: calc(1160px * var(--scale));
+  --form-width: calc(640px * var(--scale));
   --reading-width: 680px;
 }
 

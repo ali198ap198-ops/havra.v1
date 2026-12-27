@@ -16,7 +16,7 @@
 @media (min-width: 1000px) and (pointer: fine) {
   /* Frame */
   .sidebar {
-    width: calc(204px * var(--scale));
+    width: calc(204px * var(--frame));
   }
 
   .sidebar.closed {
@@ -36,8 +36,25 @@
   }
 
   .content {
-    max-width: calc(var(--content-width) + 2 * var(--space-6));
-    padding: var(--space-4) var(--space-6);
+    width: 100%;
+    max-width: calc((1160px + 40px) * var(--frame));
+    margin-inline: auto;
+    padding: var(--space-4) calc(20px * var(--frame));
+  }
+
+  /* A form is read downwards: no wider than its longest line needs. */
+  .job-page > .job-form {
+    width: 100%;
+    max-width: var(--form-width);
+  }
+
+  .job-page.settings-page {
+    max-width: calc(860px * var(--frame));
+    margin-inline: auto;
+  }
+
+  .job-card.size-card {
+    padding: 12px 20px;
   }
 
   .welcome-card {
@@ -137,8 +154,9 @@
     flex: 0 0 calc(170px * var(--scale));
   }
 
-  .office-head > .segmented {
-    flex: 1;
+  .page-tabs > a,
+  .page-tabs > button {
+    flex: 0 1 auto;
   }
 
   /* Lists: one line per job or customer. */

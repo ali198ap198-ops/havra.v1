@@ -13,9 +13,9 @@ export const PATHS = {
   schedule: "/schema",
   registry: "/kunder",
   machines: "/maskiner",
-  company: "/foretaget",
-  // The old address of the prices, now part of "Företaget".
-  prices: "/priser",
+  // Inställningar: the size on this computer, and the company.
+  settings: "/installningar",
+  company: "/installningar/foretaget",
   pyramid: "/pyramid",
   warehouse: "/lager",
   // Lägg upp lagret: the company's own lists read in from a file.
@@ -67,7 +67,7 @@ export function navigationFor(role: UserRole): NavItem[] {
     items.push(
       worksInTheField(role)
         ? { key: "jobs", label: "Mina jobb", path: PATHS.myJobs, also: [PATHS.phoneCall] }
-        : { key: "jobs", label: "Arbetsordrar", path: PATHS.workOrders, also: [PATHS.schedule, PATHS.registry, PATHS.machines, PATHS.company, PATHS.prices, PATHS.pyramid] },
+        : { key: "jobs", label: "Arbetsordrar", path: PATHS.workOrders, also: [PATHS.schedule, PATHS.registry, PATHS.machines, PATHS.pyramid] },
     );
     // An office role that also works on jobs (the administrator) has both
     // lists, so one account can see and do everything.
@@ -108,7 +108,7 @@ export function startPath(role: UserRole): string {
 }
 
 // The office's tabs.
-export type OfficeView = "orders" | "schedule" | "new" | "registry" | "machines" | "company" | "pyramid";
+export type OfficeView = "orders" | "schedule" | "new" | "registry" | "machines" | "pyramid";
 
 export const OFFICE_PATHS: Record<OfficeView, string> = {
   orders: PATHS.workOrders,
@@ -116,7 +116,6 @@ export const OFFICE_PATHS: Record<OfficeView, string> = {
   new: PATHS.newWorkOrder,
   registry: PATHS.registry,
   machines: PATHS.machines,
-  company: PATHS.company,
   pyramid: PATHS.pyramid,
 };
 
@@ -127,6 +126,23 @@ export function mayOpenOfficeView(role: UserRole, view: OfficeView): boolean {
   if (view === "new") return can(role, "manage_work_orders");
   if (view === "pyramid") return can(role, "manage_integrations");
   return true;
+}
+
+// The sections of Inställningar, in the order of the tabs.
+export type SettingsSection = "size" | "company";
+
+export const SETTINGS_PATHS: Record<SettingsSection, string> = {
+  size: `${PATHS.settings}/storlek`,
+  company: PATHS.company,
+};
+
+/** The sections this user has. The size is only for a computer: phones and
+ * touch screens have fixed sizes. */
+export function settingsFor(role: UserRole, onComputer: boolean): SettingsSection[] {
+  const sections: SettingsSection[] = [];
+  if (onComputer) sections.push("size");
+  if (WORKSHOP_ROLES.includes(role) && !worksInTheField(role)) sections.push("company");
+  return sections;
 }
 
 // The warehouse tabs, and their addresses under /lager.

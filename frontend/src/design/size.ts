@@ -16,6 +16,18 @@ const STORAGE_KEY = "size";
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
+/** Whether the size applies: the same condition as in tokens.css. */
+export function isComputer(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && !window.matchMedia("(max-width: 700px), (pointer: coarse)").matches;
+}
+
+/** While the slider is dragged the frame around it (menu, margins) keeps
+ * its size, so the slider stays under the pointer. */
+export function holdFrame(hold: boolean, root = document.documentElement): void {
+  if (hold) root.style.setProperty("--frame", getComputedStyle(root).getPropertyValue("--scale"));
+  else root.style.removeProperty("--frame");
+}
+
 export function readSize(store: Store | undefined = globalThis.localStorage): number {
   const saved = Number(store?.getItem(STORAGE_KEY) ?? DEFAULT_SIZE);
   return Number.isFinite(saved) && saved >= SIZE_MIN && saved <= SIZE_MAX ? Math.round(saved) : DEFAULT_SIZE;

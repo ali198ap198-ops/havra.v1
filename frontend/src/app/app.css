@@ -683,23 +683,22 @@
   font-weight: 700;
 }
 
-/* Inställningar (SettingsPanel): the app shows through, so the size can be
-   seen while it is chosen. The panel keeps its place and padding, so the
-   slider stays under the pointer. */
-.settings-backdrop {
-  background: transparent;
+/* Inställningar (settings/). The size card has fixed measures, and --frame
+   holds still while the slider is dragged, so the slider stays under the
+   pointer. */
+.job-page.settings-page {
+  max-width: 860px;
 }
 
-.settings-panel {
-  max-width: 420px;
-  padding: 20px;
-  border: 1px solid var(--color-line);
+.size-card {
+  max-width: 460px;
 }
 
 .size-slider {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  margin-top: var(--space-4);
 }
 
 .size-slider > span {
@@ -723,11 +722,4 @@
 .size-ends {
   color: var(--color-text-muted);
   font-size: var(--text-sm);
-}
-
-/* Phones and touch screens have their own sizes (tokens.css). */
-@media (max-width: 700px), (pointer: coarse) {
-  .settings-item {
-    display: none;
-  }
 }

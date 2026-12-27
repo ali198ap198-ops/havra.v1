@@ -24,7 +24,7 @@ const OFFICE: HelpGuide = {
     "Ny arbetsorder skapar ett jobb och ger det till en tekniker.",
     "När teknikern är klar hamnar jobbet under Klara att fakturera. Öppna det, titta igenom underlaget och tryck Markera fakturerad. Väntar jobbet på en legofaktura eller en orderlagd del ligger det under Klara men väntar.",
     "Själva fakturan görs i Pyramid. Fliken Pyramid gör filen som läses in där.",
-    "Kunder, maskiner och priser ändras under sina egna flikar. Kampanjer och regler för servicebilen finns under Företaget.",
+    "Kunder, maskiner och priser ändras under sina egna flikar. Kampanjer och regler för servicebilen finns under Inställningar, fliken Företaget.",
   ],
 };
 

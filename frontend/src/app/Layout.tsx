@@ -6,13 +6,13 @@ import { useOffline } from "../offline/OfflineContext";
 import SyncStatus from "../offline/SyncStatus";
 import UpdateBanner from "./UpdateBanner";
 import HelpPanel from "./HelpPanel";
-import SettingsPanel from "./SettingsPanel";
+import { isComputer } from "../design/size";
 import FeedbackDialog from "../feedback/FeedbackDialog";
 import { useApiQuery } from "../api/query";
 import { helpSeen, markHelpSeen } from "./help";
 import { useCompanyLogo } from "./useCompanyLogo";
 import { WORKSHOP_ROLES, canManageFeedback, roleLabel, type UserRole } from "../shared/roles";
-import { PATHS, activeItem, bottomNavigation, navigationFor, type NavItem, type NavKey } from "./navigation";
+import { PATHS, activeItem, bottomNavigation, navigationFor, settingsFor, type NavItem, type NavKey } from "./navigation";
 import { personName } from "../shared/utils";
 import { hasAssistant, opensAsPanel, urgentCount, type Briefing } from "../ai/assistant";
 
@@ -59,7 +59,6 @@ type Props = {
 function Layout({ user, onLogout }: Props) {
   const [sidebarOpen, setSidebarOpen] = useState(() => !isNarrowScreen());
   const [helpOpen, setHelpOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   // Administrators see in the menu how much feedback waits.
   const waitingFeedback = useApiQuery<{ new: number }>(canManageFeedback(user.role) ? "/feedback/count" : null).data?.new ?? 0;
@@ -85,6 +84,7 @@ function Layout({ user, onLogout }: Props) {
   const navigate = useNavigate();
   const navigation = navigationFor(user.role);
   const current = activeItem(navigation, pathname);
+  const inSettings = pathname.startsWith(PATHS.settings);
   const bottom = bottomNavigation(navigation);
   const currentInMore = bottom.more && !bottom.tabs.some((item) => item.key === current?.key);
 
@@ -130,10 +130,18 @@ function Layout({ user, onLogout }: Props) {
           )}
         </nav>
         <div className="sidebar-bottom">
-          <button type="button" className="nav-item settings-item" onClick={() => setSettingsOpen(true)}>
-            <Settings size={20} aria-hidden="true" />
-            <span>Inställningar</span>
-          </button>
+          {settingsFor(user.role, isComputer()).length > 0 && (
+            <NavLink
+              to={PATHS.settings}
+              className={`nav-item${inSettings ? " active" : ""}`}
+              onClick={() => {
+                if (isNarrowScreen()) setSidebarOpen(false);
+              }}
+            >
+              <Settings size={20} aria-hidden="true" />
+              <span>Inställningar</span>
+            </NavLink>
+          )}
           <button
             type="button"
             className="nav-item"
@@ -193,7 +201,7 @@ function Layout({ user, onLogout }: Props) {
           >
             <Menu size={22} aria-hidden="true" />
           </button>
-          <span className="topbar-title">{current?.label ?? "Fältkoll"}</span>
+          <span className="topbar-title">{current?.label ?? (inSettings ? "Inställningar" : "Fältkoll")}</span>
           <SyncStatus />
           {assistant && (
             <button
@@ -295,7 +303,6 @@ function Layout({ user, onLogout }: Props) {
           }}
         />
       )}
-      {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
       {feedbackOpen && <FeedbackDialog role={user.role} onClose={() => setFeedbackOpen(false)} />}
 
       {/* Phones: the pages as tabs at the bottom, within thumb's reach. */}

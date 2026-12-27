@@ -519,13 +519,16 @@ COMPANY_FIELDS: dict[str, str] = {
     "payment_terms": "[FYLL I: BETALNINGSVILLKOR]",
 }
 
+# Whom the customer talks to. Optional: printed when given, no placeholder.
+CONTACT_FIELDS = ("contact_name", "contact_phone", "contact_email")
+
 
 def company_details(db: Session, tenant_id: uuid.UUID) -> dict:
     """The company's own details; None for what is not given. f_skatt is
     True, False or None (not given)."""
     row = db.get(WorkshopSettingsDB, tenant_id)
     stored = (row.company_details if row is not None else None) or {}
-    result = {field: (stored.get(field) or None) for field in COMPANY_FIELDS}
+    result = {field: (stored.get(field) or None) for field in (*COMPANY_FIELDS, *CONTACT_FIELDS)}
     result["f_skatt"] = stored.get("f_skatt")
     # A new logo gets a new time: the app adds it to the logo's address.
     updated = row.logo_updated_at if row is not None else None
@@ -542,10 +545,19 @@ def seller_lines(details: dict, fallback_name: str) -> list[str]:
     name = details.get("legal_name") or fallback_name or COMPANY_FIELDS["legal_name"]
     f_skatt = {True: "Godkänd för F-skatt", False: "Ej godkänd för F-skatt"}.get(
         details.get("f_skatt"), "[FYLL I: F-SKATT]")
-    return [
+    lines = [
         f"{name} · Org.nr {value('org_number')} · Momsreg.nr {value('vat_number')} · {f_skatt}",
         f"{value('address')} · Tel {value('phone')} · {value('email')} · Bankgiro {value('bankgiro')}",
     ]
+    contact = contact_line(details)
+    return [*lines, contact] if contact else lines
+
+
+def contact_line(details: dict) -> str | None:
+    """"Kontakt: Anna Ek · 070-000 00 00 · anna@..." with what is given;
+    None when nothing is."""
+    given = [details[field] for field in CONTACT_FIELDS if details.get(field)]
+    return "Kontakt: " + " · ".join(given) if given else None
 
 
 def update_company_details(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, data: dict) -> dict:
@@ -563,7 +575,8 @@ def update_company_details(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID
 def _apply_company_details(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, data: dict) -> None:
     before = company_details(db, tenant_id)
     row = _settings_row(db, tenant_id, user_id)
-    cleaned = {field: ((data.get(field) or "").strip() or None) for field in COMPANY_FIELDS}
+    cleaned = {field: ((data.get(field) or "").strip() or None)
+               for field in (*COMPANY_FIELDS, *CONTACT_FIELDS)}
     cleaned["f_skatt"] = data.get("f_skatt")
     changes = {field: {"from": before.get(field), "to": cleaned[field]}
                for field in cleaned if before.get(field) != cleaned[field]}
