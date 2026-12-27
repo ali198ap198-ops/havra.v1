@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 from app.audit.service import AuditAction, record
 from app.core.config import settings
 from app.security.auth import create_access_token
-from app.security.models import LoginAttemptDB, RefreshTokenDB, UserDB
+from app.security.models import LoginAttemptDB, RefreshTokenDB, UserDB, VerificationCodeDB
 from app.security.password import (
     hash_password,
     spend_verification_time,
@@ -257,7 +257,13 @@ class SessionService:
 
     @staticmethod
     def revoke_all(db: Session, user_id: uuid.UUID) -> None:
-        """End every session of the user. The caller commits."""
+        """End every session of the user, and stop the codes sent to them
+        earlier from working. The caller commits."""
+        db.execute(
+            update(VerificationCodeDB)
+            .where(VerificationCodeDB.user_id == user_id, VerificationCodeDB.used_at.is_(None))
+            .values(used_at=_now())
+        )
         db.execute(
             update(RefreshTokenDB)
             .where(
@@ -266,6 +272,34 @@ class SessionService:
             )
             .values(revoked_at=_now())
         )
+
+    @staticmethod
+    def restart(db: Session, user: UserDB) -> IssuedSession:
+        """End every session of the user and start one. The caller commits."""
+        SessionService.revoke_all(db, user.id)
+        return _issue(db, user)
+
+    @staticmethod
+    def start_after_verification(db: Session, user: UserDB, ip_address: str) -> IssuedSession:
+        """restart(), for someone who proved who they are with a code: counts
+        as a successful login, so earlier failures no longer block them.
+        The caller commits."""
+        _record_attempt(db, user.email, ip_address, succeeded=True)
+        return SessionService.restart(db, user)
+
+    @staticmethod
+    def confirm_password(db: Session, user: UserDB, password: str, ip_address: str) -> None:
+        """The signed-in user's own password again, before a sensitive
+        change. Wrong ones count as failed logins and are throttled."""
+        try:
+            _throttle(db, user.email, ip_address)
+            if not verify_password(password, user.hashed_password):
+                _record_attempt(db, user.email, ip_address, succeeded=False)
+                db.commit()
+                raise LoginFailed()
+        except Exception:
+            db.rollback()
+            raise
 
     @staticmethod
     def change_password(
@@ -283,8 +317,7 @@ class SessionService:
             record(db, AuditAction.USER_PASSWORD_CHANGED, tenant_id=user.tenant_id,
                    actor_id=user.id, entity_type="user", entity_id=user.id,
                    details={"email": user.email})
-            SessionService.revoke_all(db, user.id)
-            issued = _issue(db, user)
+            issued = SessionService.restart(db, user)
             db.commit()
             return issued
         except Exception:

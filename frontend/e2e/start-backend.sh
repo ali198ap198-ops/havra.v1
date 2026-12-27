@@ -34,4 +34,7 @@ with create_engine(os.environ["DATABASE_URL"]).begin() as connection:
 PY
 alembic upgrade head
 python create_demo_data.py
-exec python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+# The log is kept too: without a mail server the codes sent by e-mail are
+# only there (10-account-codes.spec.ts).
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 2>&1 |
+  tee "${E2E_BACKEND_LOG:-${TMPDIR:-/tmp}/faltkoll-e2e-backend.log}"

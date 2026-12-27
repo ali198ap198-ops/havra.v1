@@ -665,14 +665,6 @@
   color: var(--color-text-muted);
 }
 
-.login-help summary {
-  cursor: pointer;
-  color: var(--color-accent-text);
-  font-weight: 600;
-  font-size: var(--text-sm);
-}
-
-.login-help p,
 .login-signup {
   margin: var(--space-2) 0 0;
   font-size: var(--text-sm);
@@ -681,6 +673,77 @@
 
 .login-signup a {
   font-weight: 700;
+}
+
+/* A code by e-mail (PasswordByCode, AccountSettings). */
+.code-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 420px;
+}
+
+.code-form label {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--color-text-soft);
+}
+
+.code-form .login-show {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.code-form p {
+  margin: 0;
+}
+
+.code-input {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3em;
+}
+
+.code-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.login-card .code-actions {
+  flex-direction: column;
+}
+
+.account-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.account-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.account-row > span {
+  overflow-wrap: anywhere;
+}
+
+.login-forgot {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
 }
 
 /* Inställningar (settings/). The size card has fixed measures, and --frame

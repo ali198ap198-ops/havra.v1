@@ -72,6 +72,7 @@ varje pull request och i [`PROJECT_GUIDE.md`](../PROJECT_GUIDE.md).
 | [#63](https://github.com/ali198ap198-ops/platform.v2/pull/63) | Ny roll **Verkmästare** (`workshop_manager`): leder kontoret, lagret och teknikerna, godkänner inventeringar och lägger till användare i sitt eget företag (kontor, lager, tekniker, läsare), men ser inte ändringsloggen eller rapporterade problem. Nya behörigheter `view_audit_log` och `manage_feedback` (bara administratören). Administratören kan göra någon till verkmästare. Migration `f1b7c3e9a2d4` (ck_users_role). |
 | [#64](https://github.com/ali198ap198-ops/platform.v2/pull/64) | Verkmästarens önskemål från mötet 21 december: kampanjrabatt med ett tryck, servicebil (fast avgift per dag inom 5 mil, kilometer därutöver), orderlagda delar via lagret med påslag, fakturan väntar på legofaktura och delar, servicesats från maskinens historik, telefonsamtal med egen klocka, klockan startar när teknikern öppnar jobbet, svinn på olja. Migration `c5e8a2d7f3b1`. |
 | [#65](https://github.com/ali198ap198-ops/platform.v2/pull/65) | Kompaktare på datorn: mindre text och knappar, smalare meny, en rad per order, kund och maskin, arbetsordern i två kolumner och formulär i bredd, så att nästan alla sidor ryms utan att skrolla. Under Inställningar i menyn väljer man Kompakt, Normal eller drar i ett reglage; valet sparas på datorn. Sidor och formulär har en största bredd och sträcks inte ut när man zoomar ut. Företaget har flyttat från Arbetsordrar till Inställningar (`/installningar/foretaget`) och har fått kontaktperson med telefon och e-post, som står på kundens PDF och i mejlen. Ingen migration. |
+| [#66](https://github.com/ali198ap198-ops/platform.v2/pull/66) | Glömt lösenord och byte av e-postadress med en sexsiffrig kod via e-post. "Glömt lösenordet?" på inloggningen, och fliken **Konto** under Inställningar för alla roller. Koden gäller i 15 minuter och fem försök; andra enheter loggas ut och ägaren får ett mejl om ändringen. Kräver att e-post är inställt på servern (`SMTP_*`). Migration `a9d4f7c2e6b8`. |
 | [#67](https://github.com/ali198ap198-ops/platform.v2/pull/67) | Lägg upp lagret tar större filer: upp till 50 MB (var 5 MB) och 50 000 rader (var 20 000) per fil. Startsaldona sparas i omgångar, så en stor lagerlista går fortare att lägga in. Webbservern släpper igenom de större filerna bara för den sidan. Pyramid-importen har kvar 5 MB. Ingen migration. |
 
 ## Databasen
@@ -102,6 +103,7 @@ downgrade som är provad i CI; vad en downgrade raderar står i
 | `a8f2c6e1d9b4` | Företagets logga (downgrade raderar loggan) |
 | `f1b7c3e9a2d4` | Rollen verkmästare |
 | `c5e8a2d7f3b1` | Kampanjer, väntande leverantörsfakturor, orderlagda delar, telefonsupport (downgrade vägrar medan något väntar) |
+| `a9d4f7c2e6b8` | Koder via e-post för nytt lösenord och ny adress |
 
 ## Beslut som Ali har tagit
 

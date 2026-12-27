@@ -151,7 +151,7 @@ committed.
 | `WORKSHOP_MILEAGE_RATE` | empty | Price per kilometre excluding VAT; empty leaves the rows for the office to price. A default |
 | `WORKSHOP_VAT_PERCENT` | `25` | VAT on the invoice basis, 0–100. A default |
 | `WORKSHOP_TIMEZONE` | `Europe/Stockholm` | The workshop's time zone (IANA name): what "today" is when a batch counts as expired; checked at start |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SECURITY`, `MAIL_FROM` | empty, `587`, empty, empty, `starttls`, empty | E-mail from the app (`app/workshop/mail.py`). Empty `SMTP_HOST`: outside production a mail is only logged; in production sending is off (503) and the app says so. `MAIL_FROM` is required in production when `SMTP_HOST` is set |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SECURITY`, `MAIL_FROM` | empty, `587`, empty, empty, `starttls`, empty | E-mail from the app (`app/workshop/mail.py`), also the codes for a forgotten password and a new address. Empty `SMTP_HOST`: outside production a mail is only logged; in production sending is off (503) and the app says so. `MAIL_FROM` is required in production when `SMTP_HOST` is set |
 | `PDF_FONT_DIR` | `/usr/share/fonts/truetype/dejavu` | Folder with `DejaVuSans.ttf` and `DejaVuSans-Bold.ttf` for the PDFs. The Docker image installs them (`fonts-dejavu-core`). Without them, outside production, the PDFs use Helvetica, which prints characters outside Windows-1252 (such as Ł or ő) as "?" |
 
 With `ENVIRONMENT=production` the backend refuses to start, and names every
@@ -191,6 +191,23 @@ true, or `PDF_FONT_DIR` lacks the two DejaVu fonts.
   - `POST /auth/password` changes your own password and ends every other
     session. `POST /users/{id}/password` lets an administrator set a new
     password; it and deactivation end all of that user's sessions.
+  - Codes by e-mail (`security/verification_service.py`, table
+    `verification_codes`): six digits, valid 15 minutes, five guesses, used
+    once, replaced by a newer one; only an HMAC keyed with
+    `JWT_SECRET_KEY` is stored. At most 3 codes per address in 15 minutes
+    and 10 a day, and 20 an hour per IP address (429 with `Retry-After`).
+    - Forgotten password: `POST /auth/password-reset` (answers 202 the same
+      way whether or not the address has an account; the mail goes after
+      the answer) and `POST /auth/password-reset/confirm`, which sets the
+      password, ends every session and signs in.
+    - New sign-in address: `POST /auth/email-change` (needs the current
+      password; the code goes to the new address) and
+      `POST /auth/email-change/confirm`. Every other session ends.
+    - The owner is told by e-mail when the password changed (at the
+      address) or the address changed (at the old one). Everything that
+      ends a user's sessions also stops codes sent earlier.
+    - Without `SMTP_HOST` the code is only in the server's log (the mail's
+      subject) outside production; in production the answer is 503.
   - The frontend (`frontend/src/api/session.ts`) keeps the access token in
     memory and in the tab's `sessionStorage` (never `localStorage`), so a
     reload keeps the tab signed in. A new tab gets its token from the
@@ -1036,7 +1053,8 @@ after login) and gets the error above.
     `--form-width` (`tokens.css`), centred in a wide window, so nothing is
     stretched when the browser is zoomed out.
   - "Inställningar" is a page (`settings/SettingsPage.tsx`,
-    `/installningar/<tab>`): Storlek (computers only) and Företaget. A tab
+    `/installningar/<tab>`): Storlek (computers only), Företaget and Konto
+    (everyone: your own address and password, `settings/AccountSettings.tsx`). A tab
     is a line in `settingsFor` and `SETTINGS_PATHS` (`app/navigation.ts`);
     the menu shows the page to every role that has a tab.
   - `base.css` (reset, text, fields, a button without a class) and

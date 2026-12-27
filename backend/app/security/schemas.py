@@ -1,6 +1,7 @@
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, EmailStr, Field, model_validator
 
 from app.security.permissions import UserRole
 
@@ -42,6 +43,44 @@ class PasswordChangeRequest(BaseModel):
 
 class PasswordResetRequest(BaseModel):
     new_password: str = Field(max_length=MAX_PASSWORD_LENGTH)
+
+
+# Six digits; people paste codes with spaces around or inside them.
+VerificationCode = Annotated[
+    str,
+    BeforeValidator(lambda value: "".join(value.split()) if isinstance(value, str) else value),
+    Field(pattern=r"^[0-9]{6}$"),
+]
+
+
+class PasswordRecoveryRequest(BaseModel):
+    """A forgotten password: send a code to the address."""
+
+    email: EmailStr = Field(max_length=255)
+
+
+class PasswordRecoveryConfirmRequest(BaseModel):
+    email: EmailStr = Field(max_length=255)
+    code: VerificationCode
+    new_password: str = Field(max_length=MAX_PASSWORD_LENGTH)
+
+
+class EmailChangeRequest(BaseModel):
+    """A new sign-in address: send a code to it."""
+
+    new_email: EmailStr = Field(max_length=255)
+    current_password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
+
+
+class EmailChangeConfirmRequest(BaseModel):
+    code: VerificationCode
+
+
+class CodeSentResponse(BaseModel):
+    expires_in_minutes: int
+    # "smtp", or "log" outside production without a mail server: the code
+    # is only in the server's log.
+    mode: str
 
 
 class UserCreateRequest(BaseModel):

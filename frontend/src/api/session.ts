@@ -29,6 +29,9 @@ export type Session = {
   token(): string | null;
   /** Signs in; returns the access token. Throws the server's answer on failure. */
   login(email: string, password: string): Promise<Response>;
+  /** POST to an /auth address that may answer with a new session (a code
+   * from an e-mail was right), which then replaces this one. */
+  start(path: string, body: object): Promise<Response>;
   /** A new access token from the refresh cookie, or null if the session has ended. */
   refresh(): Promise<string | null>;
   logout(): Promise<void>;
@@ -92,22 +95,41 @@ export function createSession(options: SessionOptions): Session {
     return { ...init, headers, credentials: "include" };
   }
 
+  async function send(path: string, init: RequestInit = {}): Promise<Response> {
+    const first = await doFetch(url(path), withToken(init, accessToken));
+    if (first.status !== 401) return first;
+
+    const renewed = await refresh();
+    if (!renewed) {
+      end();
+      throw new SessionExpiredError();
+    }
+
+    const second = await doFetch(url(path), withToken(init, renewed));
+    if (second.status === 401) {
+      end();
+      throw new SessionExpiredError();
+    }
+    return second;
+  }
+
+  async function start(path: string, body: object): Promise<Response> {
+    const init = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+    // Signed out, a 401 is the answer, not a session to refresh.
+    const response = await (accessToken ? send(path, init) : doFetch(url(path), { ...init, credentials: "include" }));
+    if (response.ok) {
+      const data = (await response.clone().json()) as { access_token?: string };
+      if (data.access_token) setToken(data.access_token);
+    }
+    return response;
+  }
+
   return {
     token: () => accessToken,
 
-    async login(email, password) {
-      const response = await doFetch(url("/auth/login"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-        credentials: "include",
-      });
-      if (response.ok) {
-        const data = (await response.clone().json()) as { access_token: string };
-        setToken(data.access_token);
-      }
-      return response;
-    },
+    login: (email, password) => start("/auth/login", { email, password }),
+
+    start,
 
     refresh,
 
@@ -119,23 +141,7 @@ export function createSession(options: SessionOptions): Session {
       }
     },
 
-    async fetch(path, init = {}) {
-      const first = await doFetch(url(path), withToken(init, accessToken));
-      if (first.status !== 401) return first;
-
-      const renewed = await refresh();
-      if (!renewed) {
-        end();
-        throw new SessionExpiredError();
-      }
-
-      const second = await doFetch(url(path), withToken(init, renewed));
-      if (second.status === 401) {
-        end();
-        throw new SessionExpiredError();
-      }
-      return second;
-    },
+    fetch: send,
 
     onEnded(listener) {
       listeners.add(listener);

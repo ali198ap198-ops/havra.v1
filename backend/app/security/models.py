@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     UniqueConstraint,
 )
@@ -165,3 +166,54 @@ class LoginAttemptDB(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+
+
+class VerificationCodeDB(Base):
+    """A one-time code sent by e-mail (see verification_service).
+
+    `email` is where it was sent: the account's address for a forgotten
+    password, the new address for a change. user_id is empty when a
+    password was asked for with an address without an account; the row is
+    kept so that the limits work the same. Rows older than a day are
+    deleted when the next code is asked for.
+    """
+
+    __tablename__ = "verification_codes"
+    __table_args__ = (
+        CheckConstraint("purpose IN ('password_reset', 'email_change')", name="ck_verification_codes_purpose"),
+        Index("ix_verification_codes_email_created_at", "email", "created_at"),
+        Index("ix_verification_codes_user_id_created_at", "user_id", "created_at"),
+        Index("ix_verification_codes_ip_created_at", "ip_address", "created_at"),
+        Index("ix_verification_codes_created_at", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+
+    purpose: Mapped[str] = mapped_column(String(20), nullable=False)
+
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
+
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE", name="fk_verification_codes_user_id_users"),
+        nullable=True,
+    )
+
+    # HMAC-SHA256 of the code, hex.
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    ip_address: Mapped[str] = mapped_column(String(45), nullable=False)
+
+    # Wrong guesses so far.
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    # Used, or replaced by a newer code.
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -2,6 +2,8 @@ import { useState, type FormEvent } from "react";
 import { Wrench } from "lucide-react";
 import { CONNECTION_ERROR_MESSAGE, loginErrorMessage } from "../api/errors";
 import type { Session } from "../api/session";
+import { createAccountRequest } from "./account";
+import PasswordByCode from "./PasswordByCode";
 
 // Where someone without an account starts: the website's "Kom igång"
 // (demo, register the company, contact). The demo build points it at
@@ -11,7 +13,7 @@ const SIGNUP_URL =
   "https://havra.se/kom-igang/";
 
 type Props = {
-  session: Pick<Session, "login">;
+  session: Pick<Session, "login" | "start">;
   onSignedIn: (token: string) => void;
 };
 
@@ -21,6 +23,7 @@ function LoginPage({ session, onSignedIn }: Props) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [forgot, setForgot] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -47,6 +50,27 @@ function LoginPage({ session, onSignedIn }: Props) {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (forgot) {
+    return (
+      <div className="login-page">
+        <div className="login-card">
+          <Wrench size={42} aria-hidden="true" />
+          <h1>Nytt lösenord</h1>
+          <PasswordByCode
+            request={createAccountRequest(session, onSignedIn)}
+            email={email}
+            signedIn={false}
+            onCancel={() => setForgot(false)}
+          />
+          <p className="login-signup">
+            Kommer inget mejl? Be den som är administratör hos er att sätta ett nytt lösenord under Användare, eller mejla{" "}
+            <a href="mailto:kontakta@havra.se">kontakta@havra.se</a>.
+          </p>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -92,13 +116,17 @@ function LoginPage({ session, onSignedIn }: Props) {
           {busy ? "Loggar in..." : "Logga in"}
         </button>
 
-        <details className="login-help">
-          <summary>Glömt lösenordet?</summary>
-          <p>
-            Be den som är administratör hos er att sätta ett nytt lösenord under Användare. Är du själv administratör:
-            mejla <a href="mailto:kontakta@havra.se">kontakta@havra.se</a> från din registrerade adress så hjälper vi dig.
-          </p>
-        </details>
+        <button
+          type="button"
+          className="login-forgot"
+          onClick={() => {
+            setError("");
+            setPassword("");
+            setForgot(true);
+          }}
+        >
+          Glömt lösenordet?
+        </button>
         <p className="login-signup">
           Har ni inget konto? <a href={SIGNUP_URL}>Kom igång</a>
         </p>
