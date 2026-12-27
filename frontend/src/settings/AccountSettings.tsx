@@ -2,6 +2,9 @@ import { useState, type FormEvent } from "react";
 import { codeSentText, useAccountRequest, type CodeSent } from "../app/account";
 import CodeField from "../app/CodeField";
 import PasswordByCode from "../app/PasswordByCode";
+import { ROLE_DESCRIPTIONS, roleLabel, type UserRole } from "../shared/roles";
+import { personName } from "../shared/utils";
+import { InfoRow, OpenRow } from "./rows";
 
 // A new sign-in address: the password and the new address, then the code
 // that was sent there.
@@ -100,28 +103,48 @@ function EmailChange({ onDone, onCancel }: { onDone: (email: string) => void; on
   );
 }
 
-// "Konto" under Inställningar: your own sign-in address and password. Both
-// are changed with a code sent by e-mail.
-function AccountSettings({ email }: { email: string }) {
-  const request = useAccountRequest();
-  const [open, setOpen] = useState<"email" | "password" | null>(null);
-  const [notice, setNotice] = useState("");
+type Props = { email: string; role: UserRole; onLogout: () => void };
 
-  function show(which: "email" | "password") {
+// "Mitt konto": who you are, your own sign-in address and password (both
+// changed with a code sent by e-mail), and your other devices.
+function AccountSettings({ email, role, onLogout }: Props) {
+  const request = useAccountRequest();
+  const [open, setOpen] = useState<"email" | "password" | "devices" | null>(null);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  function show(which: typeof open) {
     setNotice("");
+    setError("");
     setOpen(which);
   }
 
+  async function endOthers() {
+    setBusy(true);
+    setError("");
+    try {
+      await request("/auth/logout-others", {});
+      setOpen(null);
+      setNotice("Klart. Du är bara inloggad här. Andra enheter loggas ut inom en kvart.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Något gick fel. Försök igen.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <div className="account-settings">
+    <>
       {notice && (
         <p className="notice success" role="status">
           {notice}
         </p>
       )}
-      <section className="card">
-        <h2>E-postadress</h2>
-        {open === "email" ? (
+      <InfoRow label={personName(email)} hint={`${roleLabel(role)}. ${ROLE_DESCRIPTIONS[role]}`} />
+      {open === "email" ? (
+        <div className="settings-open">
+          <h3>Byt e-postadress</h3>
           <EmailChange
             onCancel={() => setOpen(null)}
             onDone={(changed) => {
@@ -129,20 +152,17 @@ function AccountSettings({ email }: { email: string }) {
               setNotice(`Klart. Du loggar nu in med ${changed}.`);
             }}
           />
-        ) : (
-          <div className="account-row">
-            <span>
-              Du loggar in med <strong>{email}</strong>
-            </span>
-            <button type="button" className="button secondary" onClick={() => show("email")}>
-              Byt e-postadress
-            </button>
-          </div>
-        )}
-      </section>
-      <section className="card">
-        <h2>Lösenord</h2>
-        {open === "password" ? (
+        </div>
+      ) : (
+        <InfoRow label="E-postadress" hint={<span className="account-email">{email}</span>}>
+          <button type="button" className="button secondary" onClick={() => show("email")} aria-label="Byt e-postadress">
+            Byt
+          </button>
+        </InfoRow>
+      )}
+      {open === "password" ? (
+        <div className="settings-open">
+          <h3>Byt lösenord</h3>
           <PasswordByCode
             request={request}
             email={email}
@@ -153,16 +173,37 @@ function AccountSettings({ email }: { email: string }) {
               setNotice("Klart. Ditt lösenord är bytt, och dina andra enheter är utloggade.");
             }}
           />
-        ) : (
-          <div className="account-row">
-            <span>Du får en kod med e-post och väljer ett nytt.</span>
-            <button type="button" className="button secondary" onClick={() => show("password")}>
-              Byt lösenord
+        </div>
+      ) : (
+        <InfoRow label="Lösenord" hint="Du får en kod med e-post och väljer ett nytt.">
+          <button type="button" className="button secondary" onClick={() => show("password")} aria-label="Byt lösenord">
+            Byt
+          </button>
+        </InfoRow>
+      )}
+      {open === "devices" ? (
+        <div className="settings-open">
+          <h3>Logga ut andra enheter?</h3>
+          <p>Du är kvar här. Telefoner och datorer där du också är inloggad måste logga in igen.</p>
+          {error && (
+            <p className="notice error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="code-actions">
+            <button type="button" className="button primary" disabled={busy} onClick={() => void endOthers()}>
+              {busy ? "Loggar ut..." : "Logga ut andra enheter"}
+            </button>
+            <button type="button" className="button ghost" disabled={busy} onClick={() => setOpen(null)}>
+              Avbryt
             </button>
           </div>
-        )}
-      </section>
-    </div>
+        </div>
+      ) : (
+        <OpenRow label="Mina enheter" hint="Tappat telefonen? Logga ut överallt utom här." onClick={() => show("devices")} />
+      )}
+      <OpenRow label="Logga ut" hint="Bara på den här enheten" onClick={onLogout} />
+    </>
   );
 }
 

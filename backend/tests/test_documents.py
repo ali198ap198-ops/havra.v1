@@ -414,16 +414,17 @@ def test_missing_company_details_are_easy_to_find_placeholders(shop, storage):
         assert "Kontakt:" not in text
 
 
-def test_the_seller_is_printed_as_the_office_saved_it(shop, storage):
+def test_the_seller_is_printed_as_saved(shop, storage):
     _, users, as_ = shop
     _, _, _, order = job_with_everything(as_, users, storage)
     details = {"legal_name": "Testverkstan AB", "org_number": "559999-0001", "vat_number": "SE559999000101",
                "f_skatt": True, "address": "Verkstadsgatan 1, 123 45 Ort", "phone": "010-000 00 00",
                "email": "faktura@example.se", "bankgiro": "000-0000", "payment_terms": "30 dagar netto",
                "contact_name": "Kim Exempel", "contact_phone": "070-000 00 00", "contact_email": None}
-    saved = ok(as_("office").put("/workshop/company-details", json=details))
+    saved = ok(as_("admin").put("/workshop/company-details", json=details))
     assert saved == {**details, "logo_version": None}
-    assert as_("tech").put("/workshop/company-details", json=details).status_code == 403
+    for who in ("office", "lager", "tech"):
+        assert as_(who).put("/workshop/company-details", json=details).status_code == 403, who
     text = plain(pdf_text(as_("admin").get(f"/workshop/work-orders/{order['id']}/invoice-basis.pdf")))
     for expected in ("Testverkstan AB", "Org.nr 559999-0001", "Momsreg.nr SE559999000101", "Godkänd för F-skatt",
                      "Bankgiro 000-0000", "BETALNINGSVILLKOR 30 dagar netto", "Kontakt: Kim Exempel · 070-000 00 00"):
@@ -439,8 +440,9 @@ def test_the_company_page_saves_details_and_prices_with_one_click(shop):
               "vat_percent": "25.00"}
     body = {"details": details, "prices": prices}
     assert as_("tech").put("/workshop/company", json=body).status_code == 403
+    assert as_("office").put("/workshop/company", json=body).status_code == 403
     assert as_("lager").put("/workshop/company", json=body).status_code == 403
-    saved = ok(as_("office").put("/workshop/company", json=body))
+    saved = ok(as_("admin").put("/workshop/company", json=body))
     assert saved["details"]["legal_name"] == "Ettklick AB"
     assert saved["details"]["vat_number"] is None
     assert saved["prices"]["hourly_rate"] == "950.00"
@@ -454,7 +456,7 @@ def test_a_bad_price_saves_nothing_of_the_company_page(shop):
     _, _, as_ = shop
     body = {"details": {"legal_name": "Halvsparat AB"},
             "prices": {"hourly_rate": "-5", "vat_percent": "25"}}
-    assert as_("office").put("/workshop/company", json=body).status_code == 422
+    assert as_("admin").put("/workshop/company", json=body).status_code == 422
     assert ok(as_("office").get("/workshop/company-details"))["legal_name"] is None
 
 
@@ -467,7 +469,9 @@ def test_the_logo_is_stored_as_png_and_printed_on_both_documents(shop, storage):
 
     upload = {"file": ("logga.jpg", image_bytes("JPEG", size=(1800, 600)), "image/jpeg")}
     assert as_("tech").put("/workshop/company-logo", files=upload).status_code == 403
-    saved = ok(as_("office").put("/workshop/company-logo", files=upload))
+    assert as_("office").put("/workshop/company-logo", files=upload).status_code == 403
+    assert as_("office").delete("/workshop/company-logo").status_code == 403
+    saved = ok(as_("admin").put("/workshop/company-logo", files=upload))
     assert saved["logo_version"]
 
     logo = as_("tech").get("/workshop/company-logo")
@@ -483,10 +487,10 @@ def test_the_logo_is_stored_as_png_and_printed_on_both_documents(shop, storage):
         # The logo is at the top of every page.
         assert pdf_images(response) == before + pages, kind
 
-    assert as_("office").put(
+    assert as_("admin").put(
         "/workshop/company-logo", files={"file": ("x.txt", b"not an image", "text/plain")},
     ).status_code == 422
-    removed = ok(as_("office").delete("/workshop/company-logo"))
+    removed = ok(as_("admin").delete("/workshop/company-logo"))
     assert removed["logo_version"] is None
     assert as_("office").get("/workshop/company-logo").status_code == 404
     changes = [entry["details"]["logo"] for entry in audit(as_, "company_logo.changed")]
@@ -495,7 +499,7 @@ def test_the_logo_is_stored_as_png_and_printed_on_both_documents(shop, storage):
 
 def test_another_companys_logo_is_never_shown(shop, client):
     _, _, as_ = shop
-    ok(as_("office").put("/workshop/company-logo", files={"file": ("l.png", image_bytes("PNG"), "image/png")}))
+    ok(as_("admin").put("/workshop/company-logo", files={"file": ("l.png", image_bytes("PNG"), "image/png")}))
     with TestingSessionLocal() as db:
         other = create_tenant(db, name="Annan").id
         stranger = create_user(db, other, role=UserRole.OFFICE.value).id

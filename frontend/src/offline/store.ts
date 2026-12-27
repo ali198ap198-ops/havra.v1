@@ -48,6 +48,9 @@ export type OfflineStore = OfflineHooks & {
   discard(id: string): Promise<void>;
   /** Sends a refused change again, e.g. once the job is reopened. */
   retry(id: string): Promise<void>;
+  /** Deletes the answers kept on this device. Waiting changes stay, and so
+   * does who is signed in, so the app still opens without a connection. */
+  clearKept(): Promise<void>;
   /** Sign-out: deletes the user's kept answers; their waiting changes
    * stay and are sent when they sign in again. */
   signOut(): Promise<void>;
@@ -176,6 +179,12 @@ export function createOfflineStore(
       await update({ ...rest, state: "pending" });
       notify();
       await store.sync();
+    },
+    async clearKept() {
+      if (!db || !userId) return;
+      const me = await db.loadResponse(userId, "/auth/me", now());
+      await db.forgetResponses(userId, now());
+      if (me) await db.saveResponse(userId, "/auth/me", me.data, now());
     },
     async signOut() {
       const leaving = userId;

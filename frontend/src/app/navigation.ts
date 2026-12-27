@@ -13,10 +13,10 @@ export const PATHS = {
   schedule: "/schema",
   registry: "/kunder",
   machines: "/maskiner",
-  // Inställningar: the size on this computer, the company, and your own
-  // address and password.
+  // Inställningar: one page in groups, and the two pages opened from it.
   settings: "/installningar",
   company: "/installningar/foretaget",
+  prices: "/installningar/priser",
   pyramid: "/pyramid",
   warehouse: "/lager",
   // Lägg upp lagret: the company's own lists read in from a file.
@@ -129,23 +129,75 @@ export function mayOpenOfficeView(role: UserRole, view: OfficeView): boolean {
   return true;
 }
 
-// The sections of Inställningar, in the order of the tabs.
-export type SettingsSection = "size" | "company" | "account";
+// The groups of Inställningar, from the top. Each is a heading on the page
+// and a link in the list beside it; the company and the prices are pages of
+// their own, opened from their group.
+export type SettingsGroup = "account" | "app" | "company" | "users" | "stock" | "billing" | "ai" | "system" | "about";
 
-export const SETTINGS_PATHS: Record<SettingsSection, string> = {
-  size: `${PATHS.settings}/storlek`,
-  company: PATHS.company,
-  account: `${PATHS.settings}/konto`,
+export const SETTINGS_IDS: Record<SettingsGroup, string> = {
+  account: "konto",
+  app: "utseende",
+  company: "foretaget",
+  users: "anvandare",
+  stock: "lager",
+  billing: "fakturering",
+  ai: "ai",
+  system: "system",
+  about: "om",
 };
 
-/** The sections this user has. The size is only for a computer: phones and
- * touch screens have fixed sizes. Everyone has their own account. */
-export function settingsFor(role: UserRole, onComputer: boolean): SettingsSection[] {
-  const sections: SettingsSection[] = [];
-  if (onComputer) sections.push("size");
-  if (WORKSHOP_ROLES.includes(role) && !worksInTheField(role)) sections.push("company");
-  sections.push("account");
-  return sections;
+/** The groups this role has. What a role may not use is not shown at all;
+ * the backend checks every change by itself. */
+export function settingsGroups(role: UserRole): SettingsGroup[] {
+  const workshop = WORKSHOP_ROLES.includes(role);
+  const groups: SettingsGroup[] = ["account", "app"];
+  if (workshop && can(role, "manage_company")) groups.push("company");
+  if (canManageUsers(role)) groups.push("users");
+  if (workshop && can(role, "count_stock")) groups.push("stock");
+  if (workshop && can(role, "invoice")) groups.push("billing");
+  if (canManageDocuments(role)) groups.push("ai");
+  groups.push("system", "about");
+  return groups;
+}
+
+export function settingsPath(group: SettingsGroup): string {
+  return `${PATHS.settings}#${SETTINGS_IDS[group]}`;
+}
+
+// The addresses the tabs of Inställningar had before they became one page.
+export const OLD_SETTINGS: Record<string, SettingsGroup> = { storlek: "app", konto: "account" };
+
+/** The pages a user can choose to start on: the ones they work in. */
+export function startChoices(role: UserRole): { path: string; label: string }[] {
+  const choices = navigationFor(role)
+    .filter((item) => ["jobs", "myJobs", "warehouse", "chat"].includes(item.key))
+    .map(({ path, label }) => ({ path, label }));
+  if (mayOpenOfficeView(role, "schedule")) choices.push({ path: PATHS.schedule, label: "Schema" });
+  if (WORKSHOP_ROLES.includes(role) && can(role, "count_stock")) choices.push({ path: warehousePath("stock-counts"), label: "Inventering" });
+  return choices;
+}
+
+const START_KEY = "faltkoll.start";
+
+/** Where the app opens: the page chosen on this device when the role has
+ * it, else the role's own start page. */
+export function chosenStart(role: UserRole, storage: Pick<Storage, "getItem"> | undefined): string {
+  let saved: string | null = null;
+  try {
+    saved = storage?.getItem(START_KEY) ?? null;
+  } catch {
+    // No storage: the role's start page.
+  }
+  return startChoices(role).find((choice) => choice.path === saved)?.path ?? startPath(role);
+}
+
+export function saveStart(role: UserRole, path: string, storage: Pick<Storage, "setItem" | "removeItem"> | undefined): void {
+  try {
+    if (path === startPath(role)) storage?.removeItem(START_KEY);
+    else storage?.setItem(START_KEY, path);
+  } catch {
+    // No storage: nothing to remember.
+  }
 }
 
 // The warehouse tabs, and their addresses under /lager.

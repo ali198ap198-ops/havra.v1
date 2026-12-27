@@ -1,18 +1,18 @@
-import { Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useState, useSyncExternalStore } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { CircleHelp, Sparkles, X, ClipboardList, Ellipsis, FileText, FileUp, History, Inbox, LogOut, Menu, MessageSquare, MessageSquarePlus, Monitor, Moon, Package, Settings, Sun, Users, Wrench, type LucideIcon } from "lucide-react";
-import { THEME_LABELS, applyTheme, nextTheme, readTheme, type ThemeChoice } from "../design/theme";
+import { THEME_LABELS, applyTheme, nextTheme, readTheme, subscribeTheme, type ThemeChoice } from "../design/theme";
 import { useOffline } from "../offline/OfflineContext";
 import SyncStatus from "../offline/SyncStatus";
 import UpdateBanner from "./UpdateBanner";
 import HelpPanel from "./HelpPanel";
-import { isComputer } from "../design/size";
+import { browserStorage } from "../shared/storage";
 import FeedbackDialog from "../feedback/FeedbackDialog";
 import { useApiQuery } from "../api/query";
 import { helpSeen, markHelpSeen } from "./help";
 import { useCompanyLogo } from "./useCompanyLogo";
 import { WORKSHOP_ROLES, canManageFeedback, roleLabel, type UserRole } from "../shared/roles";
-import { PATHS, activeItem, bottomNavigation, navigationFor, settingsFor, type NavItem, type NavKey } from "./navigation";
+import { PATHS, activeItem, bottomNavigation, navigationFor, type NavItem, type NavKey } from "./navigation";
 import { personName } from "../shared/utils";
 import { hasAssistant, opensAsPanel, urgentCount, type Briefing } from "../ai/assistant";
 
@@ -37,17 +37,12 @@ const ICONS: Record<NavKey, LucideIcon> = {
 // sidebar starts closed and covers the content while it is open.
 const NARROW_SCREEN = "(max-width: 700px)";
 
-function browserStorage(): Storage | undefined {
-  try {
-    return window.localStorage;
-  } catch {
-    return undefined;
-  }
-}
-
 function isNarrowScreen(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia(NARROW_SCREEN).matches;
 }
+
+/** What a page can ask the frame to do (useOutletContext). */
+export type FrameActions = { reportProblem: () => void; logout: () => void };
 
 type Props = {
   user: { email: string; role: UserRole };
@@ -68,7 +63,7 @@ function Layout({ user, onLogout }: Props) {
     markHelpSeen(browserStorage(), user.email);
     setWelcome(false);
   };
-  const [theme, setTheme] = useState<ThemeChoice>(readTheme);
+  const theme = useSyncExternalStore(subscribeTheme, () => readTheme());
   // The assistant beside any page, on a computer; the button shows how many
   // of today's priorities are urgent. On a phone it opens the assistant page.
   const assistant = hasAssistant(user.role);
@@ -87,6 +82,21 @@ function Layout({ user, onLogout }: Props) {
   const inSettings = pathname.startsWith(PATHS.settings);
   const bottom = bottomNavigation(navigation);
   const currentInMore = bottom.more && !bottom.tabs.some((item) => item.key === current?.key);
+
+  function logout() {
+    if (waiting > 0 && !confirmLogout) {
+      // The warning is in the menu, which may be closed.
+      setConfirmLogout(true);
+      setSidebarOpen(true);
+      return;
+    }
+    setConfirmLogout(false);
+    // The next user starts on their own start page.
+    navigate("/", { replace: true });
+    onLogout();
+  }
+
+  const actions: FrameActions = { reportProblem: () => setFeedbackOpen(true), logout };
 
   const link = (item: NavItem, className: string, iconSize: number, onClick?: () => void) => {
     const Icon = ICONS[item.key];
@@ -130,18 +140,16 @@ function Layout({ user, onLogout }: Props) {
           )}
         </nav>
         <div className="sidebar-bottom">
-          {settingsFor(user.role, isComputer()).length > 0 && (
-            <NavLink
-              to={PATHS.settings}
-              className={`nav-item${inSettings ? " active" : ""}`}
-              onClick={() => {
-                if (isNarrowScreen()) setSidebarOpen(false);
-              }}
-            >
-              <Settings size={20} aria-hidden="true" />
-              <span>Inställningar</span>
-            </NavLink>
-          )}
+          <NavLink
+            to={PATHS.settings}
+            className={`nav-item${inSettings ? " active" : ""}`}
+            onClick={() => {
+              if (isNarrowScreen()) setSidebarOpen(false);
+            }}
+          >
+            <Settings size={20} aria-hidden="true" />
+            <span>Inställningar</span>
+          </NavLink>
           <button
             type="button"
             className="nav-item"
@@ -167,16 +175,7 @@ function Layout({ user, onLogout }: Props) {
           <button
             type="button"
             className="nav-item"
-            onClick={() => {
-              if (waiting > 0 && !confirmLogout) {
-                setConfirmLogout(true);
-                return;
-              }
-              setConfirmLogout(false);
-              // The next user starts on their own start page.
-              navigate("/", { replace: true });
-              onLogout();
-            }}
+            onClick={logout}
           >
             <LogOut size={20} aria-hidden="true" />
             <span>{confirmLogout ? "Logga ut ändå" : "Logga ut"}</span>
@@ -235,9 +234,7 @@ function Layout({ user, onLogout }: Props) {
             type="button"
             className="menu-button theme-button"
             onClick={() => {
-              const next = nextTheme(theme);
-              applyTheme(next);
-              setTheme(next);
+              applyTheme(nextTheme(theme));
             }}
             aria-label={`Färgtema: ${THEME_LABELS[theme]}. Byt till ${THEME_LABELS[nextTheme(theme)].toLowerCase()}.`}
             title={`Färgtema: ${THEME_LABELS[theme]}`}
@@ -275,7 +272,7 @@ function Layout({ user, onLogout }: Props) {
               </div>
             </div>
           )}
-          <Outlet />
+          <Outlet context={actions} />
         </section>
       </main>
 

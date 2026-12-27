@@ -35,7 +35,7 @@ def test_the_office_mails_the_invoice_basis_to_the_customer(shop, outbox):
     _, users, as_ = shop
     _, machine = make_machine(as_)
     order = finished_job(as_, users, machine_id=machine["id"])
-    ok(as_("office").put("/workshop/company-details", json={
+    ok(as_("admin").put("/workshop/company-details", json={
         "legal_name": "Mejlverkstan AB", "email": "faktura@mejlverkstan.example", "phone": "010-123 45 67",
         "contact_name": "Kim Exempel",
     }))

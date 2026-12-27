@@ -32,7 +32,7 @@ class UserService:
         )
 
         if existing_user:
-            raise ValueError("Användaren finns redan.")
+            raise ValueError("Det finns redan ett konto med den e-postadressen.")
 
         user = UserDB(
             email=normalized_email,
@@ -82,7 +82,7 @@ class UserService:
             db.scalars(
                 select(UserDB).where(
                     UserDB.tenant_id == tenant_id
-                )
+                ).order_by(UserDB.email)
             ).all()
         )
 

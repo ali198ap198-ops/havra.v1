@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { DEMO_PASSWORD, PHONE, apiWrite, signIn } from './helpers.ts'
+import { DEMO_PASSWORD, PHONE, apiWrite } from './helpers.ts'
 
 const LOG = process.env.E2E_BACKEND_LOG ?? join(process.env.TMPDIR ?? tmpdir(), 'faltkoll-e2e-backend.log')
 
@@ -45,9 +45,9 @@ test('glömt lösenord och ny e-postadress med kod', async ({ browser }) => {
   await page.getByRole('button', { name: 'Spara nytt lösenord' }).click()
   await expect(page.locator('.topbar')).toBeVisible()
 
-  // A technician on a phone reaches Konto too.
-  await page.goto('/installningar')
-  await expect(page).toHaveURL(/\/installningar\/konto$/)
+  // A technician on a phone reaches Mitt konto too, also by its old address.
+  await page.goto('/installningar/konto')
+  await expect(page).toHaveURL(/\/installningar#konto$/)
   await page.getByRole('button', { name: 'Byt e-postadress' }).click()
   await page.getByLabel('Ny e-postadress').fill('patrik@demo.se')
   await page.getByLabel('Ditt lösenord').fill(password)
@@ -56,9 +56,9 @@ test('glömt lösenord och ny e-postadress med kod', async ({ browser }) => {
   await page.getByLabel('Ny e-postadress').fill(second)
   await page.getByRole('button', { name: 'Skicka kod' }).click()
   await page.getByLabel('Kod från mejlet').fill(await mailedCode(second, 1))
-  await page.getByRole('button', { name: 'Byt e-postadress' }).click()
+  await page.locator('form').getByRole('button', { name: 'Byt e-postadress' }).click()
   await expect(page.getByText(`Klart. Du loggar nu in med ${second}.`)).toBeVisible()
-  await expect(page.locator('.account-row strong')).toHaveText(second)
+  await expect(page.locator('.account-email')).toHaveText(second)
 
   // The password can be changed while signed in, without the old one.
   await page.getByRole('button', { name: 'Byt lösenord' }).click()
@@ -68,14 +68,6 @@ test('glömt lösenord och ny e-postadress med kod', async ({ browser }) => {
   await page.getByRole('button', { name: 'Spara nytt lösenord' }).click()
   await expect(page.getByText('Klart. Ditt lösenord är bytt')).toBeVisible()
   await page.reload()
-  await expect(page.locator('.account-row strong')).toHaveText(second)
-  await context.close()
-})
-
-test('kontoret ser Konto bredvid Företaget', async ({ browser }) => {
-  const { context, page } = await signIn(browser, 'kontor@demo.se', { viewport: { width: 1280, height: 900 } })
-  await page.getByRole('link', { name: 'Inställningar' }).click()
-  await page.getByRole('navigation', { name: 'Inställningar' }).getByRole('link', { name: 'Konto' }).click()
-  await expect(page.locator('.account-row strong')).toHaveText('kontor@demo.se')
+  await expect(page.locator('.account-email')).toHaveText(second)
   await context.close()
 })

@@ -10,7 +10,7 @@ user out everywhere.
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -69,15 +69,16 @@ def _keep_one_admin(db: Session, target: UserDB) -> None:
     nobody there can add users, change roles or reset passwords."""
     if target.role != UserRole.CUSTOMER_ADMIN.value or not target.is_active:
         return
-    others = db.scalar(
-        select(func.count()).select_from(UserDB).where(
+    # Locked, in the same order for everyone: two changes at once cannot
+    # each see the other's administrator as the one who stays.
+    admins = db.scalars(
+        select(UserDB.id).where(
             UserDB.tenant_id == target.tenant_id,
             UserDB.role == UserRole.CUSTOMER_ADMIN.value,
             UserDB.is_active.is_(True),
-            UserDB.id != target.id,
-        )
-    )
-    if not others:
+        ).order_by(UserDB.id).with_for_update()
+    ).all()
+    if not any(admin_id != target.id for admin_id in admins):
         raise HTTPException(
             status_code=409,
             detail="Företaget måste ha minst en aktiv administratör. Gör någon annan till administratör först.",
@@ -238,7 +239,7 @@ def reset_user_password(
     _require_admin(user)
 
     if str(user.user_id) == str(user_id):
-        raise _forbidden("Byt ditt eget lösenord under Inställningar, Konto.")
+        raise _forbidden("Byt ditt eget lösenord under Inställningar, Mitt konto.")
 
     target = _target_user(db, user, user_id)
     _require_managed(user, target)

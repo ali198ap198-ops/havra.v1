@@ -661,7 +661,7 @@ class CompanyDetailsResponse(CompanyDetails):
 
 
 class CompanyUpdate(BaseModel):
-    """Everything on the Företaget page, saved at once."""
+    """The company's details and prices, saved at once."""
 
     details: CompanyDetails
     prices: PricesUpdate

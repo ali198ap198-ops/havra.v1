@@ -435,6 +435,25 @@ def test_change_password_signs_out_other_sessions(client):
     assert client.post("/auth/refresh").status_code == 401
 
 
+def test_logout_others_keeps_only_this_device(client):
+    phone = login(client).cookies[REFRESH_COOKIE]
+    here = login(client)
+
+    response = client.post("/auth/logout-others", headers=bearer(here.json()["access_token"]))
+    assert response.status_code == 200
+    # This device carries on with its new session...
+    assert client.get("/auth/me", headers=bearer(response.json()["access_token"])).status_code == 200
+    assert client.post("/auth/refresh").status_code == 200
+    # ...the phone and the old session here are out.
+    for token in (phone, here.cookies[REFRESH_COOKIE]):
+        use_refresh_token(client, token)
+        assert client.post("/auth/refresh").status_code == 401
+
+
+def test_logout_others_needs_a_signed_in_user(client):
+    assert client.post("/auth/logout-others").status_code == 401
+
+
 def test_change_password_needs_the_current_password(client):
     access = login(client).json()["access_token"]
 

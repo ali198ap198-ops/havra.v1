@@ -63,6 +63,8 @@ work_order_manager = require_workshop_permission(Permission.MANAGE_WORK_ORDERS)
 # Planned material of a job: the office, or the warehouse that picks it.
 planner = require_workshop_permission(Permission.MANAGE_WORK_ORDERS, Permission.MANAGE_PARTS)
 invoicer = require_workshop_permission(Permission.INVOICE)
+# The company's details and logo: whoever leads the company.
+company_manager = require_workshop_permission(Permission.MANAGE_COMPANY)
 registry_manager = require_workshop_permission(Permission.MANAGE_REGISTRY)
 parts_manager = require_workshop_permission(Permission.MANAGE_PARTS)
 goods_receiver = require_workshop_permission(Permission.RECEIVE_GOODS)

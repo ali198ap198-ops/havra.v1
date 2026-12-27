@@ -1053,10 +1053,10 @@ after login) and gets the error above.
     `--form-width` (`tokens.css`), centred in a wide window, so nothing is
     stretched when the browser is zoomed out.
   - "Inställningar" is a page (`settings/SettingsPage.tsx`,
-    `/installningar/<tab>`): Storlek (computers only), Företaget and Konto
-    (everyone: your own address and password, `settings/AccountSettings.tsx`). A tab
-    is a line in `settingsFor` and `SETTINGS_PATHS` (`app/navigation.ts`);
-    the menu shows the page to every role that has a tab.
+    `/installningar`) of groups to scroll through; on a computer a list of
+    them stays to the left. `settingsGroups(role)` (`app/navigation.ts`)
+    says which groups a role sees, `settings/rows.tsx` has the rows.
+    Företaget and Priser och kampanjer open as pages inside it.
   - `base.css` (reset, text, fields, a button without a class) and
     `components.css` (page and section headings, cards, notices, buttons:
     `button primary`, `secondary`, `ghost`, `danger`, `big`, `huge`;

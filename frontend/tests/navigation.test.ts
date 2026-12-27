@@ -4,18 +4,24 @@ import { describe, it } from "node:test";
 
 import {
   OFFICE_PATHS,
+  OLD_SETTINGS,
   PATHS,
   PYRAMID_SECTIONS,
+  SETTINGS_IDS,
   WAREHOUSE_TABS,
   activeItem,
   bottomNavigation,
+  chosenStart,
   jobPath,
   mayOpenOfficeView,
   myJobPath,
   navigationFor,
   pyramidPath,
   pyramidSection,
-  settingsFor,
+  saveStart,
+  settingsGroups,
+  settingsPath,
+  startChoices,
   startPath,
   warehousePath,
   warehouseTab,
@@ -96,12 +102,24 @@ describe("addresses", () => {
     assert.deepEqual(Object.values(OFFICE_PATHS), ["/arbetsordrar", "/schema", "/arbetsordrar/ny", "/kunder", "/maskiner", "/pyramid"]);
   });
 
-  it("shows the company to the office, the size on a computer and the account to everyone", () => {
-    assert.deepEqual(settingsFor("office", true), ["size", "company", "account"]);
-    assert.deepEqual(settingsFor("customer_admin", false), ["company", "account"]);
-    assert.deepEqual(settingsFor("technician", true), ["size", "account"]);
-    assert.deepEqual(settingsFor("technician", false), ["account"]);
-    assert.deepEqual(settingsFor("platform_admin", true), ["size", "account"]);
+  it("shows each role only its own groups of Inställningar", () => {
+    const everyone = ["account", "app", "system", "about"];
+    assert.deepEqual(settingsGroups("customer_admin"), ["account", "app", "company", "users", "stock", "billing", "ai", "system", "about"]);
+    // The workshop manager leads all of it; the audit log inside "system" is
+    // the administrator's (canViewAuditLog).
+    assert.deepEqual(settingsGroups("workshop_manager"), settingsGroups("customer_admin"));
+    assert.deepEqual(settingsGroups("office"), ["account", "app", "billing", "system", "about"]);
+    assert.deepEqual(settingsGroups("warehouse"), ["account", "app", "stock", "system", "about"]);
+    assert.deepEqual(settingsGroups("technician"), everyone);
+    assert.deepEqual(settingsGroups("viewer"), everyone);
+    // No workshop data for a platform administrator.
+    assert.deepEqual(settingsGroups("platform_admin"), ["account", "app", "users", "ai", "system", "about"]);
+  });
+
+  it("keeps the old addresses of Inställningar", () => {
+    assert.equal(settingsPath("account"), "/installningar#konto");
+    assert.deepEqual(OLD_SETTINGS, { storlek: "app", konto: "account" });
+    assert.equal(new Set(Object.values(SETTINGS_IDS)).size, Object.keys(SETTINGS_IDS).length);
   });
 
   it("gives every warehouse tab and Pyramid section an address that leads back to it", () => {
@@ -117,5 +135,30 @@ describe("addresses", () => {
     }
     assert.equal(pyramidPath("runs"), "/pyramid/korningar");
     assert.equal(pyramidSection("x"), null);
+  });
+});
+
+describe("the chosen start page", () => {
+  const memory = (saved: Record<string, string> = {}) => ({
+    getItem: (key: string) => saved[key] ?? null,
+    setItem: (key: string, value: string) => void (saved[key] = value),
+    removeItem: (key: string) => void delete saved[key],
+  });
+
+  it("opens the role's own page until another is chosen", () => {
+    const store = memory();
+    assert.equal(chosenStart("office", store), PATHS.workOrders);
+    saveStart("office", PATHS.schedule, store);
+    assert.equal(chosenStart("office", store), PATHS.schedule);
+    saveStart("office", PATHS.workOrders, store);
+    assert.equal(store.getItem("faltkoll.start"), null);
+  });
+
+  it("never opens a page the role does not have", () => {
+    const store = memory({ "faltkoll.start": PATHS.schedule });
+    assert.equal(chosenStart("technician", store), PATHS.myJobs);
+    assert.equal(chosenStart("technician", memory({ "faltkoll.start": PATHS.users })), PATHS.myJobs);
+    assert.equal(chosenStart("office", undefined), PATHS.workOrders);
+    for (const role of ALL_ROLES) assert.ok(startChoices(role).some((choice) => choice.path === startPath(role)), role);
   });
 });

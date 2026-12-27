@@ -16,9 +16,11 @@ import { workshopErrorMessage } from "../shared/messages";
 import { byUserLabel, formatDateTime } from "../shared/utils";
 import { useUserDirectory } from "../shared/userDirectory";
 import { locationLabel } from "../shared/locations";
+import { browserStorage, readFlag, writeFlag } from "../shared/storage";
 import {
   COUNT_KIND_LABELS,
   COUNT_STATUS_LABELS,
+  HIDE_EXPECTED_KEY,
   approvalBlock,
   approvalConfirmation,
   formatValue,
@@ -76,25 +78,6 @@ type Props = {
 type Loaded = { detail: StockCountDetail | null; error: string };
 type Confirming = "approve" | "cancel" | null;
 
-const HIDE_EXPECTED_KEY = "faltkoll.count.hideExpected";
-
-function readHideExpected(): boolean {
-  try {
-    return localStorage.getItem(HIDE_EXPECTED_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function writeHideExpected(hide: boolean) {
-  try {
-    if (hide) localStorage.setItem(HIDE_EXPECTED_KEY, "1");
-    else localStorage.removeItem(HIDE_EXPECTED_KEY);
-  } catch {
-    // Private browsing: the choice lasts while the page is open.
-  }
-}
-
 /** One stock count: counting it, reviewing it, or reading it once closed. */
 function StockCountView({
   countId,
@@ -111,7 +94,7 @@ function StockCountView({
   const [loaded, setLoaded] = useState<Loaded>({ detail: null, error: "" });
   const [drafts, setDrafts] = useState<CountDrafts>({});
   // The counter's own choice to count blind; kept on the device.
-  const [hideExpected, setHideExpected] = useState(readHideExpected);
+  const [hideExpected, setHideExpected] = useState(() => readFlag(browserStorage(), HIDE_EXPECTED_KEY, false));
   const [recountIds, setRecountIds] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState<Confirming>(null);
   const [busy, setBusy] = useState(false);
@@ -353,7 +336,7 @@ function StockCountView({
           hideExpected={hideExpected}
           onHideExpectedChange={(hide) => {
             setHideExpected(hide);
-            writeHideExpected(hide);
+            writeFlag(browserStorage(), HIDE_EXPECTED_KEY, hide, false);
           }}
           busy={busy}
           userId={currentUser.id}

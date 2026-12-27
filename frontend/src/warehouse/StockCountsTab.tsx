@@ -14,7 +14,9 @@ import { useUserDirectory } from "../shared/userDirectory";
 import LocationSelect from "./LocationSelect";
 import { locationLabel } from "../shared/locations";
 import { todayIso } from "../shared/lots";
+import { browserStorage, readFlag } from "../shared/storage";
 import {
+  BLIND_DEFAULT_KEY,
   COUNT_KIND_HINTS,
   COUNT_KIND_LABELS,
   COUNT_STATUS_LABELS,
@@ -37,6 +39,9 @@ type Props = {
   canApprove: boolean;
   actions: StockCountActions;
 };
+
+// Set under Inställningar, Lager och inventering.
+const blindByDefault = () => readFlag(browserStorage(), BLIND_DEFAULT_KEY, false);
 
 const KINDS: StockCountKind[] = ["full", "rolling", "flagged"];
 
@@ -63,7 +68,7 @@ function StockCountsTab({
   const [name, setName] = useState("");
   const [locationId, setLocationId] = useState("");
   const [rollingParts, setRollingParts] = useState(String(DEFAULT_ROLLING_PARTS));
-  const [blind, setBlind] = useState(false);
+  const [blind, setBlind] = useState(blindByDefault);
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -90,7 +95,7 @@ function StockCountsTab({
       const created = await actions.create(payload);
       setName("");
       setNotes("");
-      setBlind(false);
+      setBlind(blindByDefault());
       setOpenId(created.id);
     } catch (err) {
       setError(workshopErrorMessage(err, "Kunde inte starta inventeringen."));

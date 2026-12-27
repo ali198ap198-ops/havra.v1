@@ -550,6 +550,11 @@ export function otherCounters(line: Counted, userId: string, name: (email: strin
   return [...names];
 }
 
+/** The counter's own choice to hide the expected stock while counting. */
+export const HIDE_EXPECTED_KEY = "faltkoll.count.hideExpected";
+/** New counts are started as blind counts, unless changed. */
+export const BLIND_DEFAULT_KEY = "faltkoll.count.blindDefault";
+
 /** "Snabbläge": every scan counts one more and is saved at once. A choice
  * per device, like the blind count. */
 export const QUICK_SCAN_KEY = "faltkoll.count.quickScan";

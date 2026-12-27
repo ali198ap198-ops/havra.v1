@@ -587,7 +587,7 @@ def _apply_company_details(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID
 
 
 def update_company(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, details: dict, prices) -> dict:
-    """The Företaget page's one Spara: the details and the prices together,
+    """The details and the prices together,
     in one transaction, each logged as when saved on its own."""
     try:
         _apply_company_details(db, tenant_id, user_id, details)

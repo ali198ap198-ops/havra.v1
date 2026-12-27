@@ -6,8 +6,8 @@ frontend/src/roles.ts only to hide what a role cannot use.
 Tenant roles, from most to least access:
 - customer_admin  Administratör: everything in the company, including users,
                   the audit log and the problem reports.
-- workshop_manager Verkmästare: leads the office, store and technicians and
-                  adds users below them; no audit log or problem reports.
+- workshop_manager Verkmästare: leads the office, store and technicians,
+                  keeps the company's details and adds users below them; no audit log or problem reports.
 - office          Kontor: plans and assigns work orders, invoicing, customers
                   and machine cards, goods receipts.
 - warehouse       Lagermedarbetare: parts, numbers and locations, goods
@@ -43,7 +43,10 @@ class Permission(str, Enum):
     WORK_ON_JOBS = "work_on_jobs"
     # Create, plan, assign and reopen work orders; adjust billed hours.
     MANAGE_WORK_ORDERS = "manage_work_orders"
+    # Prices, campaigns and invoicing.
     INVOICE = "invoice"
+    # The company as seller: its name, numbers, address and logo.
+    MANAGE_COMPANY = "manage_company"
     # Customers and machine cards.
     MANAGE_REGISTRY = "manage_registry"
     # Parts, their numbers, prices and shelves.
@@ -83,6 +86,7 @@ ROLE_PERMISSIONS: dict[UserRole, set[Permission]] = {
         Permission.WORK_ON_JOBS,
         Permission.MANAGE_WORK_ORDERS,
         Permission.INVOICE,
+        Permission.MANAGE_COMPANY,
         Permission.MANAGE_REGISTRY,
         Permission.MANAGE_PARTS,
         Permission.RECEIVE_GOODS,
@@ -104,6 +108,7 @@ ROLE_PERMISSIONS: dict[UserRole, set[Permission]] = {
         Permission.WORK_ON_JOBS,
         Permission.MANAGE_WORK_ORDERS,
         Permission.INVOICE,
+        Permission.MANAGE_COMPANY,
         Permission.MANAGE_REGISTRY,
         Permission.MANAGE_PARTS,
         Permission.RECEIVE_GOODS,
