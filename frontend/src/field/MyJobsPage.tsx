@@ -7,6 +7,7 @@ import { ChevronRight, PackageMinus, PhoneCall, RefreshCw } from "lucide-react";
 import { PATHS, warehousePath } from "../app/navigation";
 import { workshopErrorMessage } from "../shared/messages";
 import type { ApiRequest, StockLocation, WorkshopUser } from "../shared/types";
+import AttendanceCard from "./AttendanceCard";
 import JobView from "./JobView";
 import { PRIORITY_LABELS, flagsPriority, STATUS_LABELS, isClosed, jobDay, myJobs, plannedDayText } from "../shared/jobLogic";
 import { todayIso } from "../shared/lots";
@@ -175,6 +176,7 @@ function MyJobsPage({ apiRequest, currentUser, openJobId: selected, onOpenJob: o
         </button>
       </div>
       {error && <p className="job-error">{error}</p>}
+      <AttendanceCard />
       <div className="job-row wrap quick-actions">
         <Link className="button secondary" to={PATHS.phoneCall}>
           <PhoneCall size={18} aria-hidden="true" /> Kunden ringer

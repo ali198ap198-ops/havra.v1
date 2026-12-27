@@ -9,6 +9,8 @@ import { can } from "../shared/roles";
 import JobView from "../field/JobView";
 import MachinePicker from "../shared/MachinePicker";
 import { jobFields, matchesSearch } from "../shared/search";
+import AttendancePanel from "./AttendancePanel";
+import { FollowUpNotice } from "./StaffReportPanel";
 import ErpPanel from "./ErpPanel";
 import CustomersPanel from "./CustomersPanel";
 import MachinesPanel from "./MachinesPanel";
@@ -167,6 +169,7 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
   const tabs: [OfficeView, string][] = [
     ["orders", "Översikt"],
     ["schedule", "Schema"],
+    ...(plansJobs ? ([["time", "Tidrapport"]] as [OfficeView, string][]) : []),
     ...(plansJobs ? ([["new", "Ny arbetsorder"]] as [OfficeView, string][]) : []),
     ["registry", "Kunder"],
     ["machines", "Maskiner"],
@@ -174,7 +177,7 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
   ];
 
   return (
-    <div className={`job-page wide${view === "schedule" ? " full" : ""}`}>
+    <div className={`job-page wide${view === "schedule" || view === "time" ? " full" : ""}`}>
       <div className="office-head">
         <div className="job-row spread">
           <h1>{view === "orders" || view === "new" ? "Arbetsordrar" : tabs.find(([id]) => id === view)?.[1]}</h1>
@@ -203,6 +206,7 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
       ) : view === "orders" ? (
         <>
           {hasAssistant(currentUser.role) && <BriefingPanel />}
+          {can(currentUser.role, "view_staff_report") && <FollowUpNotice />}
           <input
             className="job-search"
             type="search"
@@ -242,6 +246,8 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
         />
       ) : view === "pyramid" && integrates ? (
         <ErpPanel apiRequest={apiRequest} currentUser={currentUser} />
+      ) : view === "time" && plansJobs ? (
+        <AttendancePanel apiRequest={apiRequest} currentUser={currentUser} />
       ) : view === "schedule" ? (
         <SchedulePanel
           apiRequest={apiRequest}

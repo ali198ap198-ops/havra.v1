@@ -11,6 +11,7 @@ import { entryLabel, type QueueEntry } from "./queue";
 // phone has; a stock count is named as such.
 function targetName(entry: QueueEntry, jobs: Job[] | undefined): string {
   if (entry.kind === "count") return "Inventering";
+  if (entry.kind === "attendance") return "Arbetsdag";
   const job = jobs?.find((each) => each.id === entry.target);
   return job ? `Order ${job.order_number}` : "Arbetsorder";
 }

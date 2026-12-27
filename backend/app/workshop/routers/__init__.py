@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.workshop.routers import (
+    attendance,
     campaigns,
     integration,
     locations,
@@ -24,6 +25,6 @@ router = APIRouter(prefix="/workshop", tags=["Workshop"])
 
 for module in (
     work_orders, parts, lots, stock, locations, reconciliations, stock_counts, registry, reports, integration,
-    purchasing, refill, setup_import, campaigns,
+    purchasing, refill, setup_import, campaigns, attendance,
 ):
     router.include_router(module.router)

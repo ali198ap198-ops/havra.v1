@@ -47,6 +47,8 @@ class Permission(str, Enum):
     INVOICE = "invoice"
     # The company as seller: its name, numbers, address and logo.
     MANAGE_COMPANY = "manage_company"
+    # How everyone's attendance and jobs compare: whoever leads the staff.
+    VIEW_STAFF_REPORT = "view_staff_report"
     # Customers and machine cards.
     MANAGE_REGISTRY = "manage_registry"
     # Parts, their numbers, prices and shelves.
@@ -87,6 +89,7 @@ ROLE_PERMISSIONS: dict[UserRole, set[Permission]] = {
         Permission.MANAGE_WORK_ORDERS,
         Permission.INVOICE,
         Permission.MANAGE_COMPANY,
+        Permission.VIEW_STAFF_REPORT,
         Permission.MANAGE_REGISTRY,
         Permission.MANAGE_PARTS,
         Permission.RECEIVE_GOODS,
@@ -109,6 +112,7 @@ ROLE_PERMISSIONS: dict[UserRole, set[Permission]] = {
         Permission.MANAGE_WORK_ORDERS,
         Permission.INVOICE,
         Permission.MANAGE_COMPANY,
+        Permission.VIEW_STAFF_REPORT,
         Permission.MANAGE_REGISTRY,
         Permission.MANAGE_PARTS,
         Permission.RECEIVE_GOODS,

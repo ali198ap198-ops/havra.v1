@@ -16,6 +16,7 @@ database. They run in CI (`.github/workflows/ci.yml`, job "End-to-end").
 | `8-schedule.spec.ts` | Schema: the office opens the week, taps an unplanned job, gives it to Sara on a day of the week shown, sees it in her cell, and mails the day's job sheets to the technicians (logged only) and in the audit log. |
 | `10-account-codes.spec.ts` | A technician on a phone who forgot the password gets a code (read from the backend's log: no mail server in the test), is refused with a wrong one, chooses a new password and is signed in; then changes the address and the password under Inställningar, Mitt konto. |
 | `11-settings-and-users.spec.ts` | Inställningar: every role sees only its own groups on a phone (390×844, no sideways scroll, finger-sized rows) and an address typed in by hand opens nothing more; choices are kept on the device; other devices are signed out. Användare: a taken address is explained, someone is added, gets another role and is deactivated, and the only administrator cannot be touched. |
+| `13-attendance.spec.ts` | Attendance: a technician clocks in, takes a break offline (the running job pauses), comes back and clocks out; the schedule shows the break; the office reads the week and fetches the payroll file; the admin turns on the work report and the technician sees the same figures. |
 
 Each test checks the result through the API as well as on screen.
 

@@ -2,7 +2,7 @@ import { Suspense, lazy, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { useApiClient } from "../api/query";
 import { browserStorage } from "../shared/storage";
-import { WORKSHOP_ROLES, canManageDocuments, canManageFeedback, canManageUsers, canViewAuditLog, canUseAiAssistant, hasOwnJobs, worksInTheField } from "../shared/roles";
+import { WORKSHOP_ROLES, can, canManageDocuments, canManageFeedback, canManageUsers, canViewAuditLog, canUseAiAssistant, hasOwnJobs, worksInTheField } from "../shared/roles";
 import type { AppUser } from "../shared/types";
 import Layout from "./Layout";
 import { OLD_SETTINGS, PATHS, chosenStart, maySetUp, mayOpenOfficeView, myJobPath, settingsGroups, settingsPath, startPath, warehousePath, warehouseTab, type OfficeView } from "./navigation";
@@ -16,6 +16,7 @@ const ChatPage = lazy(() => import("../ai/ChatPage"));
 const KnowledgePage = lazy(() => import("../ai/KnowledgePage"));
 const MyJobsPage = lazy(() => import("../field/MyJobsPage"));
 const PhoneCallPage = lazy(() => import("../field/PhoneCallPage"));
+const MyTimePage = lazy(() => import("../field/MyTimePage"));
 const OfficePage = lazy(() => import("../office/OfficePage"));
 const WarehousePage = lazy(() => import("../warehouse/WarehousePage"));
 const SettingsPage = lazy(() => import("../settings/SettingsPage"));
@@ -117,10 +118,13 @@ function AppRoutes({ user, onLogout }: Props) {
 
         <Route path="samtal" element={only(ownJobs, <PhoneCallPage />)} />
 
+        <Route path="mina-tider" element={only(workshop && (ownJobs || can(user.role, "manage_work_orders")), <MyTimePage currentUser={user} />)} />
+
         <Route path="arbetsordrar" element={only(office, <OfficeRoute user={user} view="orders" />)} />
         <Route path="arbetsordrar/ny" element={only(office, <OfficeRoute user={user} view="new" />)} />
         <Route path="arbetsordrar/:jobId" element={only(office, <OfficeRoute user={user} view="orders" />)} />
         <Route path="schema" element={only(office, <OfficeRoute user={user} view="schedule" />)} />
+        <Route path="tidrapport" element={only(office, <OfficeRoute user={user} view="time" />)} />
         <Route path="kunder/:customerId?" element={only(office, <OfficeRoute user={user} view="registry" />)} />
         <Route path="maskiner" element={only(office, <OfficeRoute user={user} view="machines" />)} />
         {/* The company and the prices are in Inställningar; the old addresses

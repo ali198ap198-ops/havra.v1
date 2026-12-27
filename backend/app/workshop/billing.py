@@ -451,7 +451,7 @@ def update_prices(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, data) -
         raise
 
 
-def _settings_row(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> WorkshopSettingsDB:
+def settings_row(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> WorkshopSettingsDB:
     """The company's settings row, locked; made with today's prices when the
     company has none yet."""
     row = db.get(WorkshopSettingsDB, tenant_id, with_for_update=True)
@@ -479,7 +479,7 @@ def _rule_text(value) -> str | bool | None:
 
 def _apply_prices(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, data) -> None:
     before = company_prices(db, tenant_id)
-    row = _settings_row(db, tenant_id, user_id)
+    row = settings_row(db, tenant_id, user_id)
     changes = {}
     for field in PRICE_FIELDS:
         old, new = getattr(before, field), getattr(data, field)
@@ -574,7 +574,7 @@ def update_company_details(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID
 
 def _apply_company_details(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, data: dict) -> None:
     before = company_details(db, tenant_id)
-    row = _settings_row(db, tenant_id, user_id)
+    row = settings_row(db, tenant_id, user_id)
     cleaned = {field: ((data.get(field) or "").strip() or None)
                for field in (*COMPANY_FIELDS, *CONTACT_FIELDS)}
     cleaned["f_skatt"] = data.get("f_skatt")
@@ -613,7 +613,7 @@ def company_logo(db: Session, tenant_id: uuid.UUID) -> bytes | None:
 def set_company_logo(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, png: bytes | None) -> dict:
     """Replace the logo (None removes it). Logged, without the image."""
     try:
-        row = _settings_row(db, tenant_id, user_id)
+        row = settings_row(db, tenant_id, user_id)
         had = row.logo_png is not None
         if png is None and not had:
             return company_details(db, tenant_id)

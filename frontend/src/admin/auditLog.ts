@@ -58,6 +58,7 @@ export const AUDIT_FILTERS: ReadonlyArray<{ label: string; actions: readonly str
       "work_order.photo_removed",
     ],
   },
+  { label: "Arbetstider", actions: ["work_day.added", "work_day.adjusted", "work_day.removed", "staff_report.switched"] },
   {
     label: "Kunder och maskiner",
     actions: [
@@ -218,6 +219,13 @@ function sessionSpan(value: unknown): string {
   return `${at(from, { day: "numeric", month: "short", ...clock })}–${to ? at(to, clock) : "pågår"}`;
 }
 
+// The same for a day at work, with how long its breaks were.
+function dayText(value: unknown): string {
+  const breaks = ((value ?? {}) as { breaks?: { started_at: string; ended_at: string | null }[] }).breaks ?? [];
+  const minutes = breaks.reduce((sum, each) => sum + (each.ended_at ? (Date.parse(each.ended_at) - Date.parse(each.started_at)) / 60_000 : 0), 0);
+  return `${sessionSpan(value)} (rast ${Math.round(minutes)} min)`;
+}
+
 // Travel rows and photos can be removed by the office as well as by whoever
 // added them; say so when it was someone else's.
 function addedByOther(entry: AuditEntry): string {
@@ -258,6 +266,14 @@ export function describeEntry(entry: AuditEntry): string {
       return `Justerade timmarna på order ${text(d.order_number)} från ${swedishNumber(d.from)} h till ${swedishNumber(d.to)} h`;
     case "work_order.session_adjusted":
       return `Ändrade ett arbetspass på order ${text(d.order_number)} från ${sessionSpan(d.from)} till ${sessionSpan(d.to)}`;
+    case "work_day.added":
+      return `Skrev in arbetstid för ${text(d.email)}: ${sessionSpan(d.to)}`;
+    case "work_day.adjusted":
+      return `Ändrade arbetstiden för ${text(d.email)} från ${dayText(d.from)} till ${dayText(d.to)}`;
+    case "work_day.removed":
+      return `Tog bort arbetstiden för ${text(d.email)}: ${dayText(d.from)}`;
+    case "staff_report.switched":
+      return d.enabled ? "Slog på arbetsrapporten" : "Stängde av arbetsrapporten";
     case "work_order.rate_adjusted":
       return `Ändrade timpriset på order ${text(d.order_number)} från ${kronor(d.from, "kundens eller företagets")} till ${kronor(d.to, "kundens eller företagets")}`;
     case "work_order.charge_adjusted": {

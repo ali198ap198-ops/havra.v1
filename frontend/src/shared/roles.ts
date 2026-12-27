@@ -22,6 +22,7 @@ export type Permission =
   | "manage_work_orders"
   | "invoice"
   | "manage_company"
+  | "view_staff_report"
   | "manage_registry"
   | "manage_parts"
   | "receive_goods"
@@ -42,6 +43,7 @@ const ALL_PERMISSIONS: readonly Permission[] = [
   "manage_work_orders",
   "invoice",
   "manage_company",
+  "view_staff_report",
   "manage_registry",
   "manage_parts",
   "receive_goods",
@@ -64,6 +66,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     "manage_work_orders",
     "invoice",
     "manage_company",
+    "view_staff_report",
     "manage_registry",
     "manage_parts",
     "receive_goods",
@@ -85,6 +88,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     "manage_work_orders",
     "invoice",
     "manage_company",
+    "view_staff_report",
     "manage_registry",
     "manage_parts",
     "receive_goods",

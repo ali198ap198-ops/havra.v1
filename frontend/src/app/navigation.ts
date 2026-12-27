@@ -9,6 +9,10 @@ export const PATHS = {
   phoneCall: "/samtal",
   workOrders: "/arbetsordrar",
   newWorkOrder: "/arbetsordrar/ny",
+  // The user's own days at work.
+  myTime: "/mina-tider",
+  // Everyone's days, for the wages, and the work report.
+  attendance: "/tidrapport",
   // The technicians' week.
   schedule: "/schema",
   registry: "/kunder",
@@ -67,12 +71,12 @@ export function navigationFor(role: UserRole): NavItem[] {
   if (WORKSHOP_ROLES.includes(role)) {
     items.push(
       worksInTheField(role)
-        ? { key: "jobs", label: "Mina jobb", path: PATHS.myJobs, also: [PATHS.phoneCall] }
-        : { key: "jobs", label: "Arbetsordrar", path: PATHS.workOrders, also: [PATHS.schedule, PATHS.registry, PATHS.machines, PATHS.pyramid] },
+        ? { key: "jobs", label: "Mina jobb", path: PATHS.myJobs, also: [PATHS.phoneCall, PATHS.myTime] }
+        : { key: "jobs", label: "Arbetsordrar", path: PATHS.workOrders, also: [PATHS.schedule, PATHS.attendance, PATHS.registry, PATHS.machines, PATHS.pyramid] },
     );
     // An office role that also works on jobs (the administrator) has both
     // lists, so one account can see and do everything.
-    if (!worksInTheField(role) && hasOwnJobs(role)) items.push({ key: "myJobs", label: "Mina jobb", path: PATHS.myJobs, also: [PATHS.phoneCall] });
+    if (!worksInTheField(role) && hasOwnJobs(role)) items.push({ key: "myJobs", label: "Mina jobb", path: PATHS.myJobs, also: [PATHS.phoneCall, PATHS.myTime] });
     // The warehouse starts in the warehouse; its job list comes second.
     if (role === "warehouse") items.unshift({ key: "warehouse", label: "Lager", path: PATHS.warehouse });
     else items.push({ key: "warehouse", label: "Lager", path: PATHS.warehouse });
@@ -109,11 +113,12 @@ export function startPath(role: UserRole): string {
 }
 
 // The office's tabs.
-export type OfficeView = "orders" | "schedule" | "new" | "registry" | "machines" | "pyramid";
+export type OfficeView = "orders" | "schedule" | "time" | "new" | "registry" | "machines" | "pyramid";
 
 export const OFFICE_PATHS: Record<OfficeView, string> = {
   orders: PATHS.workOrders,
   schedule: PATHS.schedule,
+  time: PATHS.attendance,
   new: PATHS.newWorkOrder,
   registry: PATHS.registry,
   machines: PATHS.machines,
@@ -124,7 +129,7 @@ export const OFFICE_PATHS: Record<OfficeView, string> = {
  * can be changed there). */
 export function mayOpenOfficeView(role: UserRole, view: OfficeView): boolean {
   if (!WORKSHOP_ROLES.includes(role) || worksInTheField(role)) return false;
-  if (view === "new") return can(role, "manage_work_orders");
+  if (view === "new" || view === "time") return can(role, "manage_work_orders");
   if (view === "pyramid") return can(role, "manage_integrations");
   return true;
 }

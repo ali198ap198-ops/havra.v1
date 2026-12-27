@@ -7,6 +7,7 @@
 // the server last gave them; queued rows show without an amount.
 
 import type { Job, JobCharge, JobDetail, JobLine, StockPart } from "../shared/jobTypes.ts";
+import { attendanceAction } from "../shared/attendance.ts";
 import { isClosed } from "../shared/jobLogic.ts";
 import type { QueueEntry, QueuedBody } from "./queue.ts";
 
@@ -57,7 +58,7 @@ export function projectJob(
 ): ProjectedJob {
   const jobId = detail.work_order.id;
   const mine = entries
-    .filter((entry) => entry.target === jobId && entry.state === "pending")
+    .filter((entry) => (entry.target === jobId || entry.kind === "attendance") && entry.state === "pending")
     .sort((a, b) => a.createdAt - b.createdAt);
   const job = { ...detail.work_order };
   let sessions = [...detail.sessions];
@@ -68,6 +69,8 @@ export function projectJob(
   const pendingPhotos: PendingPhoto[] = [];
   let pendingClock = false;
   let pendingText = false;
+  // Paused by a queued break, so coming back starts it again.
+  let onBreak = false;
 
   const stopClock = (at: number) => {
     if (!job.timer_started_at) return;
@@ -179,6 +182,22 @@ export function projectJob(
         if (file) pendingPhotos.push({ id: entry.id, kind, caption, file });
         break;
       }
+      case "attendance": {
+        const action = attendanceAction(entry);
+        const at = pressTime(entry);
+        if ((action === "break" || action === "out") && job.timer_started_at && job.assigned_to === userId) {
+          stopClock(at);
+          job.status = "paused";
+          pendingClock = true;
+          onBreak = action === "break";
+        } else if (action === "resume" && onBreak && job.status === "paused") {
+          job.timer_started_at = new Date(at).toISOString();
+          sessions = [...sessions, { id: entry.id, user_id: userId, started_at: job.timer_started_at, ended_at: null, seconds: 0 }];
+          job.status = "in_progress";
+          onBreak = false;
+        }
+        break;
+      }
       case "count":
         break;
     }
@@ -222,11 +241,29 @@ export function queuedFound(entries: QueueEntry[], countId: string): number {
  * offline shows as started, one finished offline as done. */
 export function projectJobList(jobs: Job[], entries: QueueEntry[], userId: string): Job[] {
   const presses = entries
-    .filter((entry) => entry.state === "pending" && (entry.kind === "start" || entry.kind === "pause" || entry.kind === "complete"))
+    .filter((entry) => entry.state === "pending" && (entry.kind === "start" || entry.kind === "pause" || entry.kind === "complete" || entry.kind === "attendance"))
     .sort((a, b) => a.createdAt - b.createdAt);
   if (presses.length === 0) return jobs;
   const byId = new Map(jobs.map((job) => [job.id, { ...job }]));
+  let brokenOff: Job | undefined;
   for (const entry of presses) {
+    const action = attendanceAction(entry);
+    if (action) {
+      // A break and clocking out pause the job; coming back goes on with it.
+      const at = pressTime(entry);
+      const running = [...byId.values()].find((each) => each.timer_started_at && each.assigned_to === userId);
+      if ((action === "break" || action === "out") && running) {
+        running.worked_seconds += Math.max(0, Math.floor((at - Date.parse(running.timer_started_at!)) / 1000));
+        running.timer_started_at = null;
+        running.status = "paused";
+        if (action === "break") brokenOff = running;
+      } else if (action === "resume" && !running && brokenOff?.status === "paused") {
+        brokenOff.timer_started_at = new Date(at).toISOString();
+        brokenOff.status = "in_progress";
+        brokenOff = undefined;
+      }
+      continue;
+    }
     const job = byId.get(entry.target);
     if (!job || isClosed(job.status)) continue;
     const at = new Date(pressTime(entry)).toISOString();

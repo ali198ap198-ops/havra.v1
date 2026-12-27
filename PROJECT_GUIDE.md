@@ -355,6 +355,32 @@ record is always taken from the logged-in session, never from the request.
   with the work text, who completed it, the parts fitted (withdrawn minus
   returned) and the photos.
 
+#### Attendance: days, breaks and the work report (`attendance_service.py`, `work_breaks.py`)
+
+- Attendance (`work_days`, `work_breaks`) is apart from work sessions and
+  never changes an invoice basis. `POST /workshop/attendance/clock` takes
+  `in`, `break`, `resume` or `out`, with `at` for a press made offline.
+- A break and `out` pause the caller's running job by the same rules as
+  Pausa. `resume` starts that job again if it is still theirs and paused.
+  Starting any job ends an open break. Nobody has to clock in to work.
+- A person has at most one open day, and a day one open break (partial
+  unique indexes); presses and corrections of one person take turns
+  (`claim_person`).
+- A day belongs to the date it started. One open for more than 16 hours is
+  `forgotten`: it counts as nothing until somebody says when it ended.
+  `long` (over 12 h) and `no_break` (over 5 h in a row) are only marks.
+- People correct their own days, the office everyone's; `clocked` keeps
+  the clock's own times and every change is in the audit log.
+- The payroll file has a row per day with hours as clocked. Overtime,
+  unsocial hours and absence are not worked out.
+- **The work report** sets attendance beside the time on customers' jobs
+  (the internal orders do not count), jobs finished and hours billed
+  against clocked. "Stäm av" marks at least 8 h of attendance with under
+  half on jobs. It uses only these records, no location and no activity.
+  It is off per company until `VIEW_STAFF_REPORT` turns it on, after
+  confirming that the staff is informed, and everyone sees the same
+  figures about themselves under "Mina tider".
+
 #### Office and invoicing (`billing.py`, `work_order_service.py`, `field_service.py`)
 
 Fältkoll makes the invoice basis; the invoice itself is made in the ERP
@@ -848,6 +874,7 @@ to `counting` for a recount, or `cancelled` from either open status.
 | Stock count | `created_by`, `submitted_by`, `approved_by` or `cancelled_by` | the matching `_at` |
 | Stock count entry, unknown goods | `user_id`; `resolved_by` for unknowns | `created_at`; `resolved_at` |
 | Work session | `work_sessions.user_id` (NULL only for time worked before sessions were recorded) | `started_at`, `ended_at`, `seconds` |
+| Day at work, break | `work_days.user_id`; `added_by` when written in, `adjusted_by` when corrected (`clocked` keeps what the clock said), and the audit log | `started_at`, `ended_at`; `adjusted_at` |
 | Travel, call-out, mileage row | `user_id`; removal in the audit log | `created_at` |
 | Photo | `user_id`; removal in the audit log | `created_at` |
 | Work order completed, invoiced | `completed_by`, `invoiced_by` | `completed_at`, `invoiced_at` |
@@ -900,6 +927,10 @@ requires.
 | POST | `/workshop/withdrawals`, `/workshop/returns` | `WORK_ON_JOBS` |
 | POST | `/workshop/work-orders`, `/workshop/work-orders/{id}/reopen` | `MANAGE_WORK_ORDERS` |
 | PATCH | `/workshop/work-orders/{id}/sessions/{session_id}` | `WORK_ON_JOBS` (own sessions) or `MANAGE_WORK_ORDERS`, until invoiced |
+| GET, POST, PATCH | `/workshop/attendance/me`, `/clock`, `/days`, `/days/{id}` | `WORK_ON_JOBS` or `MANAGE_WORK_ORDERS`; other people's days only with `MANAGE_WORK_ORDERS` |
+| GET, DELETE | `/workshop/attendance/days.{csv,xlsx}`, `/days/{id}` | `MANAGE_WORK_ORDERS` |
+| GET | `/workshop/attendance/report` | `WORK_ON_JOBS` or `MANAGE_WORK_ORDERS`: the caller's own row; everyone's with `VIEW_STAFF_REPORT` |
+| PUT | `/workshop/attendance/report` | `VIEW_STAFF_REPORT` |
 | POST | `/workshop/work-orders/{id}/invoiced` | `INVOICE` |
 | POST, PATCH | `/workshop/customers`, `/workshop/machines`, `/{id}`, `/{id}/archive`, `/{id}/restore` | `MANAGE_REGISTRY` |
 | PUT | `/workshop/prices` | `INVOICE` |
@@ -1098,7 +1129,8 @@ and is sent when there is one, once.
   phone.
 - **The queue** (`src/offline/queue.ts`, `store.ts`). A change that may
   wait is sent with `queue: true` (`src/api/client.ts`): starting,
-  pausing and completing a job (with the time the button was pressed),
+  pausing and completing a job and the attendance clock (with the time the
+  button was pressed),
   the work text (with the text it was based on and when it was written),
   withdrawals and returns, travel rows, photos and counted stock. Without
   a connection, or when the request does not reach the server, it is
@@ -1186,6 +1218,11 @@ and is sent when there is one, once.
   none can be picked. A scanned GS1 code (GTIN with batch, serial number,
   date or count) finds the part by its GTIN and names the lot. The lines
   show the lots on the order; the minus button returns them.
+- Attendance: `AttendanceCard` (Stämpla in, Rast, Stämpla ut) on "Mina
+  jobb" and "Tidrapport"; "Mina tider" (`/mina-tider`, `MyTimePage`); the
+  tab "Tidrapport" (`/tidrapport`, `AttendancePanel`, and
+  `StaffReportPanel` with `view_staff_report`). "Schema" shows who is in,
+  on a break or out today to whoever may see everyone's days.
 - Pure helpers in `jobLogic.ts`, `billingLogic.ts` (amounts, percentages
   and hours typed the Swedish way, what an adjustment sends, the basis as
   text) and `registryLogic.ts` (customer and machine forms), tested in
@@ -1279,7 +1316,7 @@ and is sent when there is one, once.
 ## 4. Database and migrations
 
 The schema is built by migrations only. The chain has a single head,
-`b3e7d1f5a9c2`:
+`d2f6b8a4c1e7`:
 
 ```text
 <base> -> 0f1501a3b94c  create tenants and users
@@ -1315,7 +1352,8 @@ The schema is built by migrations only. The chain has a single head,
        -> f1b7c3e9a2d4  add the workshop manager role
        -> c5e8a2d7f3b1  add campaigns, invoice holds, parts on order and phone support
        -> a9d4f7c2e6b8  add verification codes
-       -> b3e7d1f5a9c2  add corrected work session times (head)
+       -> b3e7d1f5a9c2  add corrected work session times
+       -> d2f6b8a4c1e7  add attendance (head)
 ```
 
 - `0f1501a3b94c` creates `tenants` and `users`, which the removed
@@ -1489,6 +1527,9 @@ The schema is built by migrations only. The chain has a single head,
   `original_ended_at`, `adjusted_at` and `adjusted_by`. Its downgrade
   **permanently deletes** them: corrected times stay, and the audit log
   keeps what they were.
+- `d2f6b8a4c1e7` adds `work_days`, `work_breaks` and
+  `workshop_settings.staff_report_enabled`. Its downgrade refuses while
+  there are clocked days, since they may be the basis for wages.
 - `alembic check` does not see changed CHECK constraints, so a migration
   that widens one is written by hand.
 - After `alembic upgrade head`, `alembic check` reports no differences
