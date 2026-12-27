@@ -234,7 +234,10 @@ const BACKEND_MESSAGES: Record<string, string> = {
   "The file is neither an Excel workbook (.xlsx) nor a text file with columns":
     "Filen är varken en Excel-fil (.xlsx) eller en CSV-fil med kolumner.",
   "The file has no row with column names": "Filen har ingen rad med rubriker. Lägg rubrikerna på första raden.",
-  "The file has more than 20000 rows; split it": "Filen har fler än 20 000 rader. Dela upp den i flera filer.",
+  "The file is larger than 50 MB": "Filen är större än 50 MB. Dela upp den i flera filer.",
+  "The workbook is too large to read; save the sheet as CSV":
+    "Excel-filen är för stor för att läsas. Spara bladet som CSV och läs in den i stället.",
+  "The file has more than 50000 rows; split it": "Filen har fler än 50 000 rader. Dela upp den i flera filer.",
   "File not found": "Körningen har ingen fil.",
 };
 

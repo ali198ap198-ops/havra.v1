@@ -101,7 +101,9 @@ frontend/
   src/warehouse/         the stock pages ("Lager")
   src/setup/             "Lägg upp lagret": the company's own lists (articles
                          with balances, customers, machines) read in from
-                         Excel or CSV (backend app/workshop/setup_import.py)
+                         Excel or CSV (backend app/workshop/setup_import.py),
+                         at most 50 MB and 50,000 rows a file; the size is
+                         also in deploy/Caddyfile
   src/admin/             users and the audit log
   src/ai/                AI assistant and documents, a module of its own
   src/offline/           the phone's storage (IndexedDB), the queue of

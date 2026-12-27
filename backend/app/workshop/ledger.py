@@ -104,6 +104,34 @@ def post(
         raise
 
 
+def post_opening_balances(
+    db: Session,
+    *,
+    tenant_id: uuid.UUID,
+    location_id: uuid.UUID,
+    quantities: dict[uuid.UUID, Decimal],
+    user_id: uuid.UUID | None,
+) -> None:
+    """The opening balance of many new parts at one location, sent in
+    batches: one `post` per part takes minutes for a whole stock list. The
+    parts are untracked and created in the same transaction."""
+    db.execute(
+        insert(StockMovementDB),
+        [
+            {
+                "id": uuid.uuid4(),
+                "tenant_id": tenant_id,
+                "part_id": part_id,
+                "location_id": location_id,
+                "kind": "opening_balance",
+                "quantity": quantity,
+                "user_id": user_id,
+            }
+            for part_id, quantity in quantities.items()
+        ],
+    )
+
+
 def clear_count_flag(
     db: Session,
     tenant_id: uuid.UUID,

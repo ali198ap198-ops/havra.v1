@@ -38,7 +38,7 @@ from app.audit.service import AuditAction, record
 from app.workshop import ledger
 from app.workshop.common import CONCURRENCY_SQLSTATES, conflict, sqlstate
 from app.workshop.integration.fields import Field
-from app.workshop.integration.files import MAX_FILE_BYTES, Problem
+from app.workshop.integration.files import Problem
 from app.workshop.integration.service import (
     _apply_parts,
     _keys,
@@ -51,10 +51,17 @@ from app.workshop.locations_service import ensure_default_location
 from app.workshop.models import CustomerDB, MachineDB, PartDB
 
 
-MAX_ROWS = 20_000
+# A whole company's list in one file, larger than the ERP import's files
+# (integration/files.py). The web server lets as much through for these
+# addresses (deploy/Caddyfile).
+MAX_FILE_BYTES = 50 * 1024 * 1024
+# The app fetches every article at once (GET /workshop/parts): many more
+# than this and the stock pages take tens of seconds to open. A statement
+# also takes at most 65,535 parameters, one per article number.
+MAX_ROWS = 50_000
 MAX_COLUMNS = 100
 # An .xlsx file is a zip: refuse one that unpacks to more than this.
-MAX_UNPACKED_BYTES = 60 * 1024 * 1024
+MAX_UNPACKED_BYTES = 250 * 1024 * 1024
 SAMPLE_ROWS = 5
 # Problems and examples returned; the counts cover them all.
 MAX_PROBLEMS = 50
@@ -62,7 +69,8 @@ MAX_EXAMPLES = 25
 
 ENTITIES = ("parts", "customers", "machines")
 
-FILE_TOO_LARGE = "The file is larger than 5 MB"
+FILE_TOO_LARGE = "The file is larger than 50 MB"
+UNPACKED_TOO_LARGE = "The workbook is too large to read; save the sheet as CSV"
 OLD_EXCEL = "Old Excel files (.xls) cannot be read; save the file as .xlsx or CSV"
 UNREADABLE = "The file is neither an Excel workbook (.xlsx) nor a text file with columns"
 NO_COLUMNS = "The file has no row with column names"
@@ -486,7 +494,7 @@ def _read_xlsx(content: bytes) -> Table:
     try:
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
             if sum(info.file_size for info in archive.infolist()) > MAX_UNPACKED_BYTES:
-                raise HTTPException(status_code=413, detail=FILE_TOO_LARGE)
+                raise HTTPException(status_code=413, detail=UNPACKED_TOO_LARGE)
         workbook = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     except HTTPException:
         raise
@@ -930,16 +938,18 @@ def _apply_setup_parts(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, pl
     parts = {part.article_number: part for part in db.scalars(
         select(PartDB).where(PartDB.tenant_id == tenant_id, PartDB.article_number.in_(numbers))
     )}
-    location = None
+    opening = {}
     for change in created:
         part = parts[change["_values"]["article_number"]]
         if "_min_level" in change:
             part.min_level = change["_min_level"]
         if "_quantity" in change:
-            location = location or ensure_default_location(db, tenant_id)
-            ledger.post(db, tenant_id=tenant_id, part_id=part.id, location_id=location.id,
-                        kind="opening_balance", quantity=change["_quantity"], user_id=user_id)
+            opening[part.id] = change["_quantity"]
     db.flush()
+    if opening:
+        location = ensure_default_location(db, tenant_id)
+        ledger.post_opening_balances(db, tenant_id=tenant_id, location_id=location.id, quantities=opening,
+                                     user_id=user_id)
 
 
 # -------------------------
