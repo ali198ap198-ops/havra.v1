@@ -533,583 +533,593 @@ function JobView({
   };
 
   return (
-    <div className="job-page">
+    <div className={`job-page job-split${closed ? " closed" : ""}`}>
       <button type="button" className="button ghost back" onClick={onBack}>
         <ChevronLeft size={18} /> {backLabel}
       </button>
 
-      <section className="job-card slip">
-        <div className="job-row spread">
-          <span className="job-muted">Arbetsorder {job.order_number}</span>
-          {job.status !== "open" && <span className={`status-pill ${job.status}`}>{STATUS_LABELS[job.status]}</span>}
-        </div>
-        <h1 className="job-customer">{customer?.name ?? "Ingen kund angiven"}</h1>
-        {customer?.phone && (
-          <a className="contact-link" href={telHref(customer.phone)}>
-            <Phone size={18} /> {customer.phone}
-          </a>
-        )}
-        {customer?.address && (
-          <a className="contact-link" href={mapsHref(customer.address)} target="_blank" rel="noreferrer">
-            <MapPin size={18} /> {customer.address}
-          </a>
-        )}
-
-        {machine && (
-          <div className="machine-card">
-            <div className="job-row spread">
-              <strong>{machine.machine_number}</strong>
-              <span className="job-muted">
-                {[machine.year, machine.registration_number].filter(Boolean).join(" · ")}
-              </span>
-            </div>
-            <div>{machine.model}</div>
-            <MachineHistory
-              apiRequest={apiRequest}
-              history={detail.machine_history}
-              currentUser={currentUser}
-              directory={directory}
-            />
+      {/* Two columns on a computer (design/desktop.css): the order, the
+          work, and what finishes the job. On a phone the columns are not
+          there and the cards follow each other. */}
+      <div className="job-column">
+        <section className="job-card slip">
+          <div className="job-row spread">
+            <span className="job-muted">Arbetsorder {job.order_number}</span>
+            {job.status !== "open" && <span className={`status-pill ${job.status}`}>{STATUS_LABELS[job.status]}</span>}
           </div>
-        )}
+          <h1 className="job-customer">{customer?.name ?? "Ingen kund angiven"}</h1>
+          {customer?.phone && (
+            <a className="contact-link" href={telHref(customer.phone)}>
+              <Phone size={18} /> {customer.phone}
+            </a>
+          )}
+          {customer?.address && (
+            <a className="contact-link" href={mapsHref(customer.address)} target="_blank" rel="noreferrer">
+              <MapPin size={18} /> {customer.address}
+            </a>
+          )}
 
-        {job.description && (
-          <p className="job-task">
-            <strong>Uppdrag:</strong> {job.description}
-          </p>
-        )}
-        {job.customer_reference && (
-          <p className="job-task">
-            <strong>Er referens:</strong> {job.customer_reference}
-          </p>
-        )}
+          {machine && (
+            <div className="machine-card">
+              <div className="job-row spread">
+                <strong>{machine.machine_number}</strong>
+                <span className="job-muted">
+                  {[machine.year, machine.registration_number].filter(Boolean).join(" · ")}
+                </span>
+              </div>
+              <div>{machine.model}</div>
+              <MachineHistory
+                apiRequest={apiRequest}
+                history={detail.machine_history}
+                currentUser={currentUser}
+                directory={directory}
+              />
+            </div>
+          )}
 
-        {(job.planned_date || job.priority !== "normal") && (
-          <p className="job-plan">
-            {job.priority !== "normal" && (
-              <span className={`priority-pill ${job.priority}`}>{PRIORITY_LABELS[job.priority]}</span>
-            )}
-            {planned && <span className={planned.late ? "job-late" : "job-muted"}>{planned.text}</span>}
-          </p>
-        )}
+          {job.description && (
+            <p className="job-task">
+              <strong>Uppdrag:</strong> {job.description}
+            </p>
+          )}
+          {job.customer_reference && (
+            <p className="job-task">
+              <strong>Er referens:</strong> {job.customer_reference}
+            </p>
+          )}
 
-        {isOffice && !closed && (
-          <div className="job-row">
-            <label className="job-field grow">
-              <span>Prioritet</span>
+          {(job.planned_date || job.priority !== "normal") && (
+            <p className="job-plan">
+              {job.priority !== "normal" && (
+                <span className={`priority-pill ${job.priority}`}>{PRIORITY_LABELS[job.priority]}</span>
+              )}
+              {planned && <span className={planned.late ? "job-late" : "job-muted"}>{planned.text}</span>}
+            </p>
+          )}
+
+          {isOffice && !closed && (
+            <div className="job-row">
+              <label className="job-field grow">
+                <span>Prioritet</span>
+                <select
+                  value={job.priority}
+                  disabled={busy}
+                  onChange={(event) =>
+                    act(
+                      () => apiRequest(jobPath, {
+                        method: "PATCH",
+                        body: JSON.stringify({ priority: event.target.value as Priority }),
+                      }),
+                      "Kunde inte ändra prioriteten.",
+                      "Prioriteten är ändrad.",
+                    )
+                  }
+                >
+                  {PRIORITIES.map((priority) => (
+                    <option key={priority} value={priority}>
+                      {PRIORITY_LABELS[priority]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="job-field grow">
+                <span>Planerad dag</span>
+                <input
+                  type="date"
+                  value={job.planned_date ?? ""}
+                  disabled={busy}
+                  onChange={(event) =>
+                    act(
+                      () => apiRequest(jobPath, {
+                        method: "PATCH",
+                        body: JSON.stringify({ planned_date: event.target.value || null }),
+                      }),
+                      "Kunde inte ändra dagen.",
+                      event.target.value ? "Dagen är ändrad." : "Jobbet har ingen planerad dag.",
+                    )
+                  }
+                />
+              </label>
+            </div>
+          )}
+
+          {isOffice && technicians && !closed && (
+            <label className="job-field">
+              <span>Tekniker</span>
               <select
-                value={job.priority}
+                value={job.assigned_to ?? ""}
                 disabled={busy}
                 onChange={(event) =>
                   act(
-                    () => apiRequest(jobPath, {
-                      method: "PATCH",
-                      body: JSON.stringify({ priority: event.target.value as Priority }),
-                    }),
-                    "Kunde inte ändra prioriteten.",
-                    "Prioriteten är ändrad.",
+                    () =>
+                      apiRequest(`/workshop/work-orders/${job.id}`, {
+                        method: "PATCH",
+                        body: JSON.stringify({ assigned_to: event.target.value || null }),
+                      }),
+                    "Kunde inte byta tekniker.",
+                    "Teknikern är ändrad.",
                   )
                 }
               >
-                {PRIORITIES.map((priority) => (
-                  <option key={priority} value={priority}>
-                    {PRIORITY_LABELS[priority]}
+                <option value="">Ej tilldelad (ledigt jobb)</option>
+                {technicians.map((person) => (
+                  <option key={person.id} value={person.id}>
+                    {personName(person.email)}
                   </option>
                 ))}
               </select>
             </label>
-            <label className="job-field grow">
-              <span>Planerad dag</span>
-              <input
-                type="date"
-                value={job.planned_date ?? ""}
-                disabled={busy}
-                onChange={(event) =>
-                  act(
-                    () => apiRequest(jobPath, {
-                      method: "PATCH",
-                      body: JSON.stringify({ planned_date: event.target.value || null }),
-                    }),
-                    "Kunde inte ändra dagen.",
-                    event.target.value ? "Dagen är ändrad." : "Jobbet har ingen planerad dag.",
-                  )
-                }
-              />
-            </label>
-          </div>
-        )}
+          )}
 
-        {isOffice && technicians && !closed && (
-          <label className="job-field">
-            <span>Tekniker</span>
-            <select
-              value={job.assigned_to ?? ""}
-              disabled={busy}
-              onChange={(event) =>
+          {isOffice && !closed && (
+            <OrderEditor
+              key={`${job.description ?? ""}|${job.machine_id ?? ""}|${job.customer_reference ?? ""}`}
+              job={job}
+              machines={machines}
+              customers={customers}
+              busy={busy}
+              onSave={(body) =>
                 act(
-                  () =>
-                    apiRequest(`/workshop/work-orders/${job.id}`, {
-                      method: "PATCH",
-                      body: JSON.stringify({ assigned_to: event.target.value || null }),
-                    }),
-                  "Kunde inte byta tekniker.",
-                  "Teknikern är ändrad.",
+                  () => apiRequest(jobPath, { method: "PATCH", body: JSON.stringify(body) }),
+                  "Kunde inte spara ändringen.",
+                  "Arbetsordern är ändrad.",
                 )
               }
-            >
-              <option value="">Ej tilldelad (ledigt jobb)</option>
-              {technicians.map((person) => (
-                <option key={person.id} value={person.id}>
-                  {personName(person.email)}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-
-        {isOffice && !closed && (
-          <OrderEditor
-            key={`${job.description ?? ""}|${job.machine_id ?? ""}|${job.customer_reference ?? ""}`}
-            job={job}
-            machines={machines}
-            customers={customers}
-            busy={busy}
-            onSave={(body) =>
-              act(
-                () => apiRequest(jobPath, { method: "PATCH", body: JSON.stringify(body) }),
-                "Kunde inte spara ändringen.",
-                "Arbetsordern är ändrad.",
-              )
-            }
-          />
-        )}
-        {isOffice && job.status !== "invoiced" && job.status !== "no_charge" && (
-          <JobCampaign
-            job={job}
-            campaign={detail.campaign ?? null}
-            busy={busy}
-            onSet={(campaign: Campaign | null) =>
-              void act(
-                () => apiRequest(jobPath, { method: "PATCH", body: JSON.stringify({ campaign_id: campaign?.id ?? null }) }),
-                "Kunde inte ändra kampanjen.",
-                campaign ? `${campaign.name} är lagd på ordern.` : "Kampanjen är borttagen från ordern.",
-              )
-            }
-          />
-        )}
-        {!closed && <PlannedParts jobId={job.id} parts={parts} mayEdit={isOffice} />}
-      </section>
-
-      {(error || notice) && (
-        <p className={error ? "job-error" : "job-success"} role="status">
-          {error || notice}
-        </p>
-      )}
-
-      <JobClock
-        job={job}
-        sessions={detail.sessions}
-        seconds={seconds}
-        closed={closed}
-        mayWork={mayWork}
-        busy={busy}
-        currentUser={currentUser}
-        directory={directory}
-        onStart={() => void act(() => apiRequest(`${jobPath}/start`, { method: "POST", queue: true }), "Kunde inte starta klockan.")}
-        onPause={() => {
-          // Påbörja turned into Pausa under the finger: not a press on Pausa.
-          if (Date.now() - autoStartedAt.current < 700) return;
-          void act(() => apiRequest(`${jobPath}/pause`, { method: "POST", queue: true }), "Kunde inte pausa.");
-        }}
-      />
-      {projected.pendingClock && (
-        <p className="job-note">
-          <span className="pending-tag">Väntar på täckning</span> Klockan är sparad på telefonen med rätt tider.
-        </p>
-      )}
-
-      {job.kind === "phone_support" && mayWork && (
-        <PhoneCallPanel
-          job={job}
-          customer={customer}
-          busy={busy}
-          onCustomer={(picked) =>
-            act(
-              () => apiRequest(jobPath, { method: "PATCH", body: JSON.stringify({ customer_id: picked.id }) }),
-              "Kunde inte spara kunden.",
-              `${picked.name} är vald.`,
-            )
-          }
-          onEnd={(resume) => void endCall(resume)}
-        />
-      )}
-
-      {!closed && machine && (
-        <ServiceKitCard
-          jobPath={jobPath}
-          lines={detail.lines}
-          mayTake={mayWork}
-          mayPlan={isOffice}
-          ordered={(detail.backorders ?? []).filter((line) => line.status !== "cancelled").map((line) => line.part_id)}
-          busy={busy}
-          onTake={(kitParts) => void takeKit(kitParts)}
-          onOrder={(kitParts) => void orderParts(kitParts, "Delarna är upplagda för beställning.")}
-        />
-      )}
-
-      <section className="job-card">
-        <h2>Artiklar</h2>
-        {mayWork && (
-          <>
-            {/* The van is right for nearly every part, so the choice is
-                folded away until someone wants another place. */}
-            {changingSource || takeFrom ? (
-              <label className="job-field">
-                <span>Ta material från</span>
-                <select value={takeFrom} disabled={busy} onChange={(event) => setTakeFrom(event.target.value)}>
-                  <option value="">{van ? `${van.name} (din bil)` : "Artikelns hylla i lagret"}</option>
-                  {activeLocations
-                    .filter((location) => location.id !== van?.id && location.kind !== "warehouse" && location.kind !== "zone")
-                    .map((location) => (
-                      <option key={location.id} value={location.id}>
-                        {location.kind === "vehicle" ? location.name : locationLabel(location)}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            ) : (
-              <p className="job-note">
-                Tas från {van ? `${van.name} (din bil)` : "artikelns hylla i lagret"} ·{" "}
-                <button type="button" className="link-button" onClick={() => setChangingSource(true)}>
-                  Byt
-                </button>
-              </p>
-            )}
-            <PartAdder parts={parts} onPick={withdraw} busy={busy} where={takenFrom} />
-            {lotQuestion && (
-              <LotPrompt
-                key={`${lotQuestion.part.id}-${lotQuestion.kind}`}
-                question={lotQuestion}
-                apiRequest={apiRequest}
-                busy={busy}
-                onTake={(lots, quantity) => void takeLots(lotQuestion.part, quantity, lots)}
-                onCancel={() => setLotQuestion(null)}
-              />
-            )}
-          </>
-        )}
-        {detail.lines.length === 0 ? (
-          <p className="job-note">Inga artiklar på ordern ännu.</p>
-        ) : (
-          <ul className="lines">
-            {detail.lines.map((line) => (
-              <li key={line.part_id}>
-                <div className="line-name">
-                  <strong>{line.name}</strong>
-                  {projected.pendingParts.has(line.part_id) && <span className="pending-tag">Väntar på täckning</span>}
-                  <small>
-                    {line.article_number}
-                    {line.location ? ` · hylla ${line.location}` : ""} · {formatMoney(line.unit_price)}/{line.unit}
-                  </small>
-                  {line.lots && line.lots.length > 0 && (
-                    <small className="line-lots">
-                      {formatLots(
-                        line.lots,
-                        trackingOf(parts.find((part) => part.id === line.part_id)),
-                      )}
-                    </small>
-                  )}
-                </div>
-                <div className="line-qty">
-                  {mayWork && !wholeUnits(line) ? (
-                    <LineAmount line={line} busy={busy} onSave={(total) => void setTotal(line, total)} />
-                  ) : mayWork ? (
-                    <>
-                      <button type="button" className="icon-button" aria-label="Ta bort en" disabled={busy}
-                        onClick={() => giveBack(line, 1)}>
-                        <Minus size={18} />
-                      </button>
-                      <span>{line.quantity}</span>
-                      <button type="button" className="icon-button" aria-label="Lägg till en" disabled={busy}
-                        onClick={() => {
-                          const part = parts.find((p) => p.id === line.part_id);
-                          if (part) void withdraw(part);
-                        }}>
-                        <Plus size={18} />
-                      </button>
-                    </>
-                  ) : (
-                    <span>{formatQuantity(line.quantity, line.unit)}</span>
-                  )}
-                </div>
-                <div className="line-amount">{formatMoney(line.amount)}</div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="job-card">
-        <div className="job-row spread">
-          <h2>Utfört arbete</h2>
-          {mayWork && speechRecognition() && (
-            <button type="button" className={`button ${listening ? "primary" : "secondary"}`} onClick={toggleDictation}>
-              <Mic size={18} /> {listening ? "Sluta diktera" : "Diktera"}
-            </button>
+            />
           )}
-        </div>
-        <textarea
-          className="work-text"
-          rows={5}
-          value={text}
-          readOnly={!mayWork && !textAdjustable}
-          onChange={(event) => (mayWork ? saveTextSoon(event.target.value) : setText(event.target.value))}
-          placeholder="T.ex. bytt bromsskivor och belägg fram, fyllt på bromsvätska, provkört."
-        />
-        {mayWork && (
-          <p className="job-note">
-            {projected.pendingText && <span className="pending-tag">Väntar på täckning</span>} Texten sparas automatiskt och
-            följer med till fakturan.
+          {isOffice && job.status !== "invoiced" && job.status !== "no_charge" && (
+            <JobCampaign
+              job={job}
+              campaign={detail.campaign ?? null}
+              busy={busy}
+              onSet={(campaign: Campaign | null) =>
+                void act(
+                  () => apiRequest(jobPath, { method: "PATCH", body: JSON.stringify({ campaign_id: campaign?.id ?? null }) }),
+                  "Kunde inte ändra kampanjen.",
+                  campaign ? `${campaign.name} är lagd på ordern.` : "Kampanjen är borttagen från ordern.",
+                )
+              }
+            />
+          )}
+          {!closed && <PlannedParts jobId={job.id} parts={parts} mayEdit={isOffice} />}
+        </section>
+
+        {(error || notice) && (
+          <p className={error ? "job-error" : "job-success"} role="status">
+            {error || notice}
           </p>
         )}
-        {detail.text_versions.length > 0 && (
-          <details className="text-versions">
-            <summary>Tidigare versioner av texten ({detail.text_versions.length})</summary>
-            <p className="job-note">
-              Texter som skrevs samtidigt som en annan. Den som skrevs sist gäller; de här sparas så att inget försvinner.
-            </p>
-            <ul>
-              {detail.text_versions.map((version) => (
-                <li key={version.id}>
-                  <small className="job-muted">
-                    {version.written_by ? userLabel(version.written_by, currentUser, directory) : "Okänd"} ·{" "}
-                    {formatDateTime(version.written_at)}
-                  </small>
-                  <p>{version.text}</p>
+
+        <JobClock
+          job={job}
+          sessions={detail.sessions}
+          seconds={seconds}
+          closed={closed}
+          mayWork={mayWork}
+          busy={busy}
+          currentUser={currentUser}
+          directory={directory}
+          onStart={() => void act(() => apiRequest(`${jobPath}/start`, { method: "POST", queue: true }), "Kunde inte starta klockan.")}
+          onPause={() => {
+            // Påbörja turned into Pausa under the finger: not a press on Pausa.
+            if (Date.now() - autoStartedAt.current < 700) return;
+            void act(() => apiRequest(`${jobPath}/pause`, { method: "POST", queue: true }), "Kunde inte pausa.");
+          }}
+        />
+        {projected.pendingClock && (
+          <p className="job-note">
+            <span className="pending-tag">Väntar på täckning</span> Klockan är sparad på telefonen med rätt tider.
+          </p>
+        )}
+
+        {job.kind === "phone_support" && mayWork && (
+          <PhoneCallPanel
+            job={job}
+            customer={customer}
+            busy={busy}
+            onCustomer={(picked) =>
+              act(
+                () => apiRequest(jobPath, { method: "PATCH", body: JSON.stringify({ customer_id: picked.id }) }),
+                "Kunde inte spara kunden.",
+                `${picked.name} är vald.`,
+              )
+            }
+            onEnd={(resume) => void endCall(resume)}
+          />
+        )}
+
+        {!closed && machine && (
+          <ServiceKitCard
+            jobPath={jobPath}
+            lines={detail.lines}
+            mayTake={mayWork}
+            mayPlan={isOffice}
+            ordered={(detail.backorders ?? []).filter((line) => line.status !== "cancelled").map((line) => line.part_id)}
+            busy={busy}
+            onTake={(kitParts) => void takeKit(kitParts)}
+            onOrder={(kitParts) => void orderParts(kitParts, "Delarna är upplagda för beställning.")}
+          />
+        )}
+
+        <section className="job-card">
+          <h2>Artiklar</h2>
+          {mayWork && (
+            <>
+              {/* The van is right for nearly every part, so the choice is
+                  folded away until someone wants another place. */}
+              {changingSource || takeFrom ? (
+                <label className="job-field">
+                  <span>Ta material från</span>
+                  <select value={takeFrom} disabled={busy} onChange={(event) => setTakeFrom(event.target.value)}>
+                    <option value="">{van ? `${van.name} (din bil)` : "Artikelns hylla i lagret"}</option>
+                    {activeLocations
+                      .filter((location) => location.id !== van?.id && location.kind !== "warehouse" && location.kind !== "zone")
+                      .map((location) => (
+                        <option key={location.id} value={location.id}>
+                          {location.kind === "vehicle" ? location.name : locationLabel(location)}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              ) : (
+                <p className="job-note">
+                  Tas från {van ? `${van.name} (din bil)` : "artikelns hylla i lagret"} ·{" "}
+                  <button type="button" className="link-button" onClick={() => setChangingSource(true)}>
+                    Byt
+                  </button>
+                </p>
+              )}
+              <PartAdder parts={parts} onPick={withdraw} busy={busy} where={takenFrom} />
+              {lotQuestion && (
+                <LotPrompt
+                  key={`${lotQuestion.part.id}-${lotQuestion.kind}`}
+                  question={lotQuestion}
+                  apiRequest={apiRequest}
+                  busy={busy}
+                  onTake={(lots, quantity) => void takeLots(lotQuestion.part, quantity, lots)}
+                  onCancel={() => setLotQuestion(null)}
+                />
+              )}
+            </>
+          )}
+          {detail.lines.length === 0 ? (
+            <p className="job-note">Inga artiklar på ordern ännu.</p>
+          ) : (
+            <ul className="lines">
+              {detail.lines.map((line) => (
+                <li key={line.part_id}>
+                  <div className="line-name">
+                    <strong>{line.name}</strong>
+                    {projected.pendingParts.has(line.part_id) && <span className="pending-tag">Väntar på täckning</span>}
+                    <small>
+                      {line.article_number}
+                      {line.location ? ` · hylla ${line.location}` : ""} · {formatMoney(line.unit_price)}/{line.unit}
+                    </small>
+                    {line.lots && line.lots.length > 0 && (
+                      <small className="line-lots">
+                        {formatLots(
+                          line.lots,
+                          trackingOf(parts.find((part) => part.id === line.part_id)),
+                        )}
+                      </small>
+                    )}
+                  </div>
+                  <div className="line-qty">
+                    {mayWork && !wholeUnits(line) ? (
+                      <LineAmount line={line} busy={busy} onSave={(total) => void setTotal(line, total)} />
+                    ) : mayWork ? (
+                      <>
+                        <button type="button" className="icon-button" aria-label="Ta bort en" disabled={busy}
+                          onClick={() => giveBack(line, 1)}>
+                          <Minus size={18} />
+                        </button>
+                        <span>{line.quantity}</span>
+                        <button type="button" className="icon-button" aria-label="Lägg till en" disabled={busy}
+                          onClick={() => {
+                            const part = parts.find((p) => p.id === line.part_id);
+                            if (part) void withdraw(part);
+                          }}>
+                          <Plus size={18} />
+                        </button>
+                      </>
+                    ) : (
+                      <span>{formatQuantity(line.quantity, line.unit)}</span>
+                    )}
+                  </div>
+                  <div className="line-amount">{formatMoney(line.amount)}</div>
                 </li>
               ))}
             </ul>
-          </details>
+          )}
+        </section>
+      </div>
+
+      <div className="job-column">
+        <section className="job-card">
+          <div className="job-row spread">
+            <h2>Utfört arbete</h2>
+            {mayWork && speechRecognition() && (
+              <button type="button" className={`button ${listening ? "primary" : "secondary"}`} onClick={toggleDictation}>
+                <Mic size={18} /> {listening ? "Sluta diktera" : "Diktera"}
+              </button>
+            )}
+          </div>
+          <textarea
+            className="work-text"
+            rows={5}
+            value={text}
+            readOnly={!mayWork && !textAdjustable}
+            onChange={(event) => (mayWork ? saveTextSoon(event.target.value) : setText(event.target.value))}
+            placeholder="T.ex. bytt bromsskivor och belägg fram, fyllt på bromsvätska, provkört."
+          />
+          {mayWork && (
+            <p className="job-note">
+              {projected.pendingText && <span className="pending-tag">Väntar på täckning</span>} Texten sparas automatiskt och
+              följer med till fakturan.
+            </p>
+          )}
+          {detail.text_versions.length > 0 && (
+            <details className="text-versions">
+              <summary>Tidigare versioner av texten ({detail.text_versions.length})</summary>
+              <p className="job-note">
+                Texter som skrevs samtidigt som en annan. Den som skrevs sist gäller; de här sparas så att inget försvinner.
+              </p>
+              <ul>
+                {detail.text_versions.map((version) => (
+                  <li key={version.id}>
+                    <small className="job-muted">
+                      {version.written_by ? userLabel(version.written_by, currentUser, directory) : "Okänd"} ·{" "}
+                      {formatDateTime(version.written_at)}
+                    </small>
+                    <p>{version.text}</p>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {textAdjustable && (
+            <>
+              <p className="job-note">Texten kunden läser på fakturan. Ändringar sparas i ändringsloggen.</p>
+              <div className="job-row">
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={busy || text === (job.work_text ?? "")}
+                  onClick={() =>
+                    act(
+                      () => apiRequest(jobPath, { method: "PATCH", body: JSON.stringify({ work_text: text }) }),
+                      "Texten kunde inte sparas.",
+                      "Texten är ändrad. Ändringen är loggad.",
+                    )
+                  }
+                >
+                  Spara text
+                </button>
+                {text !== (job.work_text ?? "") && (
+                  <button type="button" className="button ghost" onClick={() => setText(job.work_text ?? "")}>
+                    Ångra
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </section>
+
+        <JobCharges
+          charges={detail.charges}
+          pendingIds={projected.pendingCharges}
+          mayAdd={mayCharge}
+          mayRemoveAny={isOffice}
+          busy={busy}
+          currentUser={currentUser}
+          directory={directory}
+          onAdd={(kind: ChargeKind, quantity: number, note: string | null) =>
+            act(
+              () => apiRequest(`${jobPath}/charges`, { method: "POST", queue: true, body: JSON.stringify({ kind, quantity, note }) }),
+              "Kunde inte lägga till raden.",
+              `${CHARGE_LABELS[kind]} ${formatCharge(kind, quantity)} är tillagd.`,
+            )
+          }
+          distanceKm={customer?.distance_km ?? null}
+          onTrip={(km) =>
+            act(
+              () =>
+                apiRequest(`${jobPath}/charges`, {
+                  method: "POST",
+                  queue: true,
+                  body: JSON.stringify({ kind: "service_trip", quantity: Number(km), trip_date: todayIso() }),
+                }),
+              "Kunde inte lägga till servicebilen.",
+              (result) => {
+                const charge = result as JobCharge;
+                if (charge.included) return "Dagens avgift för servicebilen finns redan. Inget mer läggs på.";
+                return charge.kind === "callout"
+                  ? "Servicebilen är tillagd med fast avgift för dagen."
+                  : `Servicebilen är tillagd med ${formatCharge("mileage", charge.quantity)} fram och tillbaka.`;
+              },
+            )
+          }
+          onRemove={(charge: JobCharge) =>
+            void act(
+              () => apiRequest(`${jobPath}/charges/${charge.id}`, { method: "DELETE" }),
+              "Kunde inte ta bort raden.",
+              `${CHARGE_LABELS[charge.kind]} är borttagen.`,
+            )
+          }
+        />
+
+        {job.status !== "invoiced" && job.status !== "no_charge" && (
+          <JobWaits
+            detail={detail}
+            parts={parts}
+            mayAdd={mayCharge}
+            isOffice={isOffice}
+            busy={busy}
+            onOrderPart={(part, quantity) =>
+              void orderParts([{ part_id: part.id, quantity }], `${formatQuantity(quantity, part.unit)} ${part.name} är upplagd för beställning.`)
+            }
+            onCancelPart={(line) =>
+              void act(
+                () => apiRequest(`${jobPath}/backorders/${line.id}`, { method: "DELETE" }),
+                "Kunde inte avbeställa delen.",
+                `${line.name} är avbeställd.`,
+              )
+            }
+            onHold={(supplier, note) =>
+              act(
+                () => apiRequest(`${jobPath}/invoice-holds`, { method: "POST", body: JSON.stringify({ supplier, note }) }),
+                "Kunde inte spara.",
+                `Fakturan till kunden väntar på ${supplier}.`,
+              )
+            }
+            onRelease={(hold, price) =>
+              act(
+                () =>
+                  apiRequest(`${jobPath}/invoice-holds/${hold.id}/release`, {
+                    method: "POST",
+                    body: JSON.stringify(price === null ? {} : { price }),
+                  }),
+                "Kunde inte bocka av fakturan.",
+                price === null ? `Fakturan från ${hold.supplier} är avbockad.` : `Fakturan från ${hold.supplier} är avbockad och ligger på underlaget.`,
+              )
+            }
+          />
         )}
-        {textAdjustable && (
-          <>
-            <p className="job-note">Texten kunden läser på fakturan. Ändringar sparas i ändringsloggen.</p>
-            <div className="job-row">
+
+        <JobPhotos
+          apiRequest={apiRequest}
+          photos={detail.photos}
+          pending={projected.pendingPhotos}
+          mayAdd={mayPhotograph}
+          mayRemoveAny={isOffice}
+          busy={busy}
+          currentUser={currentUser}
+          directory={directory}
+          onAdd={(file: File, kind: PhotoKind, caption: string | null) => {
+            const form = new FormData();
+            form.append("file", file);
+            form.append("kind", kind);
+            if (caption) form.append("caption", caption);
+            return act(
+              () => apiRequest(`${jobPath}/photos`, { method: "POST", queue: true, body: form }),
+              "Bilden kunde inte sparas.",
+              "Bilden är sparad.",
+            );
+          }}
+          onRemove={(photo: JobPhoto) =>
+            void act(
+              () => apiRequest(`${jobPath}/photos/${photo.id}`, { method: "DELETE" }),
+              "Kunde inte ta bort bilden.",
+              "Bilden är borttagen.",
+            )
+          }
+        />
+
+      </div>
+
+      <div className="job-column">
+        {mayWork && job.kind !== "phone_support" && (
+          <button
+            type="button"
+            className="button primary huge"
+            disabled={busy}
+            onClick={() => void act(complete, "Kunde inte avsluta arbetsordern.", "Klart! Ordern ligger nu hos kontoret för fakturering.")}
+          >
+            Klar – skicka till fakturering
+          </button>
+        )}
+
+        {job.status === "no_charge" && (
+          <section className="job-card">
+            <h2>Ingen faktura</h2>
+            <p className="job-note">Samtalet var så kort att det inte faktureras.</p>
+            {isOffice && (
               <button
                 type="button"
                 className="button secondary"
-                disabled={busy || text === (job.work_text ?? "")}
+                disabled={busy}
                 onClick={() =>
-                  act(
-                    () => apiRequest(jobPath, { method: "PATCH", body: JSON.stringify({ work_text: text }) }),
-                    "Texten kunde inte sparas.",
-                    "Texten är ändrad. Ändringen är loggad.",
-                  )
+                  void act(() => apiRequest(`${jobPath}/reopen`, { method: "POST" }), "Kunde inte öppna arbetsordern igen.", "Arbetsordern är öppen igen.")
                 }
               >
-                Spara text
+                Öppna igen
               </button>
-              {text !== (job.work_text ?? "") && (
-                <button type="button" className="button ghost" onClick={() => setText(job.work_text ?? "")}>
-                  Ångra
-                </button>
-              )}
-            </div>
-          </>
+            )}
+          </section>
         )}
-      </section>
 
-      <JobCharges
-        charges={detail.charges}
-        pendingIds={projected.pendingCharges}
-        mayAdd={mayCharge}
-        mayRemoveAny={isOffice}
-        busy={busy}
-        currentUser={currentUser}
-        directory={directory}
-        onAdd={(kind: ChargeKind, quantity: number, note: string | null) =>
-          act(
-            () => apiRequest(`${jobPath}/charges`, { method: "POST", queue: true, body: JSON.stringify({ kind, quantity, note }) }),
-            "Kunde inte lägga till raden.",
-            `${CHARGE_LABELS[kind]} ${formatCharge(kind, quantity)} är tillagd.`,
-          )
-        }
-        distanceKm={customer?.distance_km ?? null}
-        onTrip={(km) =>
-          act(
-            () =>
-              apiRequest(`${jobPath}/charges`, {
-                method: "POST",
-                queue: true,
-                body: JSON.stringify({ kind: "service_trip", quantity: Number(km), trip_date: todayIso() }),
-              }),
-            "Kunde inte lägga till servicebilen.",
-            (result) => {
-              const charge = result as JobCharge;
-              if (charge.included) return "Dagens avgift för servicebilen finns redan. Inget mer läggs på.";
-              return charge.kind === "callout"
-                ? "Servicebilen är tillagd med fast avgift för dagen."
-                : `Servicebilen är tillagd med ${formatCharge("mileage", charge.quantity)} fram och tillbaka.`;
-            },
-          )
-        }
-        onRemove={(charge: JobCharge) =>
-          void act(
-            () => apiRequest(`${jobPath}/charges/${charge.id}`, { method: "DELETE" }),
-            "Kunde inte ta bort raden.",
-            `${CHARGE_LABELS[charge.kind]} är borttagen.`,
-          )
-        }
-      />
+        {closed && job.status !== "no_charge" && !projected.pendingClock && (
+          <BillingPanel
+            apiRequest={apiRequest}
+            detail={detail}
+            busy={busy}
+            isOffice={isOffice}
+            canInvoice={canInvoice}
+            currentUser={currentUser}
+            directory={directory}
+            act={act}
+            onCopied={(copied) => {
+              setError(copied ? "" : "Kunde inte kopiera. Markera texten och kopiera själv.");
+              setNotice(copied ? "Underlaget är kopierat. Klistra in det i faktureringen." : "");
+            }}
+          />
+        )}
 
-      {job.status !== "invoiced" && job.status !== "no_charge" && (
-        <JobWaits
-          detail={detail}
-          parts={parts}
-          mayAdd={mayCharge}
-          isOffice={isOffice}
-          busy={busy}
-          onOrderPart={(part, quantity) =>
-            void orderParts([{ part_id: part.id, quantity }], `${formatQuantity(quantity, part.unit)} ${part.name} är upplagd för beställning.`)
-          }
-          onCancelPart={(line) =>
-            void act(
-              () => apiRequest(`${jobPath}/backorders/${line.id}`, { method: "DELETE" }),
-              "Kunde inte avbeställa delen.",
-              `${line.name} är avbeställd.`,
-            )
-          }
-          onHold={(supplier, note) =>
-            act(
-              () => apiRequest(`${jobPath}/invoice-holds`, { method: "POST", body: JSON.stringify({ supplier, note }) }),
-              "Kunde inte spara.",
-              `Fakturan till kunden väntar på ${supplier}.`,
-            )
-          }
-          onRelease={(hold, price) =>
-            act(
-              () =>
-                apiRequest(`${jobPath}/invoice-holds/${hold.id}/release`, {
-                  method: "POST",
-                  body: JSON.stringify(price === null ? {} : { price }),
-                }),
-              "Kunde inte bocka av fakturan.",
-              price === null ? `Fakturan från ${hold.supplier} är avbockad.` : `Fakturan från ${hold.supplier} är avbockad och ligger på underlaget.`,
-            )
-          }
-        />
-      )}
-
-      <JobPhotos
-        apiRequest={apiRequest}
-        photos={detail.photos}
-        pending={projected.pendingPhotos}
-        mayAdd={mayPhotograph}
-        mayRemoveAny={isOffice}
-        busy={busy}
-        currentUser={currentUser}
-        directory={directory}
-        onAdd={(file: File, kind: PhotoKind, caption: string | null) => {
-          const form = new FormData();
-          form.append("file", file);
-          form.append("kind", kind);
-          if (caption) form.append("caption", caption);
-          return act(
-            () => apiRequest(`${jobPath}/photos`, { method: "POST", queue: true, body: form }),
-            "Bilden kunde inte sparas.",
-            "Bilden är sparad.",
-          );
-        }}
-        onRemove={(photo: JobPhoto) =>
-          void act(
-            () => apiRequest(`${jobPath}/photos/${photo.id}`, { method: "DELETE" }),
-            "Kunde inte ta bort bilden.",
-            "Bilden är borttagen.",
-          )
-        }
-      />
-
-      {mayWork && job.kind !== "phone_support" && (
-        <button
-          type="button"
-          className="button primary huge"
-          disabled={busy}
-          onClick={() => void act(complete, "Kunde inte avsluta arbetsordern.", "Klart! Ordern ligger nu hos kontoret för fakturering.")}
-        >
-          Klar – skicka till fakturering
-        </button>
-      )}
-
-      {job.status === "no_charge" && (
-        <section className="job-card">
-          <h2>Ingen faktura</h2>
-          <p className="job-note">Samtalet var så kort att det inte faktureras.</p>
-          {isOffice && (
-            <button
-              type="button"
-              className="button secondary"
-              disabled={busy}
-              onClick={() =>
-                void act(() => apiRequest(`${jobPath}/reopen`, { method: "POST" }), "Kunde inte öppna arbetsordern igen.", "Arbetsordern är öppen igen.")
-              }
-            >
-              Öppna igen
-            </button>
-          )}
-        </section>
-      )}
-
-      {closed && job.status !== "no_charge" && !projected.pendingClock && (
-        <BillingPanel
-          apiRequest={apiRequest}
-          detail={detail}
-          busy={busy}
-          isOffice={isOffice}
-          canInvoice={canInvoice}
-          currentUser={currentUser}
-          directory={directory}
-          act={act}
-          onCopied={(copied) => {
-            setError(copied ? "" : "Kunde inte kopiera. Markera texten och kopiera själv.");
-            setNotice(copied ? "Underlaget är kopierat. Klistra in det i faktureringen." : "");
-          }}
-        />
-      )}
-
-      {/* The customer's copy: what was done, the time and the material, no
-          prices; the technician's job sheet; and both by e-mail. */}
-      <div className="job-actions">
-        <DownloadButton
-          className="button secondary"
-          fetchFile={() => apiRequest(`${jobPath}/service-report.pdf`)}
-          fileName={`servicerapport-${job.order_number}.pdf`}
-        >
-          <FileText size={18} /> Servicerapport (PDF)
-        </DownloadButton>
-        {isOffice && !closed && (
+        {/* The customer's copy: what was done, the time and the material, no
+            prices; the technician's job sheet; and both by e-mail. */}
+        <div className="job-actions">
           <DownloadButton
             className="button secondary"
-            fetchFile={() => apiRequest(`${jobPath}/job-sheet.pdf`)}
-            fileName={`arbetsorder-${job.order_number}.pdf`}
+            fetchFile={() => apiRequest(`${jobPath}/service-report.pdf`)}
+            fileName={`servicerapport-${job.order_number}.pdf`}
           >
-            <FileText size={18} /> Arbetsorder till tekniker (PDF)
+            <FileText size={18} /> Servicerapport (PDF)
           </DownloadButton>
-        )}
-        <EmailDocument
-          apiRequest={apiRequest}
-          jobPath={jobPath}
-          orderNumber={job.order_number}
-          options={emailOptions({
-            status: job.status,
-            mayWork: canWork || isOffice,
-            isOffice,
-            canInvoice,
-            customerEmail: customer?.email ?? "",
-            technicianEmail: technicians?.find((person) => person.id === job.assigned_to)?.email ?? "",
-          })}
-          customer={customer ? { name: customer.name, email: customer.email ?? "" } : null}
-          me={currentUser.email ? { id: currentUser.id, email: currentUser.email } : null}
-        />
+          {isOffice && !closed && (
+            <DownloadButton
+              className="button secondary"
+              fetchFile={() => apiRequest(`${jobPath}/job-sheet.pdf`)}
+              fileName={`arbetsorder-${job.order_number}.pdf`}
+            >
+              <FileText size={18} /> Arbetsorder till tekniker (PDF)
+            </DownloadButton>
+          )}
+          <EmailDocument
+            apiRequest={apiRequest}
+            jobPath={jobPath}
+            orderNumber={job.order_number}
+            options={emailOptions({
+              status: job.status,
+              mayWork: canWork || isOffice,
+              isOffice,
+              canInvoice,
+              customerEmail: customer?.email ?? "",
+              technicianEmail: technicians?.find((person) => person.id === job.assigned_to)?.email ?? "",
+            })}
+            customer={customer ? { name: customer.name, email: customer.email ?? "" } : null}
+            me={currentUser.email ? { id: currentUser.id, email: currentUser.email } : null}
+          />
+        </div>
       </div>
     </div>
   );

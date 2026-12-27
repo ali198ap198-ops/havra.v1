@@ -167,7 +167,7 @@ function MyJobsPage({ apiRequest, currentUser, openJobId: selected, onOpenJob: o
   };
 
   return (
-    <div className="job-page">
+    <div className="job-page my-jobs">
       <div className="job-row spread">
         <h1>Mina jobb</h1>
         <button type="button" className="button ghost" onClick={reload} aria-label="Uppdatera">

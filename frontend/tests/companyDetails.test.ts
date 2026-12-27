@@ -2,11 +2,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { COMPANY_FIELDS, companyForm, companyPayload, type CompanyDetails } from "../src/office/companyDetails.ts";
+import { COMPANY_FIELDS, CONTACT_FIELDS, companyForm, companyPayload, type CompanyDetails } from "../src/office/companyDetails.ts";
 
 const empty: CompanyDetails = {
   legal_name: null, org_number: null, vat_number: null, f_skatt: null, address: null,
   phone: null, email: null, bankgiro: null, payment_terms: null,
+  contact_name: null, contact_phone: null, contact_email: null,
 };
 
 describe("företagsuppgifter", () => {
@@ -20,7 +21,7 @@ describe("företagsuppgifter", () => {
   });
 
   it("shows formats as examples, not real company facts", () => {
-    for (const field of COMPANY_FIELDS) assert.ok(!/\d{6}-\d{4}/.test(field.example), field.key);
+    for (const field of [...COMPANY_FIELDS, ...CONTACT_FIELDS]) assert.ok(!/\d{6}-\d{4}/.test(field.example), field.key);
   });
 });
 
@@ -30,8 +31,12 @@ describe("missing company details", () => {
     const empty = companyForm({
       legal_name: null, org_number: null, vat_number: null, f_skatt: null, address: null,
       phone: null, email: null, bankgiro: null, payment_terms: null,
+      contact_name: null, contact_phone: null, contact_email: null,
     });
     assert.equal(missingCompanyFields(empty), 9);
     assert.equal(missingCompanyFields({ ...empty, legal_name: " AB ", f_skatt: "yes" }), 7);
+    // The contact person is optional, the company's own e-mail is not.
+    assert.equal(missingCompanyFields({ ...empty, contact_name: "Kim" }), 9);
+    assert.equal(missingCompanyFields({ ...empty, email: "a@b.se" }), 8);
   });
 });
