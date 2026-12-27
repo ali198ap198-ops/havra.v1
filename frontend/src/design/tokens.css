@@ -68,31 +68,39 @@
   --shadow-raised: 0 1px 2px rgb(30 41 59 / 0.04), 0 4px 14px rgb(47 98 153 / 0.05);
   --shadow-overlay: 0 16px 40px rgb(30 41 59 / 0.16);
 
+  /* The user's own size on a computer (src/design/size.ts): 1 is compact. */
+  --scale: 1;
+  /* The same for the frame around the page (size.ts, holdFrame). */
+  --frame: var(--scale);
+
   /* Type. Compact on a computer, so more fits and the page is easy to take
      in; larger on phones (below). */
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
-  --text-xs: 0.75rem;
-  --text-sm: 0.8125rem;
-  --text-md: 0.875rem;
-  --text-lg: 1.0625rem;
-  --text-xl: 1.375rem;
+  --text-xs: calc(0.6875rem * var(--scale));
+  --text-sm: calc(0.75rem * var(--scale));
+  --text-md: calc(0.8125rem * var(--scale));
+  --text-lg: calc(0.9375rem * var(--scale));
+  --text-xl: calc(1.1875rem * var(--scale));
 
   /* Size. Controls are compact for a mouse; phones get finger-sized ones. */
-  --tap: 36px;
-  --tap-large: 40px;
-  --tap-huge: 48px;
+  --tap: calc(30px * var(--scale));
+  --tap-large: calc(34px * var(--scale));
+  --tap-huge: calc(38px * var(--scale));
   --radius-sm: 8px;
   --radius-md: 10px;
   --radius-lg: 14px;
   --radius-pill: 999px;
-  --space-1: 4px;
-  --space-2: 6px;
-  --space-3: 10px;
-  --space-4: 14px;
-  --space-5: 20px;
-  --space-6: 28px;
-  --content-width: 1180px;
+  --space-1: calc(4px * var(--scale));
+  --space-2: calc(5px * var(--scale));
+  --space-3: calc(8px * var(--scale));
+  --space-4: calc(11px * var(--scale));
+  --space-5: calc(14px * var(--scale));
+  --space-6: calc(20px * var(--scale));
+  /* A page never gets wider than this, so nothing is stretched out on a
+     large screen or when the browser is zoomed out. */
+  --content-width: calc(1160px * var(--scale));
+  --form-width: calc(640px * var(--scale));
   --reading-width: 680px;
 }
 

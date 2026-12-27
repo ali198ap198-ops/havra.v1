@@ -88,122 +88,124 @@ function MachinesPanel({ apiRequest, canEdit, canPlan, customers, machines, onCh
           Visa arkiverade ({archivedCount})
         </label>
       )}
-      <ul className="registry">
-        {visible.map((m) => {
-          const owner = customerById.get(m.customer_id);
-          const archived = Boolean(m.archived_at);
-          const ownerGone = ownerArchived(m);
-          if (editing === m.id) {
+      <div className="registry-split">
+        <ul className="registry">
+          {visible.map((m) => {
+            const owner = customerById.get(m.customer_id);
+            const archived = Boolean(m.archived_at);
+            const ownerGone = ownerArchived(m);
+            if (editing === m.id) {
+              return (
+                <li key={m.id} className="job-card">
+                  <MachineFields
+                    title={`Ändra ${m.machine_number}`}
+                    initial={machineForm(m)}
+                    customers={owner && !activeCustomers.includes(owner) ? [owner, ...activeCustomers] : activeCustomers}
+                    busy={busy}
+                    submitLabel="Spara ändringar"
+                    onSubmit={(body) =>
+                      send(`/workshop/machines/${m.id}`, "PATCH", body, `${String(body.machine_number)} är sparad.`).then((ok) => {
+                        if (ok) setEditing(null);
+                        return ok;
+                      })
+                    }
+                    onCancel={() => setEditing(null)}
+                  />
+                </li>
+              );
+            }
             return (
-              <li key={m.id} className="job-card">
-                <MachineFields
-                  title={`Ändra ${m.machine_number}`}
-                  initial={machineForm(m)}
-                  customers={owner && !activeCustomers.includes(owner) ? [owner, ...activeCustomers] : activeCustomers}
-                  busy={busy}
-                  submitLabel="Spara ändringar"
-                  onSubmit={(body) =>
-                    send(`/workshop/machines/${m.id}`, "PATCH", body, `${String(body.machine_number)} är sparad.`).then((ok) => {
-                      if (ok) setEditing(null);
-                      return ok;
-                    })
-                  }
-                  onCancel={() => setEditing(null)}
-                />
+              <li key={m.id} className={`job-card${archived || ownerGone ? " archived" : ""}`}>
+                <div className="job-row spread top">
+                  <div className="registry-main">
+                    <strong>
+                      {m.machine_number} · {m.model}
+                      {archived && <span className="archived-tag">Arkiverad</span>}
+                    </strong>
+                    {(m.year || m.registration_number) && (
+                      <span className="job-muted">
+                        {[m.year && `Årsmodell ${m.year}`, m.registration_number && `Reg.nr ${m.registration_number}`]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    )}
+                    <span className="job-muted">
+                      Ägare: {owner ? <Link to={customerPath(owner.id)}>{owner.name}</Link> : "Okänd kund"}
+                      {ownerGone && " (arkiverad kund)"}
+                    </span>
+                    {m.notes && <span className="job-muted">{m.notes}</span>}
+                  </div>
+                  <span className="job-row">
+                    {canPlan && !archived && !ownerGone && (
+                      <button type="button" className="button ghost" onClick={() => onNewJob(m.id)}>
+                        <Plus size={16} /> Arbetsorder
+                      </button>
+                    )}
+                    {canEdit && !archived && (
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={`Ändra ${m.machine_number}`}
+                        disabled={busy}
+                        onClick={() => setEditing(m.id)}
+                      >
+                        <Pencil size={16} />
+                      </button>
+                    )}
+                    {canEdit && (
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={archived ? `Återställ ${m.machine_number}` : `Arkivera ${m.machine_number}`}
+                        title={archived ? (ownerGone ? "Återställ kunden först" : "Återställ") : "Arkivera"}
+                        disabled={busy || (archived && ownerGone)}
+                        onClick={() =>
+                          void send(
+                            `/workshop/machines/${m.id}/${archived ? "restore" : "archive"}`,
+                            "POST",
+                            undefined,
+                            archived
+                              ? `${m.machine_number} är återställd.`
+                              : `${m.machine_number} är arkiverad. Den får inga nya order; historiken finns kvar.`,
+                          )
+                        }
+                      >
+                        {archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
+                      </button>
+                    )}
+                  </span>
+                </div>
               </li>
             );
-          }
-          return (
-            <li key={m.id} className={`job-card${archived || ownerGone ? " archived" : ""}`}>
-              <div className="job-row spread top">
-                <div className="registry-main">
-                  <strong>
-                    {m.machine_number} · {m.model}
-                    {archived && <span className="archived-tag">Arkiverad</span>}
-                  </strong>
-                  {(m.year || m.registration_number) && (
-                    <span className="job-muted">
-                      {[m.year && `Årsmodell ${m.year}`, m.registration_number && `Reg.nr ${m.registration_number}`]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  )}
-                  <span className="job-muted">
-                    Ägare: {owner ? <Link to={customerPath(owner.id)}>{owner.name}</Link> : "Okänd kund"}
-                    {ownerGone && " (arkiverad kund)"}
-                  </span>
-                  {m.notes && <span className="job-muted">{m.notes}</span>}
-                </div>
-                <span className="job-row">
-                  {canPlan && !archived && !ownerGone && (
-                    <button type="button" className="button ghost" onClick={() => onNewJob(m.id)}>
-                      <Plus size={16} /> Arbetsorder
-                    </button>
-                  )}
-                  {canEdit && !archived && (
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={`Ändra ${m.machine_number}`}
-                      disabled={busy}
-                      onClick={() => setEditing(m.id)}
-                    >
-                      <Pencil size={16} />
-                    </button>
-                  )}
-                  {canEdit && (
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={archived ? `Återställ ${m.machine_number}` : `Arkivera ${m.machine_number}`}
-                      title={archived ? (ownerGone ? "Återställ kunden först" : "Återställ") : "Arkivera"}
-                      disabled={busy || (archived && ownerGone)}
-                      onClick={() =>
-                        void send(
-                          `/workshop/machines/${m.id}/${archived ? "restore" : "archive"}`,
-                          "POST",
-                          undefined,
-                          archived
-                            ? `${m.machine_number} är återställd.`
-                            : `${m.machine_number} är arkiverad. Den får inga nya order; historiken finns kvar.`,
-                        )
-                      }
-                    >
-                      {archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
-                    </button>
-                  )}
-                </span>
-              </div>
+          })}
+          {visible.length === 0 && (
+            <li className="job-empty">
+              {search.trim() ? `Ingen maskin matchar "${search.trim()}".` : filterOwner ? "Kunden har inga maskiner." : "Inga maskiner ännu."}
             </li>
-          );
-        })}
-        {visible.length === 0 && (
-          <li className="job-empty">
-            {search.trim() ? `Ingen maskin matchar "${search.trim()}".` : filterOwner ? "Kunden har inga maskiner." : "Inga maskiner ännu."}
-          </li>
+          )}
+        </ul>
+        {canEdit && activeCustomers.length === 0 && (
+          <p className="job-note">
+            Lägg först till en kund under <Link to={PATHS.registry}>Kunder</Link>, sedan maskinen. Har ni en lista med
+            maskiner och ägare? <Link to={`${PATHS.setup}?lista=machines`}>Läs in den</Link> så läggs kunderna till samtidigt.
+          </p>
         )}
-      </ul>
-      {canEdit && activeCustomers.length === 0 && (
-        <p className="job-note">
-          Lägg först till en kund under <Link to={PATHS.registry}>Kunder</Link>, sedan maskinen. Har ni en lista med
-          maskiner och ägare? <Link to={`${PATHS.setup}?lista=machines`}>Läs in den</Link> så läggs kunderna till samtidigt.
-        </p>
-      )}
 
-      {canEdit && activeCustomers.length > 0 && (
-        <div className="job-card">
-          <MachineFields
-            key={ownerFilter}
-            title="Nytt maskinkort"
-            initial={{ ...EMPTY_MACHINE_FORM, customer_id: filterOwner && !filterOwner.archived_at ? filterOwner.id : "" }}
-            customers={activeCustomers}
-            busy={busy}
-            submitLabel="Spara maskinkort"
-            resetAfterSave
-            onSubmit={(body) => send("/workshop/machines", "POST", body, `${String(body.machine_number)} är tillagd.`)}
-          />
-        </div>
-      )}
+        {canEdit && activeCustomers.length > 0 && (
+          <div className="job-card registry-new">
+            <MachineFields
+              key={ownerFilter}
+              title="Nytt maskinkort"
+              initial={{ ...EMPTY_MACHINE_FORM, customer_id: filterOwner && !filterOwner.archived_at ? filterOwner.id : "" }}
+              customers={activeCustomers}
+              busy={busy}
+              submitLabel="Spara maskinkort"
+              resetAfterSave
+              onSubmit={(body) => send("/workshop/machines", "POST", body, `${String(body.machine_number)} är tillagd.`)}
+            />
+          </div>
+        )}
+      </div>
     </>
   );
 }

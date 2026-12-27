@@ -37,6 +37,7 @@ def test_the_office_mails_the_invoice_basis_to_the_customer(shop, outbox):
     order = finished_job(as_, users, machine_id=machine["id"])
     ok(as_("office").put("/workshop/company-details", json={
         "legal_name": "Mejlverkstan AB", "email": "faktura@mejlverkstan.example", "phone": "010-123 45 67",
+        "contact_name": "Kim Exempel",
     }))
     sent = ok(as_("office").post(f"/workshop/work-orders/{order['id']}/email", json={
         "document": "invoice_basis", "to": ["Ekonomi@Kund.example", "ekonomi@kund.example"],
@@ -50,6 +51,7 @@ def test_the_office_mails_the_invoice_basis_to_the_customer(shop, outbox):
     assert message["Reply-To"] == "faktura@mejlverkstan.example"
     body = message.get_body().get_content()
     assert "Fakturan skickas separat" in body and "010-123 45 67" in body
+    assert "Kontakt: Kim Exempel" in body
     [(name, content)] = attachments(message)
     assert name == f"fakturaunderlag-{order['order_number']}.pdf"
     assert content.startswith(b"%PDF-")

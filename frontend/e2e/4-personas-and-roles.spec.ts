@@ -129,9 +129,10 @@ test('kontoret ser fakturakontrollen och företagsuppgifterna innan kunden får 
   // Seller details: empty fields are flagged, never made up.
   // The old address of the prices leads to Företaget.
   await page.goto('/priser')
-  await expect(page).toHaveURL('/foretaget')
+  await expect(page).toHaveURL('/installningar/foretaget')
   await expect(page.getByText(/9 uppgifter saknas på kundens PDF/)).toBeVisible()
   await page.getByLabel('Bolagsnamn').fill('Demoverkstad i Exempelby AB')
+  await page.getByLabel('Kontaktperson', { exact: true }).fill('Kim Exempel')
   await page.getByLabel('Timpris (kr/h)').fill('925')
   await page.getByLabel('Välj logga').setInputFiles({
     name: 'logga.png',
@@ -144,8 +145,9 @@ test('kontoret ser fakturakontrollen och företagsuppgifterna innan kunden får 
   await page.getByRole('button', { name: 'Spara', exact: true }).click()
   await expect(page.getByText(/^Sparat\./)).toBeVisible()
   await expect(page.getByText(/8 uppgifter saknas/)).toBeVisible()
-  const company = await apiGet<{ legal_name: string; logo_version: string | null }>('kontor@demo.se', '/workshop/company-details')
+  const company = await apiGet<{ legal_name: string; contact_name: string | null; logo_version: string | null }>('kontor@demo.se', '/workshop/company-details')
   expect(company.legal_name).toBe('Demoverkstad i Exempelby AB')
+  expect(company.contact_name).toBe('Kim Exempel')
   expect(company.logo_version).not.toBeNull()
   expect((await apiGet<{ hourly_rate: string }>('kontor@demo.se', '/workshop/prices')).hourly_rate).toBe('925.00')
 

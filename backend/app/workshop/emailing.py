@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.audit.service import AuditAction, record
 from app.security.models import UserDB
 from app.security.permissions import Permission, has_permission
-from app.workshop import documents, mail
+from app.workshop import billing, documents, mail
 from app.workshop.common import commit, get_work_order
 from app.workshop.dependencies import WorkshopActor
 from app.workshop.models import WorkOrderDB
@@ -46,6 +46,9 @@ def _company(db: Session, tenant_id: uuid.UUID) -> tuple[str, dict]:
 
 def _signature(name: str, details: dict) -> str:
     lines = [name] + [value for value in (details.get("phone"), details.get("email")) if value]
+    contact = billing.contact_line(details)
+    if contact:
+        lines.append(contact)
     return "\n".join(lines)
 
 

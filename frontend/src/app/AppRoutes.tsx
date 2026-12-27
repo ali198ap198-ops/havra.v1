@@ -4,7 +4,8 @@ import { useApiClient } from "../api/query";
 import { WORKSHOP_ROLES, canManageDocuments, canManageFeedback, canManageUsers, canViewAuditLog, canUseAiAssistant, hasOwnJobs, worksInTheField } from "../shared/roles";
 import type { AppUser } from "../shared/types";
 import Layout from "./Layout";
-import { PATHS, maySetUp, mayOpenOfficeView, myJobPath, startPath, warehousePath, warehouseTab, type OfficeView } from "./navigation";
+import { isComputer } from "../design/size";
+import { PATHS, SETTINGS_PATHS, maySetUp, mayOpenOfficeView, myJobPath, settingsFor, startPath, warehousePath, warehouseTab, type OfficeView } from "./navigation";
 
 // Each area is loaded when it is first opened, so a phone downloads only
 // what its user's pages need.
@@ -17,6 +18,7 @@ const MyJobsPage = lazy(() => import("../field/MyJobsPage"));
 const PhoneCallPage = lazy(() => import("../field/PhoneCallPage"));
 const OfficePage = lazy(() => import("../office/OfficePage"));
 const WarehousePage = lazy(() => import("../warehouse/WarehousePage"));
+const SettingsPage = lazy(() => import("../settings/SettingsPage"));
 const SetupImportPage = lazy(() => import("../setup/SetupImportPage"));
 
 type Props = { user: AppUser; onLogout: () => void };
@@ -60,6 +62,16 @@ function SetupRoute({ user }: { user: AppUser }) {
   return <SetupImportPage apiRequest={request} role={user.role} />;
 }
 
+function SettingsRoute({ user }: { user: AppUser }) {
+  const { request } = useApiClient();
+  const sections = settingsFor(user.role, isComputer());
+  const { pathname } = useLocation();
+  const section = sections.find((each) => SETTINGS_PATHS[each] === pathname);
+  if (section) return <SettingsPage apiRequest={request} currentUser={user} sections={sections} section={section} />;
+  if (pathname === PATHS.settings && sections[0]) return <Navigate to={SETTINGS_PATHS[sections[0]]} replace />;
+  return <NotFound user={user} />;
+}
+
 function WarehouseRoute({ user }: { user: AppUser }) {
   const { request } = useApiClient();
   const navigate = useNavigate();
@@ -96,7 +108,8 @@ function AppRoutes({ user, onLogout }: Props) {
         <Route path="schema" element={only(office, <OfficeRoute user={user} view="schedule" />)} />
         <Route path="kunder/:customerId?" element={only(office, <OfficeRoute user={user} view="registry" />)} />
         <Route path="maskiner" element={only(office, <OfficeRoute user={user} view="machines" />)} />
-        <Route path="foretaget" element={only(office, <OfficeRoute user={user} view="company" />)} />
+        {/* The company moved to Inställningar; its old addresses still work. */}
+        <Route path="foretaget" element={only(office, <Navigate to={PATHS.company} replace />)} />
         <Route path="priser" element={only(office, <Navigate to={PATHS.company} replace />)} />
         <Route path="pyramid/:section?" element={only(office, <OfficeRoute user={user} view="pyramid" />)} />
 
@@ -108,6 +121,8 @@ function AppRoutes({ user, onLogout }: Props) {
         <Route path="anvandare" element={only(canManageUsers(user.role), <UsersPage currentUser={user} />)} />
         <Route path="andringslogg" element={only(canViewAuditLog(user.role), <AuditLogPage />)} />
         <Route path="feedback" element={only(canManageFeedback(user.role), <FeedbackPage role={user.role} />)} />
+
+        <Route path="installningar/:section?" element={only(true, <SettingsRoute user={user} />)} />
 
         <Route path="*" element={<NotFound user={user} />} />
       </Route>
