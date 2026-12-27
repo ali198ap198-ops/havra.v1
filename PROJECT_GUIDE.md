@@ -1026,6 +1026,10 @@ after login) and gets the error above.
     controls and 13 px text (`tokens.css`), and `desktop.css` (loaded last,
     only for a mouse and a window of at least 1000 px) puts lists on one
     line per row and cards side by side. Check a layout change in both.
+  - The user chooses the size on a computer under "Inställningar" in the
+    menu (`design/size.ts`, 90–150 %, kept in `localStorage`): it sets
+    `--scale`, which the sizes in `tokens.css` and `desktop.css` are
+    multiplied by. Give new fixed widths there the same factor.
   - `base.css` (reset, text, fields, a button without a class) and
     `components.css` (page and section headings, cards, notices, buttons:
     `button primary`, `secondary`, `ghost`, `danger`, `big`, `huge`;

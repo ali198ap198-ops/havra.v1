@@ -16,7 +16,7 @@
 @media (min-width: 1000px) and (pointer: fine) {
   /* Frame */
   .sidebar {
-    width: 204px;
+    width: calc(204px * var(--scale));
   }
 
   .sidebar.closed {
@@ -90,18 +90,18 @@
 
   .job-field input[type="checkbox"],
   .job-field input[type="radio"] {
-    width: 16px;
-    min-height: 16px;
+    width: calc(16px * var(--scale));
+    min-height: calc(16px * var(--scale));
   }
 
   textarea,
   .job-field textarea,
   .work-text {
-    min-height: 60px;
+    min-height: calc(60px * var(--scale));
   }
 
   .form-grid {
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(calc(200px * var(--scale)), 1fr));
     gap: var(--space-3) var(--space-4);
   }
 
@@ -134,7 +134,7 @@
   }
 
   .office-head > .job-row {
-    flex: 0 0 170px;
+    flex: 0 0 calc(170px * var(--scale));
   }
 
   .office-head > .segmented {
@@ -160,7 +160,7 @@
   }
 
   .job-list-item {
-    min-height: 34px;
+    min-height: calc(34px * var(--scale));
     padding: var(--space-2) var(--space-4);
     border-radius: var(--radius-md);
   }
@@ -181,7 +181,7 @@
   /* Mina jobb: the cards side by side. */
   .my-jobs .job-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(calc(340px * var(--scale)), 1fr));
     gap: var(--space-3);
   }
 
@@ -243,7 +243,7 @@
 
   .contact-link {
     display: inline-flex;
-    min-height: 24px;
+    min-height: calc(24px * var(--scale));
     margin-right: var(--space-5);
   }
 
@@ -256,7 +256,7 @@
   .sessions summary,
   .machine-history summary,
   .order-edit summary {
-    min-height: 26px;
+    min-height: calc(26px * var(--scale));
     margin-top: 0;
   }
 
@@ -271,7 +271,7 @@
   }
 
   .clock {
-    font-size: 26px;
+    font-size: calc(26px * var(--scale));
     line-height: 1.2;
   }
 
@@ -297,7 +297,7 @@
   /* Machines: the list to the left, the new card beside it. */
   .registry-split {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-columns: minmax(0, 1fr) calc(340px * var(--scale));
     align-items: start;
     gap: var(--space-4);
   }
@@ -312,7 +312,7 @@
   }
 
   .registry-new .job-field.grow {
-    flex-basis: 110px;
+    flex-basis: calc(110px * var(--scale));
   }
 
   .registry {
@@ -344,7 +344,7 @@
   }
 
   .customer-facts {
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(calc(180px * var(--scale)), 1fr));
     margin-top: var(--space-3);
   }
 
@@ -354,8 +354,8 @@
   }
 
   .logo-preview {
-    width: 160px;
-    height: 60px;
+    width: calc(160px * var(--scale));
+    height: calc(60px * var(--scale));
     padding: var(--space-2);
   }
 
@@ -365,7 +365,7 @@
   }
 
   .erp-mapping {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(calc(150px * var(--scale)), 1fr));
     gap: var(--space-2) var(--space-3);
     padding: var(--space-2) var(--space-4) var(--space-3);
   }
@@ -441,7 +441,7 @@
   }
 
   .panel-form-grid {
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(calc(190px * var(--scale)), 1fr));
     gap: var(--space-3) var(--space-4);
   }
 
@@ -475,7 +475,7 @@
   }
 
   .workshop-search {
-    width: 340px;
+    width: calc(340px * var(--scale));
     max-width: 100%;
   }
 
@@ -497,7 +497,7 @@
   /* Buttons in a table row are what makes the row high. */
   .workshop-page .row-actions button,
   .row-actions button {
-    min-height: 26px;
+    min-height: calc(26px * var(--scale));
     padding: 0 var(--space-3);
   }
 
@@ -587,7 +587,7 @@
   }
 
   .count-step {
-    width: 34px;
+    width: calc(34px * var(--scale));
   }
 
   .checkbox-label.checkbox-label {

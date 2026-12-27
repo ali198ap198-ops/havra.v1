@@ -1,11 +1,12 @@
 import { Suspense, lazy, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { CircleHelp, Sparkles, X, ClipboardList, Ellipsis, FileText, FileUp, History, Inbox, LogOut, Menu, MessageSquare, MessageSquarePlus, Monitor, Moon, Package, Sun, Users, Wrench, type LucideIcon } from "lucide-react";
+import { CircleHelp, Sparkles, X, ClipboardList, Ellipsis, FileText, FileUp, History, Inbox, LogOut, Menu, MessageSquare, MessageSquarePlus, Monitor, Moon, Package, Settings, Sun, Users, Wrench, type LucideIcon } from "lucide-react";
 import { THEME_LABELS, applyTheme, nextTheme, readTheme, type ThemeChoice } from "../design/theme";
 import { useOffline } from "../offline/OfflineContext";
 import SyncStatus from "../offline/SyncStatus";
 import UpdateBanner from "./UpdateBanner";
 import HelpPanel from "./HelpPanel";
+import SettingsPanel from "./SettingsPanel";
 import FeedbackDialog from "../feedback/FeedbackDialog";
 import { useApiQuery } from "../api/query";
 import { helpSeen, markHelpSeen } from "./help";
@@ -58,6 +59,7 @@ type Props = {
 function Layout({ user, onLogout }: Props) {
   const [sidebarOpen, setSidebarOpen] = useState(() => !isNarrowScreen());
   const [helpOpen, setHelpOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   // Administrators see in the menu how much feedback waits.
   const waitingFeedback = useApiQuery<{ new: number }>(canManageFeedback(user.role) ? "/feedback/count" : null).data?.new ?? 0;
@@ -128,6 +130,10 @@ function Layout({ user, onLogout }: Props) {
           )}
         </nav>
         <div className="sidebar-bottom">
+          <button type="button" className="nav-item settings-item" onClick={() => setSettingsOpen(true)}>
+            <Settings size={20} aria-hidden="true" />
+            <span>Inställningar</span>
+          </button>
           <button
             type="button"
             className="nav-item"
@@ -289,6 +295,7 @@ function Layout({ user, onLogout }: Props) {
           }}
         />
       )}
+      {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
       {feedbackOpen && <FeedbackDialog role={user.role} onClose={() => setFeedbackOpen(false)} />}
 
       {/* Phones: the pages as tabs at the bottom, within thumb's reach. */}

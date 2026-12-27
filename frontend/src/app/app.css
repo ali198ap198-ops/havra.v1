@@ -682,3 +682,52 @@
 .login-signup a {
   font-weight: 700;
 }
+
+/* Inställningar (SettingsPanel): the app shows through, so the size can be
+   seen while it is chosen. The panel keeps its place and padding, so the
+   slider stays under the pointer. */
+.settings-backdrop {
+  background: transparent;
+}
+
+.settings-panel {
+  max-width: 420px;
+  padding: 20px;
+  border: 1px solid var(--color-line);
+}
+
+.size-slider {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.size-slider > span {
+  display: flex;
+  justify-content: space-between;
+}
+
+.size-slider output {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.size-slider input {
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  accent-color: var(--color-accent);
+  cursor: ew-resize;
+}
+
+.size-ends {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* Phones and touch screens have their own sizes (tokens.css). */
+@media (max-width: 700px), (pointer: coarse) {
+  .settings-item {
+    display: none;
+  }
+}
