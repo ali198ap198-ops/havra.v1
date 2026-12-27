@@ -186,7 +186,7 @@ function EmailDocument({ apiRequest, jobPath, orderNumber, options, customer, me
         />
       </label>
       <p className="job-note">
-        {emailDocumentText(kind)} {orderNumber} skickas som PDF. Svar på mejlet går till företagets e-post under Företaget.
+        {emailDocumentText(kind)} {orderNumber} skickas som PDF. Svar på mejlet går till företagets e-post, som står under Inställningar.
       </p>
       {error && <p className="job-error">{error}</p>}
       <div className="job-row">

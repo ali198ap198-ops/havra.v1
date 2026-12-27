@@ -15,6 +15,7 @@ import {
   navigationFor,
   pyramidPath,
   pyramidSection,
+  settingsFor,
   startPath,
   warehousePath,
   warehouseTab,
@@ -92,7 +93,15 @@ describe("addresses", () => {
     assert.equal(mayOpenOfficeView("viewer", "pyramid"), false);
     assert.equal(mayOpenOfficeView("office", "pyramid"), true);
     assert.equal(mayOpenOfficeView("office", "new"), true);
-    assert.deepEqual(Object.values(OFFICE_PATHS), ["/arbetsordrar", "/schema", "/arbetsordrar/ny", "/kunder", "/maskiner", "/foretaget", "/pyramid"]);
+    assert.deepEqual(Object.values(OFFICE_PATHS), ["/arbetsordrar", "/schema", "/arbetsordrar/ny", "/kunder", "/maskiner", "/pyramid"]);
+  });
+
+  it("shows the company to the office and the size on a computer only", () => {
+    assert.deepEqual(settingsFor("office", true), ["size", "company"]);
+    assert.deepEqual(settingsFor("customer_admin", false), ["company"]);
+    assert.deepEqual(settingsFor("technician", true), ["size"]);
+    assert.deepEqual(settingsFor("technician", false), []);
+    assert.deepEqual(settingsFor("platform_admin", true), ["size"]);
   });
 
   it("gives every warehouse tab and Pyramid section an address that leads back to it", () => {

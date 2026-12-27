@@ -5,7 +5,7 @@ import type { ApiRequest, WorkshopUser } from "../shared/types";
 import { buildUserDirectory, byUserLabel, EMPTY_USER_DIRECTORY, type UserDirectory } from "../shared/utils";
 import { pricesForm, pricesPayload, rulesForm, rulesPayload, type PricesForm, type RulesForm } from "./billingLogic";
 import CampaignsCard from "./CampaignsCard";
-import { COMPANY_FIELDS, companyForm, companyPayload, missingCompanyFields, type CompanyDetails, type CompanyForm } from "./companyDetails";
+import { COMPANY_FIELDS, CONTACT_FIELDS, companyForm, companyPayload, missingCompanyFields, type CompanyDetails, type CompanyForm } from "./companyDetails";
 import type { Person, Prices } from "../shared/jobTypes";
 
 type Props = {
@@ -162,6 +162,19 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
     }
   }
 
+  const textField = (field: (typeof COMPANY_FIELDS)[number]) => (
+    <label key={field.key} className="job-field">
+      <span>{field.label}</span>
+      <input
+        value={company[field.key]}
+        placeholder={`T.ex. ${field.example}`}
+        maxLength={field.max}
+        readOnly={!canEdit}
+        onChange={(event) => setCompany({ ...company, [field.key]: event.target.value })}
+      />
+    </label>
+  );
+
   return (
     <div className="company-page">
     <form className="company-page" onSubmit={(event) => void submit(event)}>
@@ -200,6 +213,15 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
       </section>
 
       <section className="job-card job-form">
+        <h2>Kontakt</h2>
+        <p className="job-note">
+          Så når kunden er, och vem kunden ska fråga efter. Står på kundens PDF och i mejlen från appen. Svar på mejlen går till
+          företagets e-post.
+        </p>
+        <div className="form-grid">{CONTACT_FIELDS.map(textField)}</div>
+      </section>
+
+      <section className="job-card job-form">
         <h2>Företagsuppgifter</h2>
         <p className="job-note">
           Står längst ned på servicerapporter och fakturaunderlag. Det som saknas skrivs ut som [FYLL I: ...], så det aldrig
@@ -211,18 +233,7 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
           <p className="job-note ok">Allt som ska stå på kundens PDF är ifyllt.</p>
         )}
         <div className="form-grid">
-          {COMPANY_FIELDS.map((field) => (
-            <label key={field.key} className="job-field">
-              <span>{field.label}</span>
-              <input
-                value={company[field.key]}
-                placeholder={`T.ex. ${field.example}`}
-                maxLength={field.max}
-                readOnly={!canEdit}
-                onChange={(event) => setCompany({ ...company, [field.key]: event.target.value })}
-              />
-            </label>
-          ))}
+          {COMPANY_FIELDS.map(textField)}
           <label className="job-field">
             <span>F-skatt</span>
             <select

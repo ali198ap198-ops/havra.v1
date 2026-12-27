@@ -410,6 +410,8 @@ def test_missing_company_details_are_easy_to_find_placeholders(shop, storage):
         for placeholder in ("[FYLL I: ORG.NR]", "[FYLL I: MOMSREG.NR]", "[FYLL I: F-SKATT]", "[FYLL I: BANKGIRO]",
                             "[FYLL I: ADRESS]", "[FYLL I: TELEFON]", "[FYLL I: E-POST]"):
             assert placeholder in text, (kind, placeholder)
+        # The contact is optional: nothing is printed until it is given.
+        assert "Kontakt:" not in text
 
 
 def test_the_seller_is_printed_as_the_office_saved_it(shop, storage):
@@ -417,13 +419,14 @@ def test_the_seller_is_printed_as_the_office_saved_it(shop, storage):
     _, _, _, order = job_with_everything(as_, users, storage)
     details = {"legal_name": "Testverkstan AB", "org_number": "559999-0001", "vat_number": "SE559999000101",
                "f_skatt": True, "address": "Verkstadsgatan 1, 123 45 Ort", "phone": "010-000 00 00",
-               "email": "faktura@example.se", "bankgiro": "000-0000", "payment_terms": "30 dagar netto"}
+               "email": "faktura@example.se", "bankgiro": "000-0000", "payment_terms": "30 dagar netto",
+               "contact_name": "Kim Exempel", "contact_phone": "070-000 00 00", "contact_email": None}
     saved = ok(as_("office").put("/workshop/company-details", json=details))
     assert saved == {**details, "logo_version": None}
     assert as_("tech").put("/workshop/company-details", json=details).status_code == 403
     text = plain(pdf_text(as_("admin").get(f"/workshop/work-orders/{order['id']}/invoice-basis.pdf")))
     for expected in ("Testverkstan AB", "Org.nr 559999-0001", "Momsreg.nr SE559999000101", "Godkänd för F-skatt",
-                     "Bankgiro 000-0000", "BETALNINGSVILLKOR 30 dagar netto"):
+                     "Bankgiro 000-0000", "BETALNINGSVILLKOR 30 dagar netto", "Kontakt: Kim Exempel · 070-000 00 00"):
         assert expected in text, expected
     assert "[FYLL I" not in text
     assert audit(as_, "company_details.changed")

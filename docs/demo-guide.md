@@ -177,7 +177,7 @@ kontoret får ett färdigt underlag i stället för en lapp.
 - **Kampanj:** öppna en order som `kontor@demo.se` och tryck
   "Vinterkampanj 10 %". Rabatten går på både timmar och artiklar. Har kunden
   en högre rabatt på artiklar gäller den. Kampanjer läggs upp under
-  Företaget.
+  Inställningar › Företaget.
 - **Servicebil:** öppna 1001 som `patrik@demo.se` och tryck "Servicebil"
   under Restid och resor. Trycker man en gång till samma dag läggs inget
   mer på. Saknas avståndet till kunden (Bygg & Mark) frågar appen en gång
@@ -272,7 +272,7 @@ Som `admin@demo.se`:
   En avaktiverad användare loggas ut överallt.
 - **Ändringslogg:** vem som har ändrat användare, priser, underlag,
   fakturerat och godkänt, och när.
-- **Arbetsordrar › Företaget:** loggan, företagsuppgifterna och priserna,
+- **Inställningar › Företaget:** loggan, företagsuppgifterna och priserna,
   sparade med en knapp. Ett pris på ordern går före kundens, och kundens
   före företagets.
 - **Arbetsordrar › Schema** (`kontor@demo.se`): veckan med en rad per

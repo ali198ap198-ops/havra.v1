@@ -119,7 +119,7 @@ function CustomersPanel({ apiRequest, canEdit, canPlan, customers, machines, job
           Visa arkiverade ({archivedCount})
         </label>
       )}
-      <ul className="job-list customer-list">
+      <ul className="job-list job-lines customer-list">
         {visible.map((c) => {
           const archived = Boolean(c.archived_at);
           const town = townOf(c.address);
