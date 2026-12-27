@@ -8,7 +8,12 @@ A price comes, first found first:
   for the kind (travel time at the order's hourly rate when the company
   has no travel rate; call-outs and mileage unpriced when it has no price);
 - a part: the office's price on the order, else the part's sales price,
-  less the customer's discount on parts.
+  less the customer's discount on parts;
+- another company's work (external): the price the office gave the row.
+
+An order's campaign takes its percent off the labour and/or the parts. On
+parts the customer gets the larger of the campaign's and their own
+discount, never both. Travel and external work are never discounted.
 
 The company's prices are its workshop_settings row, else the defaults from
 the configuration. The basis is computed while the order is open or waits
@@ -33,6 +38,7 @@ from app.core.config import settings
 from app.security.models import UserDB
 from app.workshop.common import commit, conflict, now
 from app.workshop.models import (
+    CampaignDB,
     CustomerDB,
     InvoiceBasisDB,
     InvoiceBasisLineDB,
@@ -53,17 +59,19 @@ LINE_TEXT = {
     "travel_time": "Restid",
     "callout": "Framkörning",
     "mileage": "Milersättning",
+    "external": "Legoarbete",
 }
-LINE_UNIT = {"labor": "h", "travel_time": "h", "callout": "st", "mileage": "km"}
+LINE_UNIT = {"labor": "h", "travel_time": "h", "callout": "st", "mileage": "km", "external": "st"}
 
 # The categories of the invoice basis, in the order they are shown: the
-# work, travel (restid, framkörning, mil) and material (the parts used).
-CATEGORY_TEXT = {"labor": "Arbete", "travel": "Resor", "material": "Material"}
+# work, other companies' work, travel (restid, framkörning, mil) and
+# material (the parts used).
+CATEGORY_TEXT = {"labor": "Arbete", "external": "Legoarbete", "travel": "Resor", "material": "Material"}
 
 
 def line_category(kind: str) -> str:
-    if kind == "labor":
-        return "labor"
+    if kind in ("labor", "external"):
+        return kind
     if kind == "part":
         return "material"
     return "travel"
@@ -92,13 +100,18 @@ def _decimal(value: float | None) -> Decimal | None:
 
 @dataclass(frozen=True)
 class Prices:
-    """The company's prices, excluding VAT, and its VAT rate."""
+    """The company's prices, excluding VAT, its VAT rate and its rules
+    (described in WorkshopSettingsDB)."""
 
     hourly_rate: Decimal
     travel_rate: Decimal | None
     callout_fee: Decimal | None
     mileage_rate: Decimal | None
     vat_percent: Decimal
+    callout_radius_km: Decimal = Decimal("50")
+    parts_markup_percent: Decimal | None = None
+    free_support_minutes: int = 10
+    auto_start_clock: bool = True
     # False while the company uses the defaults from the configuration.
     configured: bool = False
     updated_at: datetime | None = None
@@ -110,7 +123,8 @@ def company_prices(db: Session, tenant_id: uuid.UUID) -> Prices:
     if row is not None:
         return Prices(
             hourly_rate=row.hourly_rate, travel_rate=row.travel_rate, callout_fee=row.callout_fee,
-            mileage_rate=row.mileage_rate, vat_percent=row.vat_percent, configured=True,
+            mileage_rate=row.mileage_rate, vat_percent=row.vat_percent,
+            **{field: getattr(row, field) for field in RULE_FIELDS}, configured=True,
             updated_at=row.updated_at, updated_by=row.updated_by,
         )
     return Prices(
@@ -137,6 +151,8 @@ def charge_price(charge: WorkOrderChargeDB, prices: Prices, hourly_rate: Decimal
         return charge.unit_price
     if charge.kind == "travel_time":
         return prices.travel_rate if prices.travel_rate is not None else hourly_rate
+    if charge.kind == "external":
+        return None
     return prices.callout_fee if charge.kind == "callout" else prices.mileage_rate
 
 
@@ -151,6 +167,7 @@ def charge_rows(charges: list[WorkOrderChargeDB], prices: Prices, hourly_rate: D
             "note": charge.note,
             "user_id": charge.user_id,
             "created_at": charge.created_at,
+            "trip_date": charge.trip_date,
             "unit_price": price,
             "price_adjusted": charge.unit_price is not None,
             "amount": None if price is None else money(price * charge.quantity),
@@ -162,7 +179,10 @@ def machine_and_customer(
     db: Session, tenant_id: uuid.UUID, work_order: WorkOrderDB,
 ) -> tuple[MachineDB | None, CustomerDB | None]:
     if work_order.machine_id is None:
-        return None, None
+        # A support call is for a customer, not a machine.
+        return None, db.scalar(
+            select(CustomerDB).where(CustomerDB.id == work_order.customer_id, CustomerDB.tenant_id == tenant_id)
+        ) if work_order.customer_id is not None else None
     machine = db.scalar(
         select(MachineDB).where(MachineDB.id == work_order.machine_id, MachineDB.tenant_id == tenant_id)
     )
@@ -185,6 +205,18 @@ def part_prices(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -> 
     }
 
 
+def order_campaign(db: Session, tenant_id: uuid.UUID, work_order: WorkOrderDB) -> CampaignDB | None:
+    if work_order.campaign_id is None:
+        return None
+    return db.scalar(
+        select(CampaignDB).where(CampaignDB.id == work_order.campaign_id, CampaignDB.tenant_id == tenant_id)
+    )
+
+
+def discounted(amount: Decimal, percent: Decimal) -> Decimal:
+    return money(amount * (HUNDRED - percent) / HUNDRED)
+
+
 def compute_basis(
     *,
     prices: Prices,
@@ -194,16 +226,20 @@ def compute_basis(
     customer: CustomerDB | None,
     charges: list[dict],
     lines: list[dict],
+    campaign: CampaignDB | None = None,
 ) -> dict:
     """The invoice basis as it stands: the labour, each travel row (in the
     order they were added) and each part (as `lines` lists them, with the
-    office's price already applied), with the customer's discount on parts
-    and VAT."""
+    office's price already applied), with the customer's or the campaign's
+    discount and VAT."""
     discount = customer.parts_discount_percent if customer is not None else Decimal("0")
+    if campaign is not None and campaign.on_parts:
+        discount = max(discount, campaign.percent)
+    labor_discount = campaign.percent if campaign is not None and campaign.on_labor else Decimal("0")
     rows = [{
         "kind": "labor", "ref_id": None, "article_number": None, "description": LINE_TEXT["labor"],
         "quantity": hours, "unit": LINE_UNIT["labor"], "unit_price": hourly_rate,
-        "discount_percent": Decimal("0"), "amount": money(hours * hourly_rate),
+        "discount_percent": labor_discount, "amount": discounted(hours * hourly_rate, labor_discount),
         "price_adjusted": rate_source == "order",
     }]
     for charge in charges:
@@ -220,7 +256,7 @@ def compute_basis(
             "kind": "part", "ref_id": line["part_id"], "article_number": line["article_number"],
             "description": line["name"], "quantity": line["quantity"], "unit": line["unit"],
             "unit_price": line["unit_price"], "discount_percent": discount,
-            "amount": money(gross * (HUNDRED - discount) / HUNDRED),
+            "amount": discounted(gross, discount),
             "price_adjusted": line["price_adjusted"],
         })
     net = sum((row["amount"] for row in rows if row["amount"] is not None), Decimal("0"))
@@ -234,6 +270,7 @@ def compute_basis(
         "hourly_rate": hourly_rate,
         "rate_source": rate_source,
         "parts_discount_percent": discount,
+        "labor_discount_percent": labor_discount,
         "vat_percent": prices.vat_percent,
         "net_amount": money(net),
         "vat_amount": vat,
@@ -267,6 +304,7 @@ def frozen_basis(basis: InvoiceBasisDB) -> dict:
         "hourly_rate": labor.unit_price if labor is not None else Decimal("0"),
         "rate_source": "frozen",
         "parts_discount_percent": parts[0].discount_percent if parts else Decimal("0"),
+        "labor_discount_percent": labor.discount_percent if labor is not None else Decimal("0"),
         "vat_percent": basis.vat_percent,
         "net_amount": basis.net_amount,
         "vat_amount": basis.vat_amount,
@@ -329,7 +367,7 @@ def person_name(email: str) -> str:
     return " ".join(word[:1].upper() + word[1:].lower() for word in words)
 
 
-def _local_day(moment: datetime | None) -> date | None:
+def local_day(moment: datetime | None) -> date | None:
     return moment.astimezone(ZoneInfo(settings.WORKSHOP_TIMEZONE)).date() if moment else None
 
 
@@ -349,9 +387,9 @@ def work_facts(db: Session, tenant_id: uuid.UUID, work_order: WorkOrderDB) -> di
         customer = db.scalar(
             select(CustomerDB).where(CustomerDB.id == frozen.customer_id, CustomerDB.tenant_id == tenant_id)
         ) if frozen.customer_id is not None else None
-    days = sorted({_local_day(session.started_at) for session in work_order.sessions if session.started_at})
+    days = sorted({local_day(session.started_at) for session in work_order.sessions if session.started_at})
     if not days and work_order.completed_at is not None:
-        days = [_local_day(work_order.completed_at)]
+        days = [local_day(work_order.completed_at)]
     # The technicians in the order they first worked on it, then whoever
     # marked it done.
     user_ids: list[uuid.UUID] = []
@@ -394,6 +432,9 @@ def basis_of(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -> Inv
     )
 
 
+# Rules a caller that only knows the prices leaves out; they change only
+# when they are sent.
+RULE_FIELDS = ("callout_radius_km", "parts_markup_percent", "free_support_minutes", "auto_start_clock")
 PRICE_FIELDS = ("hourly_rate", "travel_rate", "callout_fee", "mileage_rate", "vat_percent")
 
 
@@ -430,6 +471,12 @@ def _settings_row(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> Work
     return row
 
 
+def _rule_text(value) -> str | bool | None:
+    if value is None or isinstance(value, bool):
+        return value
+    return f"{Decimal(value).normalize():f}"
+
+
 def _apply_prices(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, data) -> None:
     before = company_prices(db, tenant_id)
     row = _settings_row(db, tenant_id, user_id)
@@ -442,6 +489,11 @@ def _apply_prices(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, data) -
                 "to": None if new is None else f"{new:.2f}",
             }
         setattr(row, field, new)
+    for field in RULE_FIELDS:
+        old, new = getattr(before, field), getattr(data, field)
+        if field in data.model_fields_set and old != new:
+            changes[field] = {"from": _rule_text(old), "to": _rule_text(new)}
+            setattr(row, field, new)
     row.updated_at = now()
     row.updated_by = user_id
     if changes:

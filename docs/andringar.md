@@ -70,6 +70,7 @@ varje pull request och i [`PROJECT_GUIDE.md`](../PROJECT_GUIDE.md).
 | [#60](https://github.com/ali198ap198-ops/platform.v2/pull/60) | "Skicka med e-post": välj själv vem mejlet går till. Under Till finns knappar för kunden, Mig själv och varje tekniker (tryck för att lägga till eller ta bort), och vilken adress som helst kan skrivas in, flera med komma. Bara frontend. |
 | [#61](https://github.com/ali198ap198-ops/platform.v2/pull/61) | Lägg upp lagret känner igen exporter från Winbas och Pyramid utan att något väljs: deras egna kolumnnamn (Winbas: Nummer, Lagersaldo, Pris 1, Beställningspunkt; Pyramid: Artikelkod, Saldo, Kalkylpris, Pris exkl, Kundkod), rubrikraden hittas även under en titel, kolumner utan bra rubrik gissas från innehållet (e-post, org.nr, telefon, postnummer, "123 45 Ort", reg.nr, årsmodell, enhet). Visar "Filen känns igen som en export från …" och "Gissad utifrån innehållet". Ingen migration. |
 | [#63](https://github.com/ali198ap198-ops/platform.v2/pull/63) | Ny roll **Verkmästare** (`workshop_manager`): leder kontoret, lagret och teknikerna, godkänner inventeringar och lägger till användare i sitt eget företag (kontor, lager, tekniker, läsare), men ser inte ändringsloggen eller rapporterade problem. Nya behörigheter `view_audit_log` och `manage_feedback` (bara administratören). Administratören kan göra någon till verkmästare. Migration `f1b7c3e9a2d4` (ck_users_role). |
+| [#64](https://github.com/ali198ap198-ops/platform.v2/pull/64) | Verkmästarens önskemål från mötet 21 december: kampanjrabatt med ett tryck, servicebil (fast avgift per dag inom 5 mil, kilometer därutöver), orderlagda delar via lagret med påslag, fakturan väntar på legofaktura och delar, servicesats från maskinens historik, telefonsamtal med egen klocka, klockan startar när teknikern öppnar jobbet, svinn på olja. Migration `c5e8a2d7f3b1`. |
 
 ## Databasen
 
@@ -97,6 +98,8 @@ downgrade som är provad i CI; vad en downgrade raderar står i
 | `a43507b2f531` | Nivåer per servicebil och planerat material på jobb |
 | `558f30400d5f` | Förfrågningar från webbplatsen |
 | `a8f2c6e1d9b4` | Företagets logga (downgrade raderar loggan) |
+| `f1b7c3e9a2d4` | Rollen verkmästare |
+| `c5e8a2d7f3b1` | Kampanjer, väntande leverantörsfakturor, orderlagda delar, telefonsupport (downgrade vägrar medan något väntar) |
 
 ## Beslut som Ali har tagit
 

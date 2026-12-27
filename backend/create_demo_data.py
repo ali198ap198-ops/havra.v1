@@ -10,7 +10,9 @@ planned), the company's prices and a customer with its own hourly rate
 and parts discount, an invoiced brake job on the Scania so its machine
 card has history (work, travel and a part from the van), an oil change
 waiting in the office's billing queue (travel, a call-out, mileage, a
-filter and loose oil), and a stock count of zone
+filter and loose oil), a winter campaign, a part ordered home for a job, a
+finished job that waits for a supplier's invoice, a 1000-hour service with
+the same service done before, and a stock count of zone
 B that the warehouse worker has counted (two differences and an unknown
 item) and that waits for the administrator's approval, so the whole flow
 can be tried at once. All data is made up.
@@ -26,7 +28,7 @@ below are public.
 
 import uuid
 
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -36,7 +38,7 @@ from app.database import SessionLocal
 from app.security.permissions import UserRole
 from app.security.user_service import user_service
 from app.tenants.db_models import TenantDB
-from app.workshop import billing, ledger, lots, schemas
+from app.workshop import backorders, billing, campaigns_service, ledger, lots, schemas
 from app.workshop.field_service import field_service
 from app.workshop.locations_service import ensure_default_location
 from app.workshop.models import (
@@ -82,6 +84,10 @@ CUSTOMERS = {
 # Customer numbers in Pyramid. Bygg & Mark has none yet, so the Pyramid
 # tab shows an order waiting for one.
 CUSTOMER_NUMBERS = {"ekholm": "10045", "lindqvist": "10112"}
+
+# Kilometres one way, for the service van's fee. Unknown for Bygg & Mark,
+# so the app asks the first time.
+DISTANCES = {"ekholm": "6", "lindqvist": "18"}
 
 MACHINES = [
     ("MK-1042", "Volvo L60H hjullastare", None, 2018, "ekholm"),
@@ -179,6 +185,7 @@ VAN_STOCK = [
 # Package barcodes: article, EAN-13, package, units per scan.
 PACKAGES = [
     ("90-0825", "7350012908997", "ask", "100"),
+    ("40-0599", "7350012405984", "fat", "208"),
 ]
 
 # The stock count of zone B: what the warehouse worker counted where it
@@ -202,6 +209,15 @@ ORDERS = [
     ("MK-1042", "Skopan sjunker när maskinen står. Kunden står still.", None, "urgent", 0),
 ]
 
+# A service, not planned yet, on a machine that had the same one before:
+# the app suggests the filters and oil used then.
+SERVICE_ORDER = ("1007", "MK-1042", "1000-timmarsservice.", "sara@demo.se")
+
+# A part ordered home for a job, and a finished job that waits for a
+# supplier's invoice before the customer is invoiced.
+BACKORDER = ("1003", "30-2200", "1")
+HOLD = ("1008", "Mälardalens Svarv", "Svarvning av bromsskivor")
+
 # The company's prices excluding VAT. Travel time is billed at the hourly
 # rate (no travel rate of its own); call-outs and mileage have a price.
 PRICES = {
@@ -210,7 +226,12 @@ PRICES = {
     "callout_fee": "495",
     "mileage_rate": "6.50",
     "vat_percent": "25",
+    "parts_markup_percent": "25",
 }
+
+# A winter campaign that runs now: orders booked during it get 10 % off
+# hours and parts. Ends on the last day of the next February.
+CAMPAIGN = ("Vinterkampanj", "10")
 
 # Ekholms Åkeri has a framework agreement: its own hourly rate and a
 # discount on parts.
@@ -227,6 +248,18 @@ CUSTOMER_TERMS = {
 # machine card; and an oil change on the tractor finished today, waiting
 # in the office's billing queue. Parts are taken from the technician's van.
 DONE_JOBS = [
+    {
+        "order_number": "0999",
+        "machine": "MK-1042",
+        "technician": "sara@demo.se",
+        "description": "1000-timmarsservice.",
+        # From the shelf, not the van.
+        "parts": [("40-0610", "1", "8D"), ("40-0520", "1", "2A")],
+        "charges": [],
+        "minutes": 100,
+        "work_text": "1000-timmarsservice enligt schema: bytt motorolja och oljefilter, smort alla leder.",
+        "invoiced": True,
+    },
     {
         "order_number": "1000",
         "machine": "MK-0877",
@@ -250,11 +283,22 @@ DONE_JOBS = [
         "work_text": "Bytt motorolja (12,5 l 15W-40) och oljefilter. Inga läckage vid provkörning.",
         "invoiced": False,
     },
+    {
+        "order_number": "1008",
+        "machine": "MK-0951",
+        "technician": "patrik@demo.se",
+        "description": "Vibrerar vid inbromsning.",
+        "parts": [],
+        "charges": [],
+        "minutes": 80,
+        "work_text": "Monterat bromsskivorna efter svarvning och provkört. Vibrationen är borta.",
+        "invoiced": False,
+    },
 ]
 
 
 def _done_job(db, tenant_id: uuid.UUID, job: dict, technician: uuid.UUID, office: uuid.UUID,
-              machine_id: uuid.UUID, parts: dict) -> None:
+              machine_id: uuid.UUID, parts: dict, places: dict):
     """A finished job, through the same services as the app: the
     technician starts the clock, takes the parts from the van, registers
     the travel and finishes; the office marks it invoiced if it was. Only
@@ -264,9 +308,10 @@ def _done_job(db, tenant_id: uuid.UUID, job: dict, technician: uuid.UUID, office
         machine_id=machine_id, assigned_to=technician,
     ))
     work_order_service.start(db, tenant_id, order.id, technician, UserRole.TECHNICIAN.value)
-    for article, quantity in job["parts"]:
+    for article, quantity, *shelf in job["parts"]:
         stock_service.create_withdrawal(db, tenant_id, technician, schemas.PartWithdrawalCreate(
             part_id=parts[article].id, work_order_id=order.id, quantity=Decimal(quantity),
+            location_id=places[shelf[0]].id if shelf else None,
         ))
     for kind, quantity, note in job["charges"]:
         field_service.add_charge(db, tenant_id, order.id, technician, UserRole.TECHNICIAN.value,
@@ -281,6 +326,7 @@ def _done_job(db, tenant_id: uuid.UUID, job: dict, technician: uuid.UUID, office
                                 schemas.WorkOrderComplete(work_text=job["work_text"]))
     if job["invoiced"]:
         work_order_service.mark_invoiced(db, tenant_id, order.id, office)
+    return order
 
 
 def _count_zone_b(db, tenant_id: uuid.UUID, counter: uuid.UUID, zone_id: uuid.UUID,
@@ -317,6 +363,23 @@ def _count_zone_b(db, tenant_id: uuid.UUID, counter: uuid.UUID, zone_id: uuid.UU
     stock_count_service.submit(db, tenant_id, counter, count.id)
 
 
+def _waits_and_campaign(db, tenant_id: uuid.UUID, office: uuid.UUID, orders: dict, parts: dict, today) -> None:
+    """The campaign, the part ordered home and the supplier's invoice."""
+    name, percent = CAMPAIGN
+    # The last day of the next February, at least a month away.
+    year = today.year if today.month == 1 else today.year + 1
+    campaigns_service.create_campaign(db, tenant_id, office, schemas.CampaignCreate(
+        name=name, percent=Decimal(percent), starts_on=today - timedelta(days=30),
+        ends_on=date(year, 3, 1) - timedelta(days=1),
+    ))
+    number, article, quantity = BACKORDER
+    backorders.add_backorder(db, tenant_id, orders[number].id, office, UserRole.OFFICE.value,
+                             schemas.BackorderCreate(part_id=parts[article].id, quantity=Decimal(quantity)))
+    number, supplier, note = HOLD
+    backorders.add_hold(db, tenant_id, orders[number].id, office, UserRole.OFFICE.value,
+                        schemas.InvoiceHoldCreate(supplier=supplier, note=note))
+
+
 def main() -> None:
     if settings.ENVIRONMENT != "development":
         raise SystemExit(
@@ -350,6 +413,7 @@ def main() -> None:
                 hourly_rate=Decimal(terms["hourly_rate"]) if "hourly_rate" in terms else None,
                 parts_discount_percent=Decimal(terms.get("parts_discount_percent", "0")),
                 terms=terms.get("terms"),
+                distance_km=Decimal(DISTANCES[key]) if key in DISTANCES else None,
             )
             db.add(customers[key])
         db.flush()
@@ -486,8 +550,15 @@ def main() -> None:
                                           part_id=parts[article].id, quantity=Decimal(quantity), created_by=office))
         db.commit()
         for job in DONE_JOBS:
-            _done_job(db, tenant.id, job, users[job["technician"]].id, office,
-                      machines[job["machine"]].id, parts)
+            created_orders[job["order_number"]] = _done_job(
+                db, tenant.id, job, users[job["technician"]].id, office, machines[job["machine"]].id, parts, places,
+            )
+        number, machine, text, technician = SERVICE_ORDER
+        created_orders[number] = work_order_service.create_work_order(db, tenant.id, schemas.WorkOrderCreate(
+            order_number=number, description=text, machine_id=machines[machine].id,
+            assigned_to=users[technician].id,
+        ))
+        _waits_and_campaign(db, tenant.id, office, created_orders, parts, today)
         _count_zone_b(db, tenant.id, warehouse_worker, zones["B"].id, places[COUNT_UNKNOWN[0]].id)
     except Exception:
         db.rollback()

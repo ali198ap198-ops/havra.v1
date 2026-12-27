@@ -76,6 +76,28 @@ const BACKEND_MESSAGES: Record<string, string> = {
   "The image is larger than 15 MB": "Bilden är större än 15 MB. Välj en mindre bild.",
   "The image has more than 50 megapixels":
     "Bilden har för hög upplösning (mer än 50 megapixlar). Välj en mindre bild.",
+  // Campaigns, the service van, what an invoice waits for and support calls.
+  "The work order waits for a supplier's invoice":
+    "Ordern väntar på en leverantörsfaktura. Bocka av den under Väntar på innan ni fakturerar.",
+  "The work order waits for parts on order":
+    "Ordern väntar på orderlagda delar. Ta emot dem eller ta bort dem under Väntar på innan ni fakturerar.",
+  "The supplier's invoice is already handled": "Leverantörsfakturan är redan avbockad.",
+  "The part has already arrived or been cancelled": "Delen har redan kommit eller är redan avbeställd.",
+  "The quantity is too large": "Antalet är för stort.",
+  "Supplier's invoice not found": "Raden om leverantörsfakturan hittades inte.",
+  "Part on order not found": "Den orderlagda delen hittades inte.",
+  "Campaign not found": "Kampanjen hittades inte.",
+  "The campaign has ended": "Kampanjen är avslutad.",
+  "The work order was not booked during the campaign": "Ordern bokades inte under kampanjen och kan inte få dess rabatt.",
+  "Give the distance to the customer in kilometres": "Ange hur långt det är till kunden, i km enkel väg.",
+  "The day of the trip has not come yet": "Resans dag har inte varit än.",
+  "Give the quantity": "Ange antalet.",
+  "At most 2500 km one way": "Högst 2500 km enkel väg.",
+  "The campaign must have a name": "Kampanjen måste ha ett namn.",
+  "The campaign ends before it starts": "Kampanjen slutar innan den börjar.",
+  "The campaign must apply to labour, parts or both": "Välj om kampanjen gäller timmar, artiklar eller båda.",
+  "Say whose invoice the order waits for": "Skriv vilken leverantör fakturan väntar på.",
+  "At most two decimals": "Högst två decimaler.",
   // Stock locations (backend/app/workshop/locations_service.py).
   "Location not found": "Platsen hittades inte.",
   "The location is archived": "Platsen är arkiverad och tar inte emot något nytt.",

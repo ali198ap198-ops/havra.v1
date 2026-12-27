@@ -207,6 +207,27 @@ function TransfersTab({ locations, parts, partsById, transfers, currentUser, can
                 />
               </label>
             )}
+            {selectedPart && !serial && selectedPart.barcodes.some((barcode) => barcode.factor !== 1) && (
+              <div className="job-row wrap">
+                {/* A whole barrel or box in one press. */}
+                {selectedPart.barcodes
+                  .filter((barcode) => barcode.factor !== 1)
+                  .map((barcode) => (
+                    <button
+                      key={barcode.code}
+                      type="button"
+                      className="button secondary"
+                      disabled={saving}
+                      onClick={() => {
+                        changed();
+                        setQuantity(String(barcode.factor));
+                      }}
+                    >
+                      1 {barcode.package ?? "förpackning"} ({formatQuantity(barcode.factor, selectedPart.unit)})
+                    </button>
+                  ))}
+              </div>
+            )}
             {selectedPart && trackingOf(selectedPart) !== "none" && (
               <LotFields
                 part={selectedPart}

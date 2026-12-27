@@ -94,11 +94,16 @@ Det finns:
 - **Maskiner:** MK-0877 Scania R450 och MK-1042 Volvo L60H (Ekholm),
   MK-1310 John Deere 6155R (Lindqvist), MK-0951 Toyota Hilux (Bygg & Mark).
 - **Priser:** 895 kr/h, framkörning 495 kr, milersättning 6,50 kr/km,
-  moms 25 %. Restid debiteras med timpriset.
+  moms 25 %. Restid debiteras med timpriset. Servicebilen kostar en
+  framkörning per dag inom 5 mil och milersättning tur och retur därutöver,
+  och påslaget på inköp är 25 %.
+- **Kampanj:** Vinterkampanj, 10 % på timmar och artiklar för order som
+  bokas till och med sista februari.
 - **Arbetsordrar:**
 
   | Order | Maskin | Vad | Tekniker | Läge |
   |---|---|---|---|---|
+  | 0999 | MK-1042 | 1000-timmarsservice | Sara | Fakturerad (ger förslaget på servicesats) |
   | 1000 | MK-0877 | Bromsbelägg fram | Patrik | Fakturerad (historik på maskinkortet) |
   | 1001 | MK-0877 | Gnissel från bromsar fram | Patrik | Ny, hög prioritet, idag |
   | 1002 | MK-1310 | Läckage hydraulik | Patrik | Ny, imorgon |
@@ -106,6 +111,8 @@ Det finns:
   | 1004 | MK-1042 | Varningslampa luftfilter | ingen | Ledig, utan dag |
   | 1005 | MK-1042 | Skopan sjunker | ingen | Ledig, akut, idag |
   | 1006 | MK-1310 | Oljebyte | Sara | Klar, väntar på fakturering |
+  | 1007 | MK-1042 | 1000-timmarsservice | Sara | Ny, utan dag |
+  | 1008 | MK-0951 | Vibrerar vid inbromsning | Patrik | Klar, men väntar på faktura från Mälardalens Svarv |
 
 - **Lager:** Huvudlager med Zon A (förbrukning, hyllorna 1A, 1C, 2A, 2B och
   3A) och Zon B (reservdelar, 8D, 11A, 14B och 16C), och en servicebil per
@@ -132,8 +139,10 @@ Den korta demon, till exempel för en verkstad som använder Pyramid.
    överst: order 1001 med "Hög" prioritet. Öppna den.
    - Kundens namn, telefon (ring med ett tryck) och adress (öppnar kartan),
      maskinkortet MK-0877 och "Maskinhistorik" med bromsjobbet 1000.
-   - Klockan går inte: "Klockan startar när du trycker på Påbörja."
-2. Tryck **Påbörja**. Klockan går.
+   - Klockan går redan: "Klockan startade när du öppnade ordern."
+2. Klockan pausas med **Pausa** och startas igen med **Fortsätt**. Ett
+   ledigt jobb, eller ett som är planerat till en senare dag, startas med
+   **Påbörja**. Kontoret kan stänga av att klockan startar av sig själv.
 3. **Artikel:** skanna eller skriv `7350012440152` i sökfältet och tryck
    Enter. Bromsbelägg sats fram läggs på ordern och dras från Patriks bil.
 4. **Restid:** under "Restid och resor" tryck "Lägg till restid eller resa",
@@ -147,7 +156,7 @@ Den korta demon, till exempel för en verkstad som använder Pyramid.
    ligger nu hos kontoret för fakturering." Tiden debiteras per påbörjad
    kvart.
 8. **Kontoret** (`kontor@demo.se`, på datorn). Under "Klara att fakturera"
-   ligger 1001 och 1006. Öppna 1001.
+   ligger 1001 och 1006, och 1008 under "Klara men väntar". Öppna 1001.
    - Underlaget har arbete, restid och belägg, med Ekholms timpris 850 kr
      och 10 % rabatt på belägget, moms och "Att betala".
    - Pennan vid en rad ändrar antal eller pris på just den ordern. Varje
@@ -163,6 +172,34 @@ Den korta demon, till exempel för en verkstad som använder Pyramid.
 Poängen för Patrik: teknikern gör inget extra steg jämfört med i dag, och
 kontoret får ett färdigt underlag i stället för en lapp.
 
+### Kampanj, servicebil, lego, orderlagda delar och samtal
+
+- **Kampanj:** öppna en order som `kontor@demo.se` och tryck
+  "Vinterkampanj 10 %". Rabatten går på både timmar och artiklar. Har kunden
+  en högre rabatt på artiklar gäller den. Kampanjer läggs upp under
+  Företaget.
+- **Servicebil:** öppna 1001 som `patrik@demo.se` och tryck "Servicebil"
+  under Restid och resor. Trycker man en gång till samma dag läggs inget
+  mer på. Saknas avståndet till kunden (Bygg & Mark) frågar appen en gång
+  och sparar det på kunden.
+- **Orderlagd del:** "Beställ hem en del" på en order. Delen syns under
+  Lager › Inköp med "till arbetsorder". När den tas emot går den via lagret
+  till ordern. Order 1003 väntar på en kamremssats.
+- **Lego:** order 1008 går inte att fakturera förrän fakturan från
+  Mälardalens Svarv är avbockad med "Fakturan har kommit". Skriv vad den
+  kostade, så föreslås priset till kunden med påslag.
+- **Servicesats:** order 1007 föreslår filtret och oljan från förra
+  1000-timmarsservicen (0999).
+- **Samtal:** tryck "Kunden ringer" på Mina jobb och skriv numret eller
+  namnet, till exempel 070-174 06 27. Jobbet som pågår pausas och samtalet
+  får en egen klocka. "Lägg på och fortsätt" startar jobbet igen. Högst 10
+  minuter ger ingen faktura. Appen märker inte själv att telefonen ringer,
+  men en växel eller telefonens automation kan öppna
+  `/samtal?nummer=0701740627`.
+- **Svinn:** Lager › Översikt › Rapporter visar för olja och annan lösvara
+  vad som gått åt på jobben, till eget bruk och vad som saknades vid
+  inventering.
+
 ## 4. Utan täckning
 
 Kräver produktionsbygget (avsnitt 1.3).
@@ -173,7 +210,7 @@ Kräver produktionsbygget (avsnitt 1.3).
 2. Stäng av nätet (flygplansläge, eller "Offline" i utvecklarverktygen).
 3. Stäng appen och öppna den igen. Den startar ändå, och toppraden visar
    "Offline".
-4. Öppna order 1003 och tryck Påbörja, lägg till en artikel, restid, ett
+4. Öppna order 1003 (klockan startar av sig själv), lägg till en artikel, restid, ett
    foto och text. Varje ändring visas direkt med "Väntar på täckning", och
    toppraden räknar "Offline · 5 väntar". Tryck på den för listan.
 5. Slå på nätet. Ändringarna skickas i ordning, med tiderna då knapparna

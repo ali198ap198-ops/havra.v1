@@ -653,7 +653,10 @@ export type PurchaseSuggestion = {
   stock: number;
   // On sent orders, not yet received.
   on_order: number;
-  min_level: number;
+  // Asked for by work orders and not yet ordered.
+  for_orders?: number;
+  // Null when the part is only suggested for a work order.
+  min_level: number | null;
   max_level: number | null;
   suggested_quantity: number;
   supplier_id: string | null;
@@ -661,6 +664,27 @@ export type PurchaseSuggestion = {
   supplier_article_number: string | null;
   purchase_price: string | null;
   lead_time_days: number | null;
+};
+
+// What was counted against what the jobs took, e.g. oil from a tank
+// (GET /workshop/reports/shrinkage).
+export type ShrinkageReport = {
+  date_from: string;
+  date_to: string;
+  rows: {
+    part_id: string;
+    article_number: string;
+    name: string;
+    unit: string;
+    stock: number;
+    on_jobs: number;
+    internal: number;
+    difference: number;
+    difference_value: string | null;
+    last_counted: string | null;
+    count_due: boolean;
+  }[];
+  missing_value: string;
 };
 
 export type PurchaseOrderStatus = "draft" | "ordered" | "received" | "cancelled";

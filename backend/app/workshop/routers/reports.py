@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.workshop import labels, reports
+from app.workshop import labels, reports, schemas
 from app.workshop.dependencies import WorkshopActor, viewer
 from app.workshop.downloads import attachment
 
@@ -51,6 +51,18 @@ def get_slow_movers(
     """Parts in stock with no withdrawal for `months` months."""
     content, media_type, name = reports.slow_movers_file(db, actor.tenant_id, months, file_format)
     return attachment(content, media_type, name)
+
+
+@router.get("/shrinkage", response_model=schemas.ShrinkageReport)
+def get_shrinkage(
+    date_from: date = Query(alias="from"),
+    date_to: date = Query(alias="to"),
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(viewer),
+):
+    """Oil and other goods that go missing: per part, what went to jobs and
+    to the workshop's own use, and what the counts found missing."""
+    return reports.shrinkage(db, actor.tenant_id, date_from, date_to)
 
 
 @router.get("/labels/parts.pdf", response_class=Response)

@@ -14,6 +14,7 @@ from decimal import Decimal
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.audit.service import AuditAction, record
@@ -23,6 +24,7 @@ from app.workshop.common import (
     INTERNAL_ORDER_NOT_COMPLETED,
     INTERNAL_ORDER_NUMBERS,
     CLOSED_STATUSES,
+    CONCURRENT_CHANGE,
     WORK_ORDER_CLOSED,
     check_may_work_on,
     commit,
@@ -32,7 +34,8 @@ from app.workshop.common import (
     not_found,
     now,
 )
-from app.workshop import billing
+from app.workshop import backorders, billing
+from app.workshop.campaigns_service import campaign_for
 from app.workshop.models import (
     CustomerDB,
     MachineDB,
@@ -54,7 +57,7 @@ SECONDS_PER_QUARTER = 900
 # Fields on a work order that only the office may change.
 OFFICE_FIELDS = {
     "description", "assigned_to", "billed_hours", "priority", "planned_date", "hourly_rate", "machine_id",
-    "customer_reference",
+    "customer_reference", "campaign_id", "customer_id",
 }
 
 
@@ -63,8 +66,11 @@ def _reference(value: str | None) -> str | None:
     return (value or "").strip() or None
 CLOCK_RUNS_FOR_SOMEONE_ELSE = "The clock on this work order runs for someone else. Pause it first."
 MACHINE_ARCHIVED = "The machine is archived"
+CUSTOMER_IS_ARCHIVED = "The customer is archived"
 CUSTOMER_ARCHIVED = "The machine's customer is archived"
 WORK_ORDER_INVOICED = "The work order is already invoiced"
+WAITS_FOR_INVOICE = "The work order waits for a supplier's invoice"
+WAITS_FOR_PARTS = "The work order waits for parts on order"
 UNPRICED_ROWS = "Every row needs a price before the work order is invoiced"
 PART_NOT_ON_ORDER = "The part is not on the work order"
 # A press of Påbörja, Pausa or Klar saved on a phone while offline may be
@@ -175,6 +181,29 @@ def _stop_clock(db: Session, work_order: WorkOrderDB, at: datetime) -> None:
         db.flush()
 
 
+def _check_customer(db: Session, tenant_id: uuid.UUID, customer_id: uuid.UUID | None) -> None:
+    if customer_id is None:
+        return
+    customer = db.scalar(select(CustomerDB).where(CustomerDB.id == customer_id, CustomerDB.tenant_id == tenant_id))
+    if customer is None:
+        raise not_found("Customer")
+    if customer.archived_at is not None:
+        raise conflict(CUSTOMER_IS_ARCHIVED)
+
+
+def _nothing_to_charge(db: Session, work_order: WorkOrderDB) -> bool:
+    """A support call within the company's free minutes, with neither
+    material, travel nor anything to wait for on it."""
+    if work_order.kind != "phone_support":
+        return False
+    limit = billing.company_prices(db, work_order.tenant_id).free_support_minutes
+    if work_order.worked_seconds > limit * 60 or work_order.open_holds or work_order.open_backorders:
+        return False
+    used = net_quantities(db, work_order.tenant_id, work_order.id)
+    return not any(quantity > 0 for quantity in used.values()) and not charges_of(
+        db, work_order.tenant_id, work_order.id)
+
+
 def _check_machine(db: Session, tenant_id: uuid.UUID, machine_id: uuid.UUID | None) -> None:
     """A new job is for a machine of the tenant that is not archived, nor
     its customer."""
@@ -272,6 +301,8 @@ class WorkOrderService:
             planned_date=data.planned_date,
             customer_reference=_reference(data.customer_reference),
         )
+        if data.campaign_id is not None:
+            work_order.campaign_id = campaign_for(db, tenant_id, data.campaign_id, work_order).id
         db.add(work_order)
         # The pre-check above gives a friendly error in the common case;
         # the unique constraint is the real guard against concurrent inserts.
@@ -290,6 +321,9 @@ class WorkOrderService:
             work_order = get_work_order(db, tenant_id, work_order_id, lock=True)
             fields = data.model_fields_set
             office_fields = OFFICE_FIELDS & fields
+            if work_order.kind == "phone_support":
+                # Whoever took the call finds out who called.
+                office_fields = office_fields - {"customer_id"}
 
             if not (is_office(role) or has_permission(role, Permission.WORK_ON_JOBS)):
                 raise HTTPException(
@@ -303,7 +337,7 @@ class WorkOrderService:
                 )
             check_may_work_on(work_order, user_id, role)
 
-            if office_fields and work_order.status == "invoiced":
+            if OFFICE_FIELDS & fields and work_order.status == "invoiced":
                 raise conflict(WORK_ORDER_INVOICED)
             if "work_text" in fields:
                 if work_order.status == "invoiced":
@@ -326,6 +360,16 @@ class WorkOrderService:
                     raise conflict(WORK_ORDER_CLOSED)
                 _check_machine(db, tenant_id, data.machine_id)
                 work_order.machine_id = data.machine_id
+            if "customer_id" in fields and data.customer_id != work_order.customer_id:
+                _check_customer(db, tenant_id, data.customer_id)
+                work_order.customer_id = data.customer_id
+            if "campaign_id" in fields and data.campaign_id != work_order.campaign_id:
+                before = billing.order_campaign(db, tenant_id, work_order)
+                after = (campaign_for(db, tenant_id, data.campaign_id, work_order)
+                         if data.campaign_id is not None else None)
+                _audit(db, work_order, AuditAction.WORK_ORDER_CAMPAIGN_CHANGED, user_id,
+                       {"from": before.name if before else None, "to": after.name if after else None})
+                work_order.campaign_id = data.campaign_id
             if "hourly_rate" in fields and data.hourly_rate != work_order.hourly_rate:
                 _audit(db, work_order, AuditAction.WORK_ORDER_RATE_ADJUSTED, user_id,
                        {"from": _money_text(work_order.hourly_rate), "to": _money_text(data.hourly_rate)})
@@ -409,6 +453,38 @@ class WorkOrderService:
             raise
 
     @staticmethod
+    def start_phone_call(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, role: str, data) -> WorkOrderDB:
+        """A customer calls: a support order of the caller's own with its
+        clock running, all in one transaction. The clock the caller had on
+        another job is paused by the start, and the job is remembered so
+        that it can go on after the call."""
+        try:
+            _check_customer(db, tenant_id, data.customer_id)
+            phone = (data.phone or "").strip()
+            description = (data.description or "").strip() or (
+                f"Telefonsupport, {phone}" if phone else "Telefonsupport"
+            )
+            order = WorkOrderDB(
+                tenant_id=tenant_id, order_number=_next_order_number(db, tenant_id), description=description,
+                kind="phone_support", customer_id=data.customer_id, assigned_to=user_id,
+                planned_date=billing.local_day(now()),
+                interrupted_order_id=db.scalar(select(WorkSessionDB.work_order_id).where(
+                    WorkSessionDB.tenant_id == tenant_id, WorkSessionDB.user_id == user_id,
+                    WorkSessionDB.started_at.is_not(None), WorkSessionDB.ended_at.is_(None),
+                )),
+            )
+            db.add(order)
+            try:
+                db.flush()
+            except IntegrityError as error:
+                # Someone took the same number at the same moment.
+                raise conflict(CONCURRENT_CHANGE) from error
+            return WorkOrderService.start(db, tenant_id, order.id, user_id, role)
+        except Exception:
+            db.rollback()
+            raise
+
+    @staticmethod
     def pause(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID,
               user_id: uuid.UUID, role: str, at: datetime | None = None) -> WorkOrderDB:
         """Stop the clock; `at` as for start."""
@@ -430,7 +506,8 @@ class WorkOrderService:
     @staticmethod
     def complete(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID,
                  user_id: uuid.UUID, role: str, data) -> WorkOrderDB:
-        """Stop the clock and hand the job over for invoicing. `data.at` is
+        """Stop the clock and hand the job over for invoicing; a short
+        support call is closed without an invoice instead. `data.at` is
         when Klar was pressed on a phone that was offline."""
         try:
             pressed = action_time(data.at)
@@ -444,8 +521,14 @@ class WorkOrderService:
             _stop_clock(db, work_order, pressed)
             if data.work_text is not None:
                 _write_text(db, work_order, data.work_text, work_order.work_text, pressed, user_id)
-            work_order.billed_hours = billable_hours(work_order.worked_seconds)
-            work_order.status = "completed"
+            if _nothing_to_charge(db, work_order):
+                work_order.billed_hours = Decimal("0")
+                work_order.status = "no_charge"
+                _audit(db, work_order, AuditAction.WORK_ORDER_NOT_CHARGED, user_id,
+                       {"minutes": math.ceil(work_order.worked_seconds / 60)})
+            else:
+                work_order.billed_hours = billable_hours(work_order.worked_seconds)
+                work_order.status = "completed"
             last_end = _last_end(db, tenant_id, work_order_id=work_order.id)
             work_order.completed_at = max(pressed, last_end) if last_end else pressed
             work_order.completed_by = user_id
@@ -460,7 +543,7 @@ class WorkOrderService:
                user_id: uuid.UUID) -> WorkOrderDB:
         try:
             work_order = get_work_order(db, tenant_id, work_order_id, lock=True)
-            if work_order.status != "completed":
+            if work_order.status not in ("completed", "no_charge"):
                 raise conflict("Only a completed, not yet invoiced work order can be reopened")
             _audit(db, work_order, AuditAction.WORK_ORDER_REOPENED, user_id,
                    {"billed_hours": _hours(work_order.billed_hours)})
@@ -480,6 +563,10 @@ class WorkOrderService:
             work_order = get_work_order(db, tenant_id, work_order_id, lock=True)
             if work_order.status != "completed":
                 raise conflict("Only a completed work order can be invoiced")
+            if work_order.open_holds:
+                raise conflict(WAITS_FOR_INVOICE)
+            if work_order.open_backorders:
+                raise conflict(WAITS_FOR_PARTS)
             priced = _priced_order(db, tenant_id, work_order)
             basis = priced["basis"]
             if basis["unpriced"]:
@@ -591,11 +678,14 @@ class WorkOrderService:
             "hours": labor["quantity"],
             "labor_amount": labor["amount"],
             "parts_amount": total({"part"}),
-            "charges_amount": total({"travel_time", "callout", "mileage"}),
+            "charges_amount": total({"travel_time", "callout", "mileage", "external"}),
             "unpriced_charges": basis["unpriced"],
             "total_amount": basis["net_amount"],
             "basis": basis,
             "invoice_facts": billing.work_facts(db, tenant_id, work_order),
+            "campaign": priced["campaign"],
+            "invoice_holds": work_order.invoice_holds,
+            "backorders": backorders.listed(db, tenant_id, work_order),
         }
 
 
@@ -663,6 +753,7 @@ def _priced_order(db: Session, tenant_id: uuid.UUID, work_order: WorkOrderDB) ->
     frozen once invoiced, else computed from today's prices."""
     machine, customer = billing.machine_and_customer(db, tenant_id, work_order)
     prices = billing.company_prices(db, tenant_id)
+    campaign = billing.order_campaign(db, tenant_id, work_order)
     rate, source = billing.order_rate(work_order, customer, prices)
     lines = _part_lines(db, tenant_id, work_order)
     charges = billing.charge_rows(charges_of(db, tenant_id, work_order.id), prices, rate)
@@ -683,9 +774,10 @@ def _priced_order(db: Session, tenant_id: uuid.UUID, work_order: WorkOrderDB) ->
         )
         basis = billing.compute_basis(
             prices=prices, hours=hours, hourly_rate=rate, rate_source=source, customer=customer,
-            charges=charges, lines=lines,
+            charges=charges, lines=lines, campaign=campaign,
         )
-    return {"machine": machine, "customer": customer, "lines": lines, "charges": charges, "basis": basis}
+    return {"machine": machine, "customer": customer, "lines": lines, "charges": charges, "basis": basis,
+            "campaign": campaign}
 
 
 work_order_service = WorkOrderService()

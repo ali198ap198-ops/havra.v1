@@ -50,7 +50,7 @@ function JobClock({ job, sessions, seconds, closed, mayWork, busy, currentUser, 
           ))}
       </div>
       {!running && sessions.length === 0 && mayWork && (
-        <p className="job-note">Klockan startar när du trycker på Påbörja.</p>
+        <p className="job-note">Klockan startar när du trycker på Påbörja. Har du en annan klocka igång pausas den.</p>
       )}
       {sessions.length > 0 && (
         <details className="sessions">

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Archive, ArchiveRestore, ArrowLeft, ChevronRight, Mail, Pencil, Phone, Plus } from "lucide-react";
 import { PATHS } from "../app/navigation";
-import { STATUS_LABELS } from "../shared/jobLogic";
+import { STATUS_LABELS, isClosed } from "../shared/jobLogic";
 import type { ApiRequest } from "../shared/types";
 import { EMPTY_MACHINE_FORM, customerForm, customerTermsText, machineForm } from "./registryLogic";
 import { CustomerFields, MachineFields } from "./registryForms";
@@ -39,10 +39,10 @@ function CustomerDetail({ apiRequest, canEdit, canPlan, customer, customers, mac
   });
   const machineById = useMemo(() => new Map(machines.map((m) => [m.id, m])), [machines]);
   const customerJobs = jobs
-    .filter((job) => job.machine_id && machineById.has(job.machine_id))
+    .filter((job) => (job.machine_id ? machineById.has(job.machine_id) : job.customer_id === customer.id))
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
   const openJobs = (machineId: string) =>
-    customerJobs.filter((job) => job.machine_id === machineId && job.status !== "completed" && job.status !== "invoiced").length;
+    customerJobs.filter((job) => job.machine_id === machineId && !isClosed(job.status)).length;
   const owners = customers.filter((c) => !c.archived_at || c.id === customer.id).sort((a, b) => a.name.localeCompare(b.name, "sv"));
 
   return (
@@ -137,6 +137,12 @@ function CustomerDetail({ apiRequest, canEdit, canPlan, customer, customers, mac
                 <div>
                   <dt>Adress</dt>
                   <dd>{customer.address}</dd>
+                </div>
+              )}
+              {customer.distance_km && (
+                <div>
+                  <dt>Avstånd</dt>
+                  <dd>{Number(customer.distance_km).toLocaleString("sv-SE")} km enkel väg</dd>
                 </div>
               )}
               {customer.org_number && (

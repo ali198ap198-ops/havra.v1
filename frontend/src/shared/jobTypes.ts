@@ -3,10 +3,11 @@ import type { DocumentLot, PartBalance, Tracking } from "./types";
 // Mirrors the job flow in backend/app/workshop/schemas.py. Decimals arrive
 // as strings in JSON.
 
-export type WorkOrderStatus = "open" | "in_progress" | "paused" | "completed" | "invoiced";
+export type WorkOrderStatus = "open" | "in_progress" | "paused" | "completed" | "invoiced" | "no_charge";
 export type Priority = "low" | "normal" | "high" | "urgent";
-// Travel time in hours, call-outs, mileage in kilometres.
-export type ChargeKind = "travel_time" | "callout" | "mileage";
+// Travel time in hours, call-outs, mileage in kilometres, and work bought
+// from a supplier ("lego"), which the office adds when the invoice arrives.
+export type ChargeKind = "travel_time" | "callout" | "mileage" | "external";
 export type PhotoKind = "damage" | "nameplate" | "finished" | "other";
 
 export type Job = {
@@ -38,6 +39,72 @@ export type Job = {
   // When and by whom the work text was written.
   work_text_edited_at?: string | null;
   work_text_edited_by?: string | null;
+  // A call from a customer is an order of its own.
+  kind?: "job" | "phone_support";
+  // The customer when the order has no machine; else the machine's owner's.
+  customer_id?: string | null;
+  // The job whose clock stopped when the customer called.
+  interrupted_order_id?: string | null;
+  campaign_id?: string | null;
+  // What the invoice waits for.
+  open_holds?: number;
+  open_backorders?: number;
+};
+
+// A discount for a time: orders created in the period keep it however late
+// they are done.
+export type Campaign = {
+  id: string;
+  name: string;
+  percent: string;
+  starts_on: string;
+  ends_on: string;
+  on_labor: boolean;
+  on_parts: boolean;
+  archived_at: string | null;
+};
+
+// The invoice waits for this supplier's invoice.
+export type InvoiceHold = {
+  id: string;
+  supplier: string;
+  note: string | null;
+  created_by: string;
+  created_at: string;
+  released_at: string | null;
+  released_by: string | null;
+};
+
+export type BackorderStatus = "to_order" | "ordered" | "received" | "cancelled";
+
+// A part ordered home for this job.
+export type Backorder = {
+  id: string;
+  part_id: string;
+  article_number: string;
+  name: string;
+  unit: string;
+  quantity: number;
+  received_quantity: number;
+  status: BackorderStatus;
+  purchase_order_number: string | null;
+  expected_date: string | null;
+  created_by: string;
+  created_at: string;
+};
+
+// What was fitted at the same service last time.
+export type ServiceKit = {
+  work_order_id: string;
+  order_number: string;
+  completed_at: string | null;
+  text: string | null;
+  interval_hours: number | null;
+  // false: another machine of the same model.
+  same_machine: boolean;
+  machine_number: string;
+  model: string;
+  parts: { part_id: string; article_number: string; name: string; unit: string; quantity: number; stock: number }[];
 };
 
 export type Customer = {
@@ -53,6 +120,8 @@ export type Customer = {
   hourly_rate: string | null;
   parts_discount_percent: string;
   terms: string | null;
+  // One way from the workshop, for the service van's fee.
+  distance_km?: string | null;
   archived_at: string | null;
   created_at: string;
 };
@@ -108,6 +177,10 @@ export type JobCharge = {
   // The office set this row's price.
   price_adjusted?: boolean;
   amount: string | null;
+  // The day of a service van trip, and whether that day's fee was already
+  // on the order (then nothing was added).
+  trip_date?: string | null;
+  included?: boolean;
 };
 
 export type JobPhoto = {
@@ -168,6 +241,9 @@ export type JobDetail = {
   basis: InvoiceBasis;
   // What the basis says besides its rows: who, when, which order.
   invoice_facts?: InvoiceFacts;
+  campaign?: Campaign | null;
+  invoice_holds?: InvoiceHold[];
+  backorders?: Backorder[];
 };
 
 export type InvoiceFacts = {
@@ -223,6 +299,7 @@ export type InvoiceBasis = {
   hourly_rate: string;
   rate_source: "order" | "customer" | "company" | "frozen";
   parts_discount_percent: string;
+  labor_discount_percent?: string;
   vat_percent: string;
   net_amount: string;
   vat_amount: string;
@@ -237,6 +314,14 @@ export type Prices = {
   callout_fee: string | null;
   mileage_rate: string | null;
   vat_percent: string;
+  // The service van: a fixed fee within this distance, mileage beyond it.
+  callout_radius_km?: string;
+  // Added to the purchase price of parts and supplier's work without a price.
+  parts_markup_percent?: string | null;
+  // Calls no longer than this are not invoiced.
+  free_support_minutes?: number;
+  // The clock starts when the technician opens the order.
+  auto_start_clock?: boolean;
   configured: boolean;
   updated_at: string | null;
   updated_by: string | null;

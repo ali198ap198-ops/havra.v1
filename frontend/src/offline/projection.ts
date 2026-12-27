@@ -7,6 +7,7 @@
 // the server last gave them; queued rows show without an amount.
 
 import type { Job, JobCharge, JobDetail, JobLine, StockPart } from "../shared/jobTypes.ts";
+import { isClosed } from "../shared/jobLogic.ts";
 import type { QueueEntry, QueuedBody } from "./queue.ts";
 
 export type PendingPhoto = { id: string; kind: string; caption: string | null; file: Blob };
@@ -83,7 +84,7 @@ export function projectJob(
     const body = json(entry.body);
     switch (entry.kind) {
       case "start": {
-        if (job.status === "completed" || job.status === "invoiced") break;
+        if (isClosed(job.status)) break;
         if (!job.timer_started_at) {
           const at = new Date(pressTime(entry)).toISOString();
           job.timer_started_at = at;
@@ -95,13 +96,13 @@ export function projectJob(
         break;
       }
       case "pause":
-        if (job.status === "completed" || job.status === "invoiced") break;
+        if (isClosed(job.status)) break;
         stopClock(pressTime(entry));
         job.status = "paused";
         pendingClock = true;
         break;
       case "complete": {
-        if (job.status === "completed" || job.status === "invoiced") break;
+        if (isClosed(job.status)) break;
         const at = pressTime(entry);
         stopClock(at);
         const written = text(body.work_text);
@@ -154,9 +155,10 @@ export function projectJob(
       case "charge":
         charges.push({
           id: entry.id,
-          kind: body.kind as JobCharge["kind"],
-          quantity: String(body.quantity ?? ""),
-          note: text(body.note),
+          // A trip with the service van: the server decides fee or mileage.
+          kind: body.kind === "service_trip" ? "callout" : (body.kind as JobCharge["kind"]),
+          quantity: body.kind === "service_trip" ? "1" : String(body.quantity ?? ""),
+          note: text(body.note) ?? (body.kind === "service_trip" ? "Servicebil" : null),
           user_id: userId,
           created_at: new Date(entry.createdAt).toISOString(),
           unit_price: null,
@@ -226,7 +228,7 @@ export function projectJobList(jobs: Job[], entries: QueueEntry[], userId: strin
   const byId = new Map(jobs.map((job) => [job.id, { ...job }]));
   for (const entry of presses) {
     const job = byId.get(entry.target);
-    if (!job || job.status === "completed" || job.status === "invoiced") continue;
+    if (!job || isClosed(job.status)) continue;
     const at = new Date(pressTime(entry)).toISOString();
     if (entry.kind === "start") {
       // One person works one job at a time: their other running job pauses.

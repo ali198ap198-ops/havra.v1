@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.workshop import ledger, lots
+from app.workshop import backorders, ledger, lots
 from app.workshop.common import (
     internal_order,
     CONFLICTS_WITH_EXISTING,
@@ -361,8 +361,10 @@ class StockService:
                 )
                 db.add(receipt)
                 db.flush()
+                line = None
                 if data.purchase_order_line_id is not None:
-                    receive_on_line(db, tenant_id, data.purchase_order_line_id, part.id, data.quantity)
+                    line = receive_on_line(db, tenant_id, data.purchase_order_line_id, part.id, data.quantity)
+                cost_known = backorders.price_received_part(db, tenant_id, user_id, part, line)
                 for lot, quantity in received:
                     ledger.post(
                         db, tenant_id=tenant_id, part_id=part.id, location_id=location.id,
@@ -370,26 +372,19 @@ class StockService:
                         receipt_id=receipt.id, lot_id=lot.id if lot else None,
                     )
 
+                # In stock first, then straight out to the jobs it was bought
+                # for: the one named on the receipt, else those that wait for
+                # the part, longest wait first. Both movements are recorded.
+                remaining = [[lot, quantity] for lot, quantity in received]
                 if work_order is not None:
-                    # Received for a repair: in and straight out to the work
-                    # order. The balance is unchanged; both movements are
-                    # recorded.
-                    withdrawal = PartWithdrawalDB(
-                        tenant_id=tenant_id,
-                        part_id=part.id,
-                        work_order_id=work_order.id,
-                        user_id=user_id,
-                        quantity=data.quantity,
-                        location_id=location.id,
-                    )
-                    db.add(withdrawal)
-                    db.flush()
-                    for lot, quantity in received:
-                        ledger.post(
-                            db, tenant_id=tenant_id, part_id=part.id, location_id=location.id,
-                            kind="withdrawal", quantity=-quantity, user_id=user_id,
-                            withdrawal_id=withdrawal.id, lot_id=lot.id if lot else None,
-                        )
+                    backorders.receive_for(db, tenant_id, work_order.id, part.id, data.quantity)
+                    outgoing = [(work_order.id, data.quantity)]
+                else:
+                    outgoing = backorders.allocate(db, tenant_id, part.id, data.quantity)
+                for order_id, order_quantity in outgoing:
+                    StockService._send_out(db, tenant_id, user_id, part, location.id, order_id, order_quantity, remaining)
+                    if not cost_known:
+                        backorders.hold_for_price(db, tenant_id, user_id, order_id, part, line)
                 db.commit()
             except IntegrityError as error:
                 db.rollback()
@@ -410,6 +405,30 @@ class StockService:
             # Releases the row lock and discards any partial change.
             db.rollback()
             raise
+
+    @staticmethod
+    def _send_out(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, part: PartDB, location_id: uuid.UUID,
+                  work_order_id: uuid.UUID, quantity: Decimal, remaining: list[list]) -> None:
+        """Withdraw `quantity` of what was just received to a work order,
+        from the lots in `remaining` ([lot, quantity left]) in their order."""
+        withdrawal = PartWithdrawalDB(
+            tenant_id=tenant_id, part_id=part.id, work_order_id=work_order_id, user_id=user_id,
+            quantity=quantity, location_id=location_id,
+        )
+        db.add(withdrawal)
+        db.flush()
+        left = quantity
+        for entry in remaining:
+            taken = min(left, entry[1])
+            if taken <= 0:
+                continue
+            entry[1] -= taken
+            left -= taken
+            ledger.post(
+                db, tenant_id=tenant_id, part_id=part.id, location_id=location_id,
+                kind="withdrawal", quantity=-taken, user_id=user_id,
+                withdrawal_id=withdrawal.id, lot_id=entry[0].id if entry[0] else None,
+            )
 
     @staticmethod
     def get_receipts(db: Session, tenant_id: uuid.UUID):

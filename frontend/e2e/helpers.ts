@@ -70,7 +70,11 @@ export async function apiWrite(email: string, method: 'PATCH' | 'POST', path: st
   try {
     const login = await api.post('/api/auth/login', { data: { email, password: DEMO_PASSWORD } })
     const { access_token: token } = (await login.json()) as { access_token: string }
-    const response = await api.fetch(`/api${path}`, { method, data, headers: { Authorization: `Bearer ${token}` } })
+    const response = await api.fetch(`/api${path}`, {
+      method,
+      data,
+      headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': crypto.randomUUID() },
+    })
     return response.status()
   } finally {
     await api.dispose()

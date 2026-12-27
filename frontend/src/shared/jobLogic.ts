@@ -1,6 +1,6 @@
 // Pure helpers for the job flow, tested in tests/jobs.test.ts.
 
-import type { ChargeKind, Job, PhotoKind, Priority, StockPart, WorkOrderStatus } from "./jobTypes";
+import type { BackorderStatus, Campaign, ChargeKind, Job, PhotoKind, Priority, StockPart, WorkOrderStatus } from "./jobTypes";
 import { addDays } from "./lots.ts";
 import { searchList } from "./search.ts";
 
@@ -23,15 +23,18 @@ export const CHARGE_LABELS: Record<ChargeKind, string> = {
   travel_time: "Restid",
   callout: "Framkörning",
   mileage: "Milersättning",
+  external: "Legoarbete",
 };
-export const CHARGE_UNITS: Record<ChargeKind, string> = { travel_time: "h", callout: "st", mileage: "km" };
+export const CHARGE_UNITS: Record<ChargeKind, string> = { travel_time: "h", callout: "st", mileage: "km", external: "st" };
+// What the technician picks from; supplier's work comes from its invoice.
 export const CHARGE_KINDS: ChargeKind[] = ["travel_time", "callout", "mileage"];
 // As the backend checks them: most on one row, and the step.
-const CHARGE_LIMITS: Record<ChargeKind, number> = { travel_time: 24, callout: 10, mileage: 5000 };
+const CHARGE_LIMITS: Record<ChargeKind, number> = { travel_time: 24, callout: 10, mileage: 5000, external: 1000 };
 const CHARGE_STEP_TEXT: Record<ChargeKind, string> = {
   travel_time: "Ange restiden i kvartar, t.ex. 1,25.",
   callout: "Ange ett heltal.",
   mileage: "Ange kilometer med högst en decimal.",
+  external: "Ange ett heltal.",
 };
 
 export const PHOTO_KIND_LABELS: Record<PhotoKind, string> = {
@@ -53,10 +56,52 @@ export const STATUS_LABELS: Record<WorkOrderStatus, string> = {
   paused: "Pausad",
   completed: "Klar att fakturera",
   invoiced: "Fakturerad",
+  no_charge: "Avslutad utan faktura",
+};
+
+export const BACKORDER_LABELS: Record<BackorderStatus, string> = {
+  to_order: "Ska beställas",
+  ordered: "Orderlagd",
+  received: "Framme",
+  cancelled: "Avbeställd",
 };
 
 export function isClosed(status: WorkOrderStatus): boolean {
-  return status === "completed" || status === "invoiced";
+  return status === "completed" || status === "invoiced" || status === "no_charge";
+}
+
+/** What the invoice waits for: "leverantörsfaktura och delar"; null when
+ * nothing holds it. */
+export function waitsFor(job: Pick<Job, "open_holds" | "open_backorders">): string | null {
+  const reasons = [(job.open_holds ?? 0) > 0 && "leverantörsfaktura", (job.open_backorders ?? 0) > 0 && "delar"].filter(Boolean);
+  return reasons.length > 0 ? reasons.join(" och ") : null;
+}
+
+/** Whether opening the job starts its clock: a new job of the user's own,
+ * planned for today, late or without a day, and no other clock running.
+ * A paused job is continued with a press, since it was paused on purpose. */
+export function startsWhenOpened(
+  job: Pick<Job, "id" | "status" | "assigned_to" | "planned_date" | "timer_started_at">,
+  others: Pick<Job, "id" | "assigned_to" | "timer_started_at">[],
+  userId: string,
+  today: string,
+): boolean {
+  if (job.status !== "open" || job.assigned_to !== userId || job.timer_started_at) return false;
+  if (job.planned_date !== null && job.planned_date > today) return false;
+  return !others.some((other) => other.id !== job.id && other.assigned_to === userId && other.timer_started_at);
+}
+
+/** The campaigns an order created that day can have, best first. */
+export function campaignsFor(campaigns: Campaign[], createdOn: string): Campaign[] {
+  return campaigns
+    .filter((each) => !each.archived_at && each.starts_on <= createdOn && createdOn <= each.ends_on)
+    .sort((a, b) => Number(b.percent) - Number(a.percent));
+}
+
+/** "10 % på timmar och artiklar". */
+export function campaignText(campaign: Pick<Campaign, "percent" | "on_labor" | "on_parts">): string {
+  const on = [campaign.on_labor && "timmar", campaign.on_parts && "artiklar"].filter(Boolean).join(" och ");
+  return `${Number(campaign.percent).toLocaleString("sv-SE")} % på ${on}`;
 }
 
 /** Worked seconds: finished intervals plus the running one. */
@@ -223,7 +268,7 @@ export function parseChargeQuantity(kind: ChargeKind, text: string): { quantity:
   if (value > CHARGE_LIMITS[kind]) {
     return { problem: `Högst ${CHARGE_LIMITS[kind]} ${CHARGE_UNITS[kind]} på en rad.` };
   }
-  const step = kind === "travel_time" ? 4 : kind === "callout" ? 1 : 10;
+  const step = kind === "travel_time" ? 4 : kind === "callout" || kind === "external" ? 1 : 10;
   if (Math.abs(value * step - Math.round(value * step)) > 1e-9) return { problem: CHARGE_STEP_TEXT[kind] };
   return { quantity: value };
 }
@@ -245,15 +290,19 @@ export function mapsHref(address: string): string {
 /** The office's lists: finished first (to invoice), then running, new, and the last invoiced. */
 export function officeGroups(jobs: Job[]): {
   toInvoice: Job[];
+  onHold: Job[];
   active: Job[];
   waiting: Job[];
   invoiced: Job[];
 } {
   const byNumber = (a: Job, b: Job) => a.order_number.localeCompare(b.order_number, "sv", { numeric: true });
+  const done = jobs
+    .filter((j) => j.status === "completed")
+    .sort((a, b) => (a.completed_at ?? "").localeCompare(b.completed_at ?? ""));
   return {
-    toInvoice: jobs
-      .filter((j) => j.status === "completed")
-      .sort((a, b) => (a.completed_at ?? "").localeCompare(b.completed_at ?? "")),
+    toInvoice: done.filter((j) => !waitsFor(j)),
+    // Done, but a supplier's invoice or a part has not come.
+    onHold: done.filter((j) => waitsFor(j)),
     active: jobs.filter((j) => j.status === "in_progress" || j.status === "paused").sort(byNumber),
     // Not started yet: the most urgent and earliest planned first.
     waiting: jobs.filter((j) => j.status === "open").sort(byUrgency),

@@ -5,6 +5,8 @@ import { WORKSHOP_ROLES, can, canManageDocuments, canManageFeedback, canManageUs
 
 export const PATHS = {
   myJobs: "/jobb",
+  // A customer calls: /samtal?nummer=0701234567.
+  phoneCall: "/samtal",
   workOrders: "/arbetsordrar",
   newWorkOrder: "/arbetsordrar/ny",
   // The technicians' week.
@@ -64,12 +66,12 @@ export function navigationFor(role: UserRole): NavItem[] {
   if (WORKSHOP_ROLES.includes(role)) {
     items.push(
       worksInTheField(role)
-        ? { key: "jobs", label: "Mina jobb", path: PATHS.myJobs }
+        ? { key: "jobs", label: "Mina jobb", path: PATHS.myJobs, also: [PATHS.phoneCall] }
         : { key: "jobs", label: "Arbetsordrar", path: PATHS.workOrders, also: [PATHS.schedule, PATHS.registry, PATHS.machines, PATHS.company, PATHS.prices, PATHS.pyramid] },
     );
     // An office role that also works on jobs (the administrator) has both
     // lists, so one account can see and do everything.
-    if (!worksInTheField(role) && hasOwnJobs(role)) items.push({ key: "myJobs", label: "Mina jobb", path: PATHS.myJobs });
+    if (!worksInTheField(role) && hasOwnJobs(role)) items.push({ key: "myJobs", label: "Mina jobb", path: PATHS.myJobs, also: [PATHS.phoneCall] });
     // The warehouse starts in the warehouse; its job list comes second.
     if (role === "warehouse") items.unshift({ key: "warehouse", label: "Lager", path: PATHS.warehouse });
     else items.push({ key: "warehouse", label: "Lager", path: PATHS.warehouse });

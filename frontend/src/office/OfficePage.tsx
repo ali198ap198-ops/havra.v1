@@ -15,9 +15,9 @@ import CustomersPanel from "./CustomersPanel";
 import MachinesPanel from "./MachinesPanel";
 import SchedulePanel from "./SchedulePanel";
 import { activeMachines } from "./registryLogic";
-import { PRIORITIES, PRIORITY_LABELS, flagsPriority, formatHours, officeGroups, plannedText } from "../shared/jobLogic";
+import { PRIORITIES, PRIORITY_LABELS, flagsPriority, campaignText, campaignsFor, formatHours, officeGroups, plannedText, waitsFor } from "../shared/jobLogic";
 import { todayIso } from "../shared/lots";
-import type { Customer, Job, Machine, Person, Priority, StockPart } from "../shared/jobTypes";
+import type { Campaign, Customer, Job, Machine, Person, Priority, StockPart } from "../shared/jobTypes";
 import { personName } from "../shared/utils";
 import BriefingPanel from "../ai/BriefingPanel";
 import { hasAssistant } from "../ai/assistant";
@@ -109,7 +109,7 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
 
   const describe = (job: Job) => {
     const machine = job.machine_id ? machineById.get(job.machine_id) : undefined;
-    const customer = machine ? customerById.get(machine.customer_id) : undefined;
+    const customer = customerById.get(machine?.customer_id ?? job.customer_id ?? "");
     return { machine, customer };
   };
 
@@ -135,7 +135,7 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
               </strong>
             </span>
             <span>
-              {machine ? `${machine.machine_number} · ${machine.model}` : "Ingen maskin"}
+              {machine ? `${machine.machine_number} · ${machine.model}` : job.kind === "phone_support" ? "Samtal" : "Ingen maskin"}
               {job.description ? ` – ${job.description}` : ""}
             </span>
             <span className="job-muted">
@@ -145,6 +145,7 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
               {person ? personName(person.email) : job.assigned_to ? "Tilldelad" : "Ej tilldelad"}
               {planned && <span className={planned.late ? "job-late" : undefined}> · {planned.text.toLowerCase()}</span>}
               {job.billed_hours ? ` · ${formatHours(job.billed_hours)}` : ""}
+              {waitsFor(job) && <span className="job-late"> · väntar på {waitsFor(job)}</span>}
             </span>
           </span>
           <ChevronRight size={20} aria-hidden="true" />
@@ -215,6 +216,13 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
             "Inget väntar på fakturering.",
             plansJobs ? "Öppna en order för att se underlaget, kopiera det och markera den fakturerad." : undefined,
           )}
+          {groups.onHold.length > 0 &&
+            section(
+              "Klara men väntar",
+              groups.onHold,
+              "",
+              "Faktureras när leverantörens faktura eller de orderlagda delarna har kommit.",
+            )}
           {section("Pågår", groups.active, "Inga jobb pågår.")}
           {section("Ej påbörjade", groups.waiting, "Inga nya jobb.")}
           {section("Senast fakturerade", groups.invoiced, "Inget fakturerat ännu.")}
@@ -294,6 +302,8 @@ function NewJobForm({
   const [priority, setPriority] = useState<Priority>("normal");
   const [plannedDate, setPlannedDate] = useState("");
   const [reference, setReference] = useState("");
+  const campaigns = campaignsFor(useApiQuery<Campaign[]>("/workshop/campaigns").data ?? NONE, todayIso());
+  const [campaignId, setCampaignId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -313,6 +323,7 @@ function NewJobForm({
           priority,
           planned_date: plannedDate || null,
           customer_reference: reference.trim() || null,
+          campaign_id: campaignId || null,
         }),
       })) as Job;
       await onCreated(job);
@@ -383,6 +394,16 @@ function NewJobForm({
           placeholder="Kundens namn, rekvisition eller ordernummer – står på fakturaunderlaget"
         />
       </label>
+      {campaigns.map((campaign) => (
+        <label key={campaign.id} className="job-check">
+          <input
+            type="checkbox"
+            checked={campaignId === campaign.id}
+            onChange={(event) => setCampaignId(event.target.checked ? campaign.id : "")}
+          />
+          {campaign.name}, {campaignText(campaign)}
+        </label>
+      ))}
       {error && <p className="job-error">{error}</p>}
       <button type="submit" className="button primary big" disabled={busy}>
         Skapa arbetsorder

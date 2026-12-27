@@ -74,7 +74,7 @@ function SchedulePanel({ apiRequest, role, canPlan, jobs, machines, customers, t
 
   const where = (job: Job) => {
     const machine = job.machine_id ? machineById.get(job.machine_id) : undefined;
-    const customer = machine ? customerById.get(machine.customer_id) : undefined;
+    const customer = customerById.get(machine?.customer_id ?? job.customer_id ?? "");
     return { machine, customer };
   };
 

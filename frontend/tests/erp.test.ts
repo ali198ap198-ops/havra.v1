@@ -191,7 +191,8 @@ const DEFAULTS: IntegrationSettings = {
       "labor_article": "ARB",
       "travel_article": "RES",
       "callout_article": "FRAM",
-      "mileage_article": "MIL"
+      "mileage_article": "MIL",
+      "external_article": "LEGO"
     }
   },
   "export_invoices_from": null,

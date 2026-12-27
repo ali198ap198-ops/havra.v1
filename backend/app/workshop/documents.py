@@ -42,7 +42,7 @@ from app.core.config import PDF_FONTS, settings
 from app.security.models import UserDB
 from app.workshop import billing, refill_service
 from app.workshop.billing import grouped_lines, work_days_text
-from app.workshop.common import now
+from app.workshop.common import CLOSED_STATUSES, now
 from app.workshop.field_service import photo_dir
 from app.workshop.reports import tenant_name
 from app.workshop.tables import local
@@ -68,10 +68,12 @@ LOGO_HEIGHT = 15 * mm
 LOGO_MAX_WIDTH = 55 * mm
 WARN = colors.HexColor("#b45309")
 
-CHARGE_TEXT = {"travel_time": "Restid", "callout": "Framkörning", "mileage": "Milersättning"}
+CHARGE_TEXT = {"travel_time": "Restid", "callout": "Framkörning", "mileage": "Milersättning",
+               "external": "Legoarbete"}
 PHOTO_TEXT = {"damage": "Skada", "nameplate": "Typskylt", "finished": "Färdigt arbete", "other": "Övrigt"}
 STATUS_TEXT = {
     "open": "Ny", "in_progress": "Pågår", "paused": "Pausad", "completed": "Klar", "invoiced": "Fakturerad",
+    "no_charge": "Avslutad utan faktura",
 }
 # Photos are scaled down to this many pixels on the long side before they
 # are put in the PDF, which keeps a report with many photos small.
@@ -368,7 +370,7 @@ def service_report(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) 
     people = _emails(db, {session["user_id"] for session in detail["sessions"]} | {order.completed_by})
 
     story: list = [_p("Servicerapport", styles["title"]), Spacer(0, 2 * mm)]
-    done = order.status in ("completed", "invoiced")
+    done = order.status in CLOSED_STATUSES
     state = f"klar {day(order.completed_at)}" if done and order.completed_at else STATUS_TEXT.get(
         order.status, order.status,
     ).lower()
@@ -430,14 +432,14 @@ def service_report(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) 
         story.append(_p("Inget material.", styles["body"]))
 
     if detail["charges"]:
-        story.append(_p("Resor", styles["heading"]))
-        units = {"travel_time": "h", "callout": "st", "mileage": "km"}
+        external = any(charge["kind"] == "external" for charge in detail["charges"])
+        story.append(_p("Resor och övrigt" if external else "Resor", styles["heading"]))
         rows = [[_p("Typ", styles["head"]), _p("Notering", styles["head"]), _p("Antal", styles["head_right"])]]
         for charge in detail["charges"]:
             rows.append([
                 _p(CHARGE_TEXT.get(charge["kind"], charge["kind"]), styles["cell"]),
                 _p(charge["note"] or "–", styles["cell"]),
-                _p(quantity(charge["quantity"], units.get(charge["kind"], "")), styles["cell_right"]),
+                _p(quantity(charge["quantity"], billing.LINE_UNIT.get(charge["kind"], "")), styles["cell_right"]),
             ])
         story.append(_grid(rows, [35 * mm, CONTENT_WIDTH - 60 * mm, 25 * mm]))
 

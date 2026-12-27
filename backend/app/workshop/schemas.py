@@ -64,6 +64,7 @@ Price = Annotated[
     Decimal, Field(ge=0, le=99_999_999, max_digits=10, decimal_places=2),
 ]
 Percent = Annotated[Decimal, Field(ge=0, le=100, max_digits=5, decimal_places=2)]
+DistanceKm = Annotated[Decimal, Field(gt=0, le=2500, max_digits=5, decimal_places=1)]
 
 Unit = Annotated[
     str,
@@ -139,12 +140,12 @@ class DocumentLot(BaseModel):
 # -------------------------
 
 WorkOrderStatus = Literal[
-    "open", "in_progress", "paused", "completed", "invoiced",
+    "open", "in_progress", "paused", "completed", "invoiced", "no_charge",
 ]
 
 
 WorkOrderPriority = Literal["low", "normal", "high", "urgent"]
-ChargeKind = Literal["travel_time", "callout", "mileage"]
+ChargeKind = Literal["travel_time", "callout", "mileage", "external"]
 PhotoKind = Literal["damage", "nameplate", "finished", "other"]
 
 
@@ -158,6 +159,7 @@ class WorkOrderCreate(BaseModel):
     planned_date: date | None = None
     # The customer's "Er referens" (a name, requisition or PO number).
     customer_reference: str | None = Field(default=None, max_length=100)
+    campaign_id: uuid.UUID | None = None
 
 
 class WorkOrderResponse(BaseModel):
@@ -174,6 +176,15 @@ class WorkOrderResponse(BaseModel):
     priority: WorkOrderPriority = "normal"
     planned_date: date | None = None
     customer_reference: str | None = None
+    # "phone_support": started by a call. customer_id is the customer of an
+    # order without a machine; interrupted_order_id the job the call paused.
+    kind: Literal["job", "phone_support"] = "job"
+    customer_id: uuid.UUID | None = None
+    interrupted_order_id: uuid.UUID | None = None
+    campaign_id: uuid.UUID | None = None
+    # What the invoice waits for: suppliers' invoices and parts on order.
+    open_holds: int = 0
+    open_backorders: int = 0
     # The start of the running work session, and the seconds of the
     # finished ones.
     timer_started_at: datetime | None = None
@@ -211,6 +222,11 @@ class WorkOrderUpdate(BaseModel):
     hourly_rate: Price | None = None
     machine_id: uuid.UUID | None = None
     customer_reference: str | None = Field(default=None, max_length=100)
+    # The campaign whose discount the order gets; None for none.
+    campaign_id: uuid.UUID | None = None
+    # The customer of an order without a machine. On a support call also the
+    # technician who took it may set it.
+    customer_id: uuid.UUID | None = None
 
 
 class ClockAction(BaseModel):
@@ -226,23 +242,46 @@ class WorkOrderComplete(ClockAction):
 
 
 # Most of one kind on one row: a day of travel, ten call-outs, 5 000 km.
-CHARGE_LIMITS = {"travel_time": Decimal("24"), "callout": Decimal("10"), "mileage": Decimal("5000")}
-CHARGE_STEPS = {"travel_time": Decimal("0.25"), "callout": Decimal("1"), "mileage": Decimal("0.1")}
+CHARGE_LIMITS = {
+    "travel_time": Decimal("24"), "callout": Decimal("10"), "mileage": Decimal("5000"), "external": Decimal("100"),
+}
+CHARGE_STEPS = {
+    "travel_time": Decimal("0.25"), "callout": Decimal("1"), "mileage": Decimal("0.1"), "external": Decimal("0.01"),
+}
 CHARGE_STEP_TEXT = {
     "travel_time": "Travel time is given in quarter hours",
     "callout": "Call-outs are whole numbers",
     "mileage": "Kilometres have at most one decimal",
+    "external": "At most two decimals",
 }
+SERVICE_TRIP = "service_trip"
+MAX_DISTANCE_KM = CHARGE_LIMITS["mileage"] / 2
+QUANTITY_MISSING = "Give the quantity"
 
 
 class WorkOrderChargeCreate(BaseModel):
-    kind: ChargeKind
-    # Hours, call-outs or kilometres, by kind.
-    quantity: Decimal = Field(gt=0, max_digits=8, decimal_places=2)
+    # "service_trip": a visit with the service van. The server makes it a
+    # call-out or kilometres by the distance and the company's rule.
+    kind: Literal["travel_time", "callout", "mileage", "service_trip"]
+    # Hours, call-outs or kilometres, by kind. For service_trip the
+    # kilometres one way; left out, the customer's stored distance.
+    quantity: Decimal | None = Field(default=None, gt=0, max_digits=8, decimal_places=2)
     note: str | None = Field(default=None, max_length=500)
+    # The day of the trip, for one saved on a phone while offline. Left out:
+    # today.
+    trip_date: date | None = None
 
     @model_validator(mode="after")
     def check_quantity(self):
+        if self.kind == SERVICE_TRIP:
+            if self.quantity is not None and self.quantity > MAX_DISTANCE_KM:
+                raise ValueError(f"At most {MAX_DISTANCE_KM:f} km one way")
+            if self.quantity is not None and self.quantity % CHARGE_STEPS["mileage"]:
+                raise ValueError(CHARGE_STEP_TEXT["mileage"])
+            self.note = (self.note or "").strip() or None
+            return self
+        if self.quantity is None:
+            raise ValueError(QUANTITY_MISSING)
         if self.quantity > CHARGE_LIMITS[self.kind]:
             raise ValueError(f"At most {CHARGE_LIMITS[self.kind]} on one row")
         if self.quantity % CHARGE_STEPS[self.kind]:
@@ -291,6 +330,162 @@ class WorkOrderChargeResponse(BaseModel):
     # True when the office set this row's price.
     price_adjusted: bool = False
     amount: Decimal | None
+    # The day of a call-out or a drive.
+    trip_date: date | None = None
+    # A service van's visit that adds nothing: the day's call-out fee was
+    # already on this row, maybe of another of the customer's orders.
+    included: bool = False
+
+
+class CampaignCreate(BaseModel):
+    """A discount for orders made from starts_on to ends_on, both included."""
+
+    name: str = Field(min_length=1, max_length=100)
+    percent: Decimal = Field(gt=0, le=100, max_digits=5, decimal_places=2)
+    starts_on: date
+    ends_on: date
+    on_labor: bool = True
+    on_parts: bool = True
+
+    @model_validator(mode="after")
+    def check(self):
+        self.name = self.name.strip()
+        if not self.name:
+            raise ValueError("The campaign must have a name")
+        if self.ends_on < self.starts_on:
+            raise ValueError("The campaign ends before it starts")
+        if not (self.on_labor or self.on_parts):
+            raise ValueError("The campaign must apply to labour, parts or both")
+        return self
+
+
+class CampaignResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    percent: Decimal
+    starts_on: date
+    ends_on: date
+    on_labor: bool
+    on_parts: bool
+    created_at: datetime
+    archived_at: datetime | None
+
+
+class InvoiceHoldCreate(BaseModel):
+    supplier: str = Field(min_length=1, max_length=255)
+    note: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def clean(self):
+        self.supplier = self.supplier.strip()
+        if not self.supplier:
+            raise ValueError("Say whose invoice the order waits for")
+        self.note = (self.note or "").strip() or None
+        return self
+
+
+class InvoiceHoldRelease(BaseModel):
+    """The supplier's invoice has come. With `price`, a row the customer
+    pays is added (excluding VAT); without, nothing is added."""
+
+    price: Price | None = None
+    description: str | None = Field(default=None, max_length=500)
+
+
+class InvoiceHoldResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    supplier: str
+    note: str | None
+    created_by: uuid.UUID
+    created_at: datetime
+    released_at: datetime | None
+    released_by: uuid.UUID | None
+
+
+class BackorderCreate(BaseModel):
+    part_id: uuid.UUID
+    quantity: Quantity
+
+
+class BackorderResponse(BaseModel):
+    """A part ordered home for the job. to_order: not on a sent purchase
+    order yet; ordered: on its way; received: on the job; cancelled."""
+
+    id: uuid.UUID
+    part_id: uuid.UUID
+    article_number: str
+    name: str
+    unit: str
+    quantity: QuantityOut
+    received_quantity: QuantityOut
+    status: Literal["to_order", "ordered", "received", "cancelled"]
+    purchase_order_number: int | None
+    expected_date: date | None
+    created_by: uuid.UUID
+    created_at: datetime
+
+
+class PhoneCallStart(BaseModel):
+    customer_id: uuid.UUID | None = None
+    phone: str | None = Field(default=None, max_length=50)
+    description: str | None = Field(default=None, max_length=2000)
+
+
+class ServiceKitPart(BaseModel):
+    part_id: uuid.UUID
+    article_number: str
+    name: str
+    unit: str
+    quantity: QuantityOut
+    stock: QuantityOut
+
+
+class ServiceKit(BaseModel):
+    """What an earlier service of the same kind used."""
+
+    work_order_id: uuid.UUID
+    order_number: str
+    completed_at: datetime | None
+    text: str | None
+    # The service interval both orders name, in hours; None: matched on the
+    # word service.
+    interval_hours: int | None
+    # False: the service was on another machine of the same model.
+    same_machine: bool
+    machine_number: str
+    model: str
+    parts: list[ServiceKitPart]
+
+
+class ShrinkageRow(BaseModel):
+    part_id: uuid.UUID
+    article_number: str
+    name: str
+    unit: str
+    stock: QuantityOut
+    # In the period: taken on customers' jobs and on the internal and
+    # warranty orders (net of returns), and the counts' corrections
+    # (negative: stock was missing).
+    on_jobs: QuantityOut
+    internal: QuantityOut
+    difference: QuantityOut
+    difference_value: Decimal | None
+    last_counted: datetime | None
+    # Oil and other loose goods that nobody has counted for a while.
+    count_due: bool
+
+
+class ShrinkageReport(BaseModel):
+    date_from: date
+    date_to: date
+    rows: list[ShrinkageRow]
+    # The value of what was missing (positive kronor), where the purchase
+    # price is known.
+    missing_value: Decimal
 
 
 class WorkOrderTextVersionResponse(BaseModel):
@@ -336,6 +531,8 @@ class CustomerCreate(BaseModel):
     hourly_rate: Price | None = None
     parts_discount_percent: Percent = Decimal("0")
     terms: str | None = Field(default=None, max_length=2000)
+    # Kilometres one way from the workshop, for the service van's fee.
+    distance_km: DistanceKm | None = None
 
 
 class CustomerUpdate(BaseModel):
@@ -350,6 +547,7 @@ class CustomerUpdate(BaseModel):
     hourly_rate: Price | None = None
     parts_discount_percent: Percent | None = None
     terms: str | None = Field(default=None, max_length=2000)
+    distance_km: DistanceKm | None = None
 
 
 class CustomerResponse(BaseModel):
@@ -365,6 +563,7 @@ class CustomerResponse(BaseModel):
     hourly_rate: Decimal | None = None
     parts_discount_percent: Decimal = Decimal("0")
     terms: str | None = None
+    distance_km: Decimal | None = None
     archived_at: datetime | None = None
     created_at: datetime
 
@@ -414,6 +613,17 @@ class PricesUpdate(BaseModel):
     callout_fee: Price | None = None
     mileage_rate: Price | None = None
     vat_percent: Percent
+    # The rules below change only when they are sent.
+    # A visit within this many kilometres one way costs the call-out fee,
+    # once per customer and day; beyond it, the kilometres there and back.
+    callout_radius_km: Annotated[Decimal, Field(ge=0, le=2500, max_digits=5, decimal_places=1)] = Decimal("50")
+    # Added to the purchase price of a part without a sales price when it is
+    # received; None: the office prices it.
+    parts_markup_percent: Annotated[Decimal, Field(ge=0, le=1000, max_digits=6, decimal_places=2)] | None = None
+    # A support call of at most this many minutes is not invoiced.
+    free_support_minutes: int = Field(default=10, ge=0, le=240)
+    # The clock starts when a technician opens a new job of their own.
+    auto_start_clock: bool = True
 
 
 class CompanyDetails(BaseModel):
@@ -499,7 +709,7 @@ class MachineHistoryEntry(BaseModel):
     photos: list[WorkOrderPhotoResponse] = []
 
 
-InvoiceLineKind = Literal["labor", "travel_time", "callout", "mileage", "part"]
+InvoiceLineKind = Literal["labor", "travel_time", "callout", "mileage", "external", "part"]
 
 
 class InvoiceBasisLine(BaseModel):
@@ -560,6 +770,7 @@ class InvoiceBasis(BaseModel):
     # "frozen" once invoiced.
     rate_source: Literal["order", "customer", "company", "frozen"]
     parts_discount_percent: Decimal
+    labor_discount_percent: Decimal = Decimal("0")
     vat_percent: Decimal
     net_amount: Decimal
     vat_amount: Decimal
@@ -595,6 +806,9 @@ class WorkOrderDetail(BaseModel):
     total_amount: Decimal
     basis: InvoiceBasis
     invoice_facts: InvoiceFacts
+    campaign: CampaignResponse | None = None
+    invoice_holds: list[InvoiceHoldResponse] = []
+    backorders: list[BackorderResponse] = []
 
 
 class PartPriceSet(BaseModel):
@@ -1496,7 +1710,10 @@ class PurchaseSuggestion(BaseModel):
     stock: QuantityOut
     # Ordered on sent orders, not yet received.
     on_order: QuantityOut
-    min_level: QuantityOut
+    # Waited for by work orders (orderlagda), not yet received.
+    for_orders: QuantityOut
+    # None: the part is only suggested for work orders.
+    min_level: QuantityOut | None
     max_level: QuantityOut | None
     suggested_quantity: QuantityOut
     supplier_id: uuid.UUID | None

@@ -165,7 +165,7 @@ function SuggestionsSection({
   return (
     <>
       <p className="part-picker-hint">
-        Artiklar under miniminivån. Det som redan är beställt räknas med, så inget beställs två gånger. Föreslaget
+        Artiklar under miniminivån och delar som ett jobb väntar på. Det som redan är beställt räknas med, så inget beställs två gånger. Föreslaget
         antal fyller upp till maxnivån.
       </p>
       {suppliers.filter((supplier) => !supplier.archived_at).length === 0 && canPurchase && (
@@ -282,6 +282,12 @@ function SuggestionGroupCard({
                   {item.supplier_article_number && (
                     <span className="part-picker-hint"> · lev. nr {item.supplier_article_number}</span>
                   )}
+                  {(item.for_orders ?? 0) > 0 && (
+                    <>
+                      {" "}
+                      <span className="status-pill info">{formatQuantity(item.for_orders ?? 0, item.unit)} till arbetsorder</span>
+                    </>
+                  )}
                   {item.lead_time_days != null && (
                     <span className="part-picker-hint"> · {item.lead_time_days} dagar</span>
                   )}
@@ -289,7 +295,7 @@ function SuggestionGroupCard({
                 <td>{formatQuantity(item.stock, item.unit)}</td>
                 <td>{item.on_order ? formatQuantity(item.on_order, item.unit) : "–"}</td>
                 <td>
-                  {formatQuantity(item.min_level, item.unit)} / {item.max_level != null ? formatQuantity(item.max_level, item.unit) : "–"}
+                  {item.min_level != null ? formatQuantity(item.min_level, item.unit) : "–"} / {item.max_level != null ? formatQuantity(item.max_level, item.unit) : "–"}
                 </td>
                 <td>
                   {canPurchase ? (

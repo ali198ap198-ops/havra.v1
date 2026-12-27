@@ -19,6 +19,7 @@ export type InvoiceMapping = {
   travel_article: string;
   callout_article: string;
   mileage_article: string;
+  external_article: string;
 };
 
 export type FileFormat = "csv" | "xml";
@@ -213,7 +214,7 @@ export const XML_LABELS: Record<XmlKey, string> = {
   invoices_line: "Fakturaunderlag: en rad",
 };
 
-export const ARTICLE_KEYS = ["labor_article", "travel_article", "callout_article", "mileage_article"] as const;
+export const ARTICLE_KEYS = ["labor_article", "travel_article", "callout_article", "mileage_article", "external_article"] as const;
 type ArticleKey = (typeof ARTICLE_KEYS)[number];
 
 export const ARTICLE_LABELS: Record<ArticleKey, string> = {
@@ -221,6 +222,7 @@ export const ARTICLE_LABELS: Record<ArticleKey, string> = {
   travel_article: "Restid",
   callout_article: "Framkörning",
   mileage_article: "Milersättning",
+  external_article: "Legoarbete",
 };
 
 export type SettingsForm = {
@@ -292,6 +294,7 @@ export function settingsForm(settings: IntegrationSettings): SettingsForm {
       travel_article: config.invoices.travel_article,
       callout_article: config.invoices.callout_article,
       mileage_article: config.invoices.mileage_article,
+      external_article: config.invoices.external_article,
     },
   };
 }

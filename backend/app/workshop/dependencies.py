@@ -60,6 +60,8 @@ job_worker = require_workshop_permission(Permission.WORK_ON_JOBS)
 # corrects them before invoicing. The service checks whose job it is.
 job_editor = require_workshop_permission(Permission.WORK_ON_JOBS, Permission.MANAGE_WORK_ORDERS)
 work_order_manager = require_workshop_permission(Permission.MANAGE_WORK_ORDERS)
+# Planned material of a job: the office, or the warehouse that picks it.
+planner = require_workshop_permission(Permission.MANAGE_WORK_ORDERS, Permission.MANAGE_PARTS)
 invoicer = require_workshop_permission(Permission.INVOICE)
 registry_manager = require_workshop_permission(Permission.MANAGE_REGISTRY)
 parts_manager = require_workshop_permission(Permission.MANAGE_PARTS)

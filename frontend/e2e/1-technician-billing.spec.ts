@@ -13,10 +13,8 @@ test('teknikern gör jobbet i telefonen och skickar det till fakturering', async
 
   await page.locator('.job-list-item', { hasText: 'Gnissel från bromsar fram' }).click()
   await expect(page.getByText('MK-0877').first()).toBeVisible()
-  // Opening the job does not start the clock.
-  await expect(page.getByText('Klockan startar när du trycker på Påbörja.')).toBeVisible()
-
-  await page.getByRole('button', { name: 'Påbörja' }).click()
+  // Opening an own new job for today starts its clock.
+  await expect(page.getByText('Klockan startade när du öppnade ordern.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Pausa' })).toBeVisible()
 
   // The brake pads by their EAN, as a hand scanner types it.

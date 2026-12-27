@@ -4,7 +4,7 @@ import type { ApiRequest, WorkshopUser } from "../shared/types";
 import { byUserLabel, type UserDirectory } from "../shared/utils";
 import DownloadButton from "../shared/DownloadButton";
 import { formatQuantity } from "../shared/quantities";
-import { CHARGE_UNITS, formatClock, formatMoney } from "../shared/jobLogic";
+import { CHARGE_UNITS, formatClock, formatMoney, waitsFor } from "../shared/jobLogic";
 import {
   RATE_SOURCE_TEXT,
   basisGroups,
@@ -12,6 +12,7 @@ import {
   billingParty,
   chargeChange,
   decimalInput,
+  discountText,
   formatPercent,
   laborChange,
   moneyInput,
@@ -117,7 +118,7 @@ function BillingPanel({ apiRequest, detail, busy, isOffice, canInvoice, currentU
               suffix: "kr",
             },
           ]}
-          hint={discount > 0 ? `Kundens rabatt ${formatPercent(discount)} dras av från priset.` : undefined}
+          hint={discount > 0 ? `Rabatten ${formatPercent(discount)} dras av från priset.` : undefined}
           busy={busy}
           change={([price = ""]) => partPriceChange(part, price)}
           onSave={(change) =>
@@ -164,6 +165,7 @@ function BillingPanel({ apiRequest, detail, busy, isOffice, canInvoice, currentU
   }
 
   const unpriced = basis.unpriced;
+  const waits = job.status === "completed" ? waitsFor(job) : null;
   return (
     <section className="job-card billing">
       <div className="job-row spread">
@@ -172,7 +174,8 @@ function BillingPanel({ apiRequest, detail, busy, isOffice, canInvoice, currentU
       </div>
       <p className="job-note">
         Timpris {formatMoney(basis.hourly_rate)} ({RATE_SOURCE_TEXT[basis.rate_source]})
-        {discount > 0 ? ` · ${formatPercent(discount)} rabatt på artiklar` : ""}
+        {discountText(basis) ? ` · ${discountText(basis)}` : ""}
+        {detail.campaign ? ` (${detail.campaign.name})` : ""}
       </p>
       {basis.frozen && party.customer && party.customer.name !== customer?.name && (
         <p className="job-note">Fakturerad till {party.customer.name}</p>
@@ -273,6 +276,8 @@ function BillingPanel({ apiRequest, detail, busy, isOffice, canInvoice, currentU
         </div>
       )}
 
+      {waits && <p className="job-note warn">Väntar på {waits}. Bocka av under Orderlagt och lego, sedan kan ordern faktureras.</p>}
+
       {isOffice && (
         <div className="job-actions">
           <button type="button" className="button secondary" onClick={copy}>
@@ -289,7 +294,7 @@ function BillingPanel({ apiRequest, detail, busy, isOffice, canInvoice, currentU
             <button
               type="button"
               className="button primary"
-              disabled={busy || unpriced > 0}
+              disabled={busy || unpriced > 0 || waits !== null}
               onClick={() =>
                 act(
                   () => apiRequest(`${jobPath}/invoiced`, { method: "POST" }),

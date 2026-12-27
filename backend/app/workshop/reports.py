@@ -9,18 +9,22 @@ from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.security.models import UserDB
 from app.tenants.db_models import TenantDB
 from app.workshop import billing, tables
-from app.workshop.common import now
+from app.workshop.common import INTERNAL_ORDER_NUMBERS, now
 from app.workshop.locations_service import path_names
 from app.core.config import settings
 from app.workshop.models import (
     PartDB,
+    PartReturnDB,
     PartWithdrawalDB,
+    ReconciliationDB,
     StockBalanceDB,
+    StockCountEntryDB,
+    StockCountLineDB,
     StockLocationDB,
     StockLotDB,
     StockMovementDB,
@@ -311,14 +315,18 @@ def _day_start(day: date) -> datetime:
     return datetime.combine(day, time.min, tzinfo=ZoneInfo(settings.WORKSHOP_TIMEZONE))
 
 
-def movements_table(db: Session, tenant_id: uuid.UUID, date_from: date, date_to: date) -> Table:
-    """Every change of stock from `date_from` to `date_to` (both included,
-    the workshop's days), oldest first: the ledger as it is, so the file
-    can be compared with any other system's."""
+def _check_period(date_from: date, date_to: date) -> None:
     if date_to < date_from:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, PERIOD_REVERSED)
     if (date_to - date_from).days >= MAX_PERIOD_DAYS:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, PERIOD_TOO_LONG)
+
+
+def movements_table(db: Session, tenant_id: uuid.UUID, date_from: date, date_to: date) -> Table:
+    """Every change of stock from `date_from` to `date_to` (both included,
+    the workshop's days), oldest first: the ledger as it is, so the file
+    can be compared with any other system's."""
+    _check_period(date_from, date_to)
     rows = db.execute(
         select(StockMovementDB, PartDB, StockLocationDB.code, StockLotDB.number, StockReceiptDB.reference,
                WorkOrderDB.order_number, UserDB.email)
@@ -357,6 +365,94 @@ def movements_file(db: Session, tenant_id: uuid.UUID, date_from: date, date_to: 
     info = [("Företag", tenant_name(db, tenant_id)), ("Från och med", date_from), ("Till och med", date_to),
             ("Rader", len(table.rows))]
     return to_xlsx([table], info), XLSX_MEDIA_TYPE, f"{name}.xlsx"
+
+
+# -------------------------
+# Shrinkage: what left the stock without anyone booking it
+# -------------------------
+
+# Loose goods (parts not kept in whole units, such as oil) should be counted
+# at least this often.
+COUNT_LOOSE_GOODS_DAYS = 30
+
+
+def _last_counted(db: Session, tenant_id: uuid.UUID) -> dict[uuid.UUID, datetime]:
+    """Part id -> when somebody last counted it, in a stock count or on its
+    own."""
+    latest: dict[uuid.UUID, datetime] = {}
+    for query in (
+        select(StockCountLineDB.part_id, func.max(StockCountEntryDB.created_at))
+        .join(StockCountEntryDB, (StockCountEntryDB.line_id == StockCountLineDB.id)
+              & (StockCountEntryDB.tenant_id == StockCountLineDB.tenant_id))
+        .where(StockCountLineDB.tenant_id == tenant_id).group_by(StockCountLineDB.part_id),
+        select(ReconciliationDB.part_id, func.max(ReconciliationDB.created_at))
+        .where(ReconciliationDB.tenant_id == tenant_id).group_by(ReconciliationDB.part_id),
+    ):
+        for part_id, counted_at in db.execute(query):
+            latest[part_id] = max(counted_at, latest.get(part_id, counted_at))
+    return latest
+
+
+def shrinkage(db: Session, tenant_id: uuid.UUID, date_from: date, date_to: date) -> dict:
+    """Per part in the period: taken on jobs, used by the workshop itself
+    (the internal and warranty orders), and the corrections made by counts.
+    Lists parts with a correction, parts used by the workshop, and loose
+    goods in stock; most money missing first."""
+    _check_period(date_from, date_to)
+    period = (StockMovementDB.created_at >= _day_start(date_from),
+              StockMovementDB.created_at < _day_start(date_to + timedelta(days=1)))
+    counted = StockMovementDB.kind.in_(("count_adjustment", "stock_count"))
+    taken = StockMovementDB.kind.in_(("withdrawal", "return"))
+    internal = WorkOrderDB.order_number.in_(INTERNAL_ORDER_NUMBERS)
+    zero = Decimal("0")
+    moved = {
+        row.part_id: row
+        for row in db.execute(
+            select(
+                StockMovementDB.part_id,
+                func.sum(StockMovementDB.quantity).filter(taken, ~internal, *period).label("jobs"),
+                func.sum(StockMovementDB.quantity).filter(taken, internal, *period).label("internal"),
+                func.sum(StockMovementDB.quantity).filter(counted, *period).label("difference"),
+            )
+            .outerjoin(PartWithdrawalDB, (PartWithdrawalDB.id == StockMovementDB.withdrawal_id)
+                       & (PartWithdrawalDB.tenant_id == StockMovementDB.tenant_id))
+            .outerjoin(PartReturnDB, (PartReturnDB.id == StockMovementDB.return_id)
+                       & (PartReturnDB.tenant_id == StockMovementDB.tenant_id))
+            .outerjoin(WorkOrderDB, (WorkOrderDB.id == func.coalesce(PartWithdrawalDB.work_order_id,
+                                                                     PartReturnDB.work_order_id))
+                       & (WorkOrderDB.tenant_id == StockMovementDB.tenant_id))
+            .where(StockMovementDB.tenant_id == tenant_id, *period)
+            .group_by(StockMovementDB.part_id)
+        )
+    }
+    last_counted = _last_counted(db, tenant_id)
+    due_before = now() - timedelta(days=COUNT_LOOSE_GOODS_DAYS)
+    rows = []
+    for part in db.scalars(
+        select(PartDB).where(PartDB.tenant_id == tenant_id).options(selectinload(PartDB.balances))
+    ):
+        row = moved.get(part.id)
+        on_jobs = -(row.jobs or zero) if row else zero
+        own_use = -(row.internal or zero) if row else zero
+        difference = (row.difference or zero) if row else zero
+        stock = part.stock_quantity
+        loose = not part.whole_units and (stock != 0 or on_jobs != 0)
+        if not (difference or own_use or loose):
+            continue
+        counted_at = last_counted.get(part.id)
+        rows.append({
+            "part_id": part.id, "article_number": part.article_number, "name": part.name, "unit": part.unit,
+            "stock": stock, "on_jobs": on_jobs, "internal": own_use, "difference": difference,
+            "difference_value": _value(difference, part.purchase_price), "last_counted": counted_at,
+            "count_due": loose and (counted_at is None or counted_at < due_before),
+        })
+    rows.sort(key=lambda row: (row["difference_value"] or zero, row["difference"], not row["count_due"],
+                               row["name"].lower()))
+    return {
+        "date_from": date_from, "date_to": date_to, "rows": rows,
+        "missing_value": -sum((min(row["difference_value"], zero) for row in rows
+                               if row["difference_value"] is not None), zero),
+    }
 
 
 # -------------------------
