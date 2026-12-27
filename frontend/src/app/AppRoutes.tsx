@@ -14,6 +14,7 @@ const UsersPage = lazy(() => import("../admin/UsersPage"));
 const ChatPage = lazy(() => import("../ai/ChatPage"));
 const KnowledgePage = lazy(() => import("../ai/KnowledgePage"));
 const MyJobsPage = lazy(() => import("../field/MyJobsPage"));
+const PhoneCallPage = lazy(() => import("../field/PhoneCallPage"));
 const OfficePage = lazy(() => import("../office/OfficePage"));
 const WarehousePage = lazy(() => import("../warehouse/WarehousePage"));
 const SetupImportPage = lazy(() => import("../setup/SetupImportPage"));
@@ -86,6 +87,8 @@ function AppRoutes({ user, onLogout }: Props) {
         <Route index element={<Navigate to={startPath(user.role)} replace />} />
 
         <Route path="jobb/:jobId?" element={only(ownJobs, <MyJobsRoute user={user} />)} />
+
+        <Route path="samtal" element={only(ownJobs, <PhoneCallPage />)} />
 
         <Route path="arbetsordrar" element={only(office, <OfficeRoute user={user} view="orders" />)} />
         <Route path="arbetsordrar/ny" element={only(office, <OfficeRoute user={user} view="new" />)} />

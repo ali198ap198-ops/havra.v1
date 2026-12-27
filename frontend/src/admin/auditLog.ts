@@ -50,6 +50,10 @@ export const AUDIT_FILTERS: ReadonlyArray<{ label: string; actions: readonly str
       "work_order.invoiced",
       "work_order.emailed",
       "work_order.charge_removed",
+      "work_order.campaign_changed",
+      "work_order.hold_added",
+      "work_order.hold_released",
+      "work_order.not_charged",
       "work_order.photo_removed",
     ],
   },
@@ -84,6 +88,7 @@ export const AUDIT_FILTERS: ReadonlyArray<{ label: string; actions: readonly str
     label: "Inköp",
     actions: ["purchase_order.ordered", "purchase_order.cancelled", "purchase_order.closed"],
   },
+  { label: "Kampanjer", actions: ["campaign.created", "campaign.archived"] },
   { label: "Assistenten", actions: ["assistant.proposal_executed"] },
 ];
 
@@ -168,15 +173,24 @@ const FIELD_LABELS: Record<string, string> = {
   quantity: "antal",
   unit_price: "pris",
   note: "notering",
+  distance_km: "avstånd",
+  callout_radius_km: "fast avgift inom",
+  parts_markup_percent: "påslag",
+  free_support_minutes: "gratis samtal",
+  auto_start_clock: "klockan startar när ordern öppnas",
 };
 
-const PERCENT_FIELDS = new Set(["vat_percent", "parts_discount_percent"]);
+const PERCENT_FIELDS = new Set(["vat_percent", "parts_discount_percent", "parts_markup_percent"])
+const KM_FIELDS = new Set(["distance_km", "callout_radius_km"]);
 const MONEY_FIELDS = new Set(["hourly_rate", "travel_rate", "callout_fee", "mileage_rate", "unit_price"]);
 
 function fieldValue(field: string, value: unknown): string {
   if (value === null || value === undefined || value === "") return "inget";
   if (PERCENT_FIELDS.has(field)) return `${swedishNumber(Number(value))} %`;
   if (MONEY_FIELDS.has(field)) return kronor(value);
+  if (KM_FIELDS.has(field)) return `${swedishNumber(Number(value))} km`;
+  if (field === "free_support_minutes") return `${text(value)} min`;
+  if (typeof value === "boolean") return value ? "ja" : "nej";
   if (field === "quantity") return swedishNumber(Number(value));
   return `"${text(value)}"`;
 }
@@ -223,7 +237,8 @@ export function describeEntry(entry: AuditEntry): string {
       return `En kopierad inloggning upptäcktes för ${text(d.email)}. Alla dess sessioner avslutades.`;
     case "part.price_changed": {
       const which = d.price === "purchase" ? "inköpspriset" : "försäljningspriset";
-      return `Ändrade ${which} på ${text(d.article_number)} från ${kronor(d.from)} till ${kronor(d.to)}${viaImport(entry)}`;
+      return `Ändrade ${which} på ${text(d.article_number)} från ${kronor(d.from)} till ${kronor(d.to)}${viaImport(entry)}` +
+        (d.markup_percent !== undefined && d.markup_percent !== null ? ` (påslag ${swedishNumber(Number(d.markup_percent))} %)` : "");
     }
     case "work_order.hours_adjusted":
       return `Justerade timmarna på order ${text(d.order_number)} från ${swedishNumber(d.from)} h till ${swedishNumber(d.to)} h`;
@@ -279,6 +294,20 @@ export function describeEntry(entry: AuditEntry): string {
       const row = kind in CHARGE_LABELS ? `${CHARGE_LABELS[kind]} ${formatCharge(kind, text(d.quantity))}` : text(d.kind);
       return `Tog bort raden ${row} från order ${text(d.order_number)}${addedByOther(entry)}`;
     }
+    case "work_order.campaign_changed":
+      return d.to
+        ? `Gav order ${text(d.order_number)} kampanjen ${text(d.to)}` + (d.from ? ` i stället för ${text(d.from)}` : "")
+        : `Tog bort kampanjen ${text(d.from)} från order ${text(d.order_number)}`;
+    case "work_order.hold_added":
+      return `Order ${text(d.order_number)} väntar på faktura från ${text(d.supplier)}` + (d.note ? ` (${text(d.note)})` : "");
+    case "work_order.hold_released":
+      return `Fakturan från ${text(d.supplier)} till order ${text(d.order_number)} har kommit` + (d.price ? `, ${kronor(d.price)} till kund` : "");
+    case "work_order.not_charged":
+      return `Avslutade samtalet på order ${text(d.order_number)} utan faktura (${text(d.minutes)} min)`;
+    case "campaign.created":
+      return `Skapade kampanjen ${text(d.name)}, ${swedishNumber(Number(d.percent))} % från ${text(d.starts_on)} till ${text(d.ends_on)}`;
+    case "campaign.archived":
+      return `Avslutade kampanjen ${text(d.name)}`;
     case "work_order.photo_removed": {
       const kind = d.kind as PhotoKind;
       const label = kind in PHOTO_KIND_LABELS ? PHOTO_KIND_LABELS[kind].toLowerCase() : text(d.kind);

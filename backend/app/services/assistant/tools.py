@@ -143,8 +143,9 @@ def work_orders(db: Session, actor: WorkshopActor) -> ToolResult:
 # ---------------------------------------------------------------------------
 
 def billing_queue(db: Session, actor: WorkshopActor) -> list[tuple[WorkOrderDB, dict]]:
-    """The completed jobs waiting for invoicing, each with its invoice
-    basis at today's prices. Office only."""
+    """The completed jobs that can be invoiced now, each with its invoice
+    basis at today's prices; those that wait for a supplier's invoice or
+    parts are left out. Office only."""
     if not sees_finance(actor):
         raise denied()
     queue = db.scalars(
@@ -152,7 +153,8 @@ def billing_queue(db: Session, actor: WorkshopActor) -> list[tuple[WorkOrderDB, 
         .where(WorkOrderDB.tenant_id == actor.tenant_id, WorkOrderDB.status == "completed")
         .order_by(WorkOrderDB.completed_at.asc().nulls_last())
     )
-    return [(order, priced_basis(db, actor.tenant_id, order)) for order in queue]
+    return [(order, priced_basis(db, actor.tenant_id, order)) for order in queue
+            if not (order.open_holds or order.open_backorders)]
 
 
 def billing(db: Session, actor: WorkshopActor) -> ToolResult:

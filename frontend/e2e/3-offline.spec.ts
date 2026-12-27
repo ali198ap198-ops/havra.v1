@@ -21,8 +21,7 @@ test('teknikern arbetar utan täckning och allt kommer fram en gång', async ({ 
   await expect(first.locator('.job-list-item', { hasText: 'Service 90 000 km' })).toBeVisible()
   await appCachedOnDevice(first)
   // The list fetches the user's jobs in the background so they open offline.
-  await first.locator('.job-list-item', { hasText: 'Service 90 000 km' }).click()
-  await expect(first.getByRole('button', { name: 'Påbörja' })).toBeVisible()
+  await first.waitForLoadState('networkidle')
   await first.close()
 
   // The app was closed; it is opened again in a cellar.
@@ -32,7 +31,7 @@ test('teknikern arbetar utan täckning och allt kommer fram en gång', async ({ 
   await expect(syncStatus(page)).toContainText('Offline')
   await page.locator('.job-list-item', { hasText: 'Service 90 000 km' }).click()
 
-  await page.getByRole('button', { name: 'Påbörja' }).click()
+  // Opening the job starts its clock, without a connection too.
   await expect(page.getByRole('button', { name: 'Pausa' })).toBeVisible()
 
   await page.getByLabel('Sök artikel').fill('7350012440152')

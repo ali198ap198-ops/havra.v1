@@ -266,7 +266,10 @@ record is always taken from the logged-in session, never from the request.
   it is completed. An archived machine, or a machine of an archived
   customer, gets no new orders (409).
 - The clock is a list of work sessions (`work_sessions`), see below.
-  Opening a job never starts it; "Påbörja" does.
+  With the company setting `auto_start_clock` (default on) the app starts
+  the clock when a technician opens their own open job that is planned for
+  today, earlier or no day and no other clock of theirs runs; other jobs start with "Påbörja". The API never
+  starts a clock on a read.
 - `GET /workshop/work-orders/{id}` returns customer, machine, the machine's
   closed jobs (history), the work sessions, travel rows, photos, priced
   lines (withdrawals minus returns), hours, labour, travel, parts and
@@ -376,6 +379,42 @@ Fältkoll makes the invoice basis; the invoice itself is made in the ERP
   invoiced; the work order shows the frozen basis from then on
   (`basis.frozen`, `basis.billed_to`). Orders invoiced before
   `f2b8d4c6a1e3` have no frozen basis and are shown with today's prices.
+
+#### Campaigns, van fee, waits and phone support (`campaigns_service.py`, `field_service.py`, `backorders.py`, `work_order_service.py`)
+
+- **Campaigns** (`/workshop/campaigns`): a name, a percentage, a period
+  and whether it covers hours, parts or both. The office puts one on an
+  order in one press while the period runs; the discount stays on the
+  order afterwards. On parts the larger of the customer's own discount and
+  the campaign applies, never the sum.
+- **Service van** (charge kind `service_trip`): the server decides the rows
+  from the customer's `distance_km` and the company's `callout_radius_km`
+  (default 50). Within the radius one call-out fee per customer and day,
+  beyond it kilometres there and back. A second trip the same day, also on
+  another order for that customer, adds nothing (`included: true`).
+- **Waiting for a supplier's invoice**
+  (`/workshop/work-orders/{id}/invoice-holds`): a completed order cannot be
+  marked invoiced (409) while a hold is open. Releasing it can add a row of
+  external work (charge kind `external`, "lego") priced with
+  `parts_markup_percent`.
+- **Parts on order** (`/workshop/work-orders/{id}/backorders`): a part
+  ordered home for a job is part of the purchase suggestions. When it is
+  received it goes into stock first and then out to the order, in the same
+  transaction, with the markup on the purchase price when the part has no
+  sales price. The order cannot be invoiced while a line is outstanding.
+- **Phone support** (`POST /workshop/phone-calls`): opens an order of kind
+  `phone_support` on a customer without a machine, pauses the caller's
+  running job and remembers it (`interrupted_order_id`). Ending a call of
+  at most `free_support_minutes` (default 10) closes it as `no_charge`;
+  a longer one goes to the billing queue. The app does not detect incoming
+  calls; `/samtal?nummer=...` opens the page with the number filled in for
+  a switchboard or a phone automation.
+- **Service kit** (`GET /workshop/work-orders/{id}/service-kit`): the parts
+  used on the machine's earlier job of the same service, offered on a new
+  one.
+- **Shrinkage** (`GET /workshop/reports/shrinkage`): for goods sold by
+  volume or length, what went to jobs, to own use and what was missing at
+  stock counts in a period.
 
 #### Documents and exports (`documents.py`, `reports.py`, `tables.py`)
 
@@ -1070,7 +1109,8 @@ and is sent when there is one, once.
 - `JobView` is the work order on site: contact links, machine card with
   history (`MachineHistory`: work, parts and photos of earlier jobs), the
   clock (`JobClock`: "Påbörja", "Pausa", "Fortsätt" and the list of work
-  sessions; opening a job does not start it), parts (`PartAdder`), work
+  sessions; the technician's own job starts when it is opened, see
+  `startsWhenOpened`), parts (`PartAdder`), work
   text with autosave and dictation, travel (`JobCharges`), photos
   (`JobPhotos`: the phone's camera through a file input, kind and
   caption; photos are fetched with the login and shown full size on a
@@ -1202,7 +1242,7 @@ and is sent when there is one, once.
 ## 4. Database and migrations
 
 The schema is built by migrations only. The chain has a single head,
-`558f30400d5f`:
+`c5e8a2d7f3b1`:
 
 ```text
 <base> -> 0f1501a3b94c  create tenants and users
@@ -1232,7 +1272,11 @@ The schema is built by migrations only. The chain has a single head,
        -> e9a4c1f7b2d5  add assistant proposals
        -> dda550f4fb15  add purchasing: suppliers, purchase orders
        -> a43507b2f531  add van levels and planned parts
-       -> 558f30400d5f  add contact requests from the website (head)
+       -> 558f30400d5f  add contact requests from the website
+       -> d4e1a7c9b3f5  add the customer's reference
+       -> a8f2c6e1d9b4  add the company logo
+       -> f1b7c3e9a2d4  add the workshop manager role
+       -> c5e8a2d7f3b1  add campaigns, invoice holds, parts on order and phone support (head)
 ```
 
 - `0f1501a3b94c` creates `tenants` and `users`, which the removed
@@ -1390,6 +1434,20 @@ The schema is built by migrations only. The chain has a single head,
   administrator; not tenant data, the IP address is cleared after a
   day). Its preflight aborts if the table exists. Its downgrade
   **permanently deletes every request from the website**.
+- `f1b7c3e9a2d4` widens `ck_users_role` with `workshop_manager`. Its
+  downgrade refuses while a user has that role.
+- `c5e8a2d7f3b1` adds `campaigns`, `work_order_invoice_holds` and
+  `work_order_backorders`, the columns `work_orders.kind`, `customer_id`,
+  `interrupted_order_id` and `campaign_id`, `customers.distance_km`,
+  `work_order_charges.trip_date` and four settings, and the values
+  `no_charge` and `external`. Its preflight aborts on unknown values.
+  **Its downgrade refuses** while an order is closed without an invoice,
+  external work exists, an uninvoiced order has a campaign, or an order
+  waits for an invoice or a part. Otherwise it **permanently deletes**
+  campaigns, released holds, delivered parts-on-order lines, distances and
+  the new settings.
+- `alembic check` does not see changed CHECK constraints, so a migration
+  that widens one is written by hand.
 - After `alembic upgrade head`, `alembic check` reports no differences
   between the migrations and the models.
 

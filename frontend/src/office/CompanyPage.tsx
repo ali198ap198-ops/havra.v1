@@ -3,7 +3,8 @@ import { ImagePlus, Trash2 } from "lucide-react";
 import { workshopErrorMessage } from "../shared/messages";
 import type { ApiRequest, WorkshopUser } from "../shared/types";
 import { buildUserDirectory, byUserLabel, EMPTY_USER_DIRECTORY, type UserDirectory } from "../shared/utils";
-import { pricesForm, pricesPayload, type PricesForm } from "./billingLogic";
+import { pricesForm, pricesPayload, rulesForm, rulesPayload, type PricesForm, type RulesForm } from "./billingLogic";
+import CampaignsCard from "./CampaignsCard";
 import { COMPANY_FIELDS, companyForm, companyPayload, missingCompanyFields, type CompanyDetails, type CompanyForm } from "./companyDetails";
 import type { Person, Prices } from "../shared/jobTypes";
 
@@ -34,6 +35,7 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
   const [prices, setPrices] = useState<Prices | null>(null);
   const [company, setCompany] = useState<CompanyForm | null>(null);
   const [priceForm, setPriceForm] = useState<PricesForm | null>(null);
+  const [rules, setRules] = useState<RulesForm | null>(null);
   const [directory, setDirectory] = useState<UserDirectory>(EMPTY_USER_DIRECTORY);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [logo, setLogo] = useState<LogoChange>({ kind: "keep" });
@@ -55,6 +57,7 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
         setCompany(companyForm(loadedDetails));
         setPrices(loadedPrices);
         setPriceForm(pricesForm(loadedPrices));
+        setRules(rulesForm(loadedPrices));
         setDirectory(buildUserDirectory(users));
       })
       .catch((err) => {
@@ -92,14 +95,16 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
     return () => URL.revokeObjectURL(logo.url);
   }, [logo]);
 
-  if (!details || !prices || !company || !priceForm) {
+  if (!details || !prices || !company || !priceForm || !rules) {
     return error ? <p className="job-error">{error}</p> : <p className="job-note">Hämtar företagets uppgifter...</p>;
   }
 
   const parsedPrices = pricesPayload(priceForm);
+  const parsedRules = rulesPayload(rules);
+  const ruleProblem = "problem" in parsedRules ? parsedRules.problem : "";
   const priceProblem = "problem" in parsedPrices ? parsedPrices.problem : "";
   const detailsChanged = JSON.stringify(company) !== JSON.stringify(companyForm(details));
-  const pricesChanged = JSON.stringify(priceForm) !== JSON.stringify(pricesForm(prices));
+  const pricesChanged = JSON.stringify(priceForm) !== JSON.stringify(pricesForm(prices)) || JSON.stringify(rules) !== JSON.stringify(rulesForm(prices));
   const changed = detailsChanged || pricesChanged || logo.kind !== "keep";
   const missing = missingCompanyFields(company);
   const shownLogo = logo.kind === "new" ? logo.url : logo.kind === "remove" ? null : logoVersion ? logoUrl : null;
@@ -121,7 +126,7 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || !changed || !("body" in parsedPrices) || !company) return;
+    if (busy || !changed || !("body" in parsedPrices) || !("body" in parsedRules) || !company) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -138,11 +143,12 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
       if (detailsChanged || pricesChanged) {
         const saved = (await apiRequest("/workshop/company", {
           method: "PUT",
-          body: JSON.stringify({ details: companyPayload(company), prices: parsedPrices.body }),
+          body: JSON.stringify({ details: companyPayload(company), prices: { ...parsedPrices.body, ...parsedRules.body } }),
         })) as { details: typeof details; prices: Prices };
         savedDetails = saved.details;
         setPrices(saved.prices);
         setPriceForm(pricesForm(saved.prices));
+        setRules(rulesForm(saved.prices));
       }
       if (savedDetails) {
         setDetails(savedDetails);
@@ -157,6 +163,7 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
   }
 
   return (
+    <div className="company-page">
     <form className="company-page" onSubmit={(event) => void submit(event)}>
       <section className="job-card job-form">
         <h2>Logga</h2>
@@ -264,6 +271,52 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
         {canEdit && priceProblem && <p className="job-note warn">{priceProblem}</p>}
       </section>
 
+      <section className="job-card job-form">
+        <h2>Servicebil, påslag och klocka</h2>
+        <div className="form-grid">
+          <label className="job-field">
+            <span>Servicebil: fast avgift inom (km, enkel väg)</span>
+            <input
+              value={rules.callout_radius_km}
+              inputMode="decimal"
+              readOnly={!canEdit}
+              onChange={(event) => setRules({ ...rules, callout_radius_km: event.target.value })}
+            />
+            <small className="job-muted">Framkörning en gång per dag. Längre bort räknas milersättning fram och tillbaka.</small>
+          </label>
+          <label className="job-field">
+            <span>Påslag på inköpspris (%)</span>
+            <input
+              value={rules.parts_markup_percent}
+              inputMode="decimal"
+              readOnly={!canEdit}
+              onChange={(event) => setRules({ ...rules, parts_markup_percent: event.target.value })}
+            />
+            <small className="job-muted">För orderlagda delar som saknar pris och för legoarbete. Tomt: inget påslag.</small>
+          </label>
+          <label className="job-field">
+            <span>Gratis samtal upp till (minuter)</span>
+            <input
+              value={rules.free_support_minutes}
+              inputMode="numeric"
+              readOnly={!canEdit}
+              onChange={(event) => setRules({ ...rules, free_support_minutes: event.target.value })}
+            />
+            <small className="job-muted">Längre samtal faktureras per påbörjad kvart.</small>
+          </label>
+          <label className="job-check">
+            <input
+              type="checkbox"
+              checked={rules.auto_start_clock}
+              disabled={!canEdit}
+              onChange={(event) => setRules({ ...rules, auto_start_clock: event.target.checked })}
+            />
+            Klockan startar när teknikern öppnar sin order
+          </label>
+        </div>
+        {canEdit && ruleProblem && <p className="job-note warn">{ruleProblem}</p>}
+      </section>
+
       {canEdit && (
         <div className={`save-bar${changed || busy ? " floating" : ""}`}>
           <span className="save-bar-status" role="status">
@@ -277,13 +330,15 @@ function CompanyPage({ apiRequest, currentUser, canEdit }: Props) {
               "Allt är sparat."
             )}
           </span>
-          <button type="submit" className="button primary" disabled={busy || !changed || priceProblem !== ""}>
+          <button type="submit" className="button primary" disabled={busy || !changed || priceProblem !== "" || ruleProblem !== ""}>
             {busy ? "Sparar..." : "Spara"}
           </button>
         </div>
       )}
       {!canEdit && error && <p className="job-error">{error}</p>}
     </form>
+    <CampaignsCard apiRequest={apiRequest} canEdit={canEdit} />
+    </div>
   );
 }
 

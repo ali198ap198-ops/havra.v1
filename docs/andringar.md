@@ -97,6 +97,8 @@ downgrade som är provad i CI; vad en downgrade raderar står i
 | `a43507b2f531` | Nivåer per servicebil och planerat material på jobb |
 | `558f30400d5f` | Förfrågningar från webbplatsen |
 | `a8f2c6e1d9b4` | Företagets logga (downgrade raderar loggan) |
+| `f1b7c3e9a2d4` | Rollen verkmästare |
+| `c5e8a2d7f3b1` | Kampanjer, väntande leverantörsfakturor, orderlagda delar, telefonsupport (downgrade vägrar medan något väntar) |
 
 ## Beslut som Ali har tagit
 

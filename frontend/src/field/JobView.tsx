@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ChevronLeft, FileText, MapPin, Mic, Minus, Phone, Plus } from "lucide-react";
 import { workshopErrorMessage } from "../shared/messages";
 import type { ApiRequest, LotLine, PartWithdrawal, StockLocation, WorkshopUser } from "../shared/types";
@@ -15,9 +15,13 @@ import { can } from "../shared/roles";
 import { buildUserDirectory, EMPTY_USER_DIRECTORY, formatDateTime, personName, userLabel, type UserDirectory } from "../shared/utils";
 import JobClock from "./JobClock";
 import JobCharges from "./JobCharges";
+import JobCampaign from "./JobCampaign";
 import JobPhotos from "./JobPhotos";
+import JobWaits from "./JobWaits";
 import MachineHistory from "./MachineHistory";
 import PartAdder from "./PartAdder";
+import PhoneCallPanel from "./PhoneCallPanel";
+import ServiceKitCard from "./ServiceKitCard";
 import LineAmount from "./LineAmount";
 import BillingPanel from "../office/BillingPanel";
 import OrderEditor from "../office/OrderEditor";
@@ -37,11 +41,14 @@ import {
   isClosed,
   mapsHref,
   plannedText,
+  startsWhenOpened,
   telHref,
 } from "../shared/jobLogic";
 import type {
+  Campaign,
   ChargeKind,
   Customer,
+  Job,
   JobCharge,
   JobDetail,
   JobLine,
@@ -68,6 +75,11 @@ type Props = {
   // The machines the office can move the job to; leave out to hide it.
   machines?: Machine[];
   customers?: Customer[];
+  // The user's jobs, once known, when opening an own new job starts its
+  // clock (the company's choice); leave out to never start it here.
+  autoStartAmong?: Job[];
+  // Goes to another job, e.g. back to the one a call interrupted.
+  onOpenJob?: (jobId: string) => void;
   // Stock or the job list changed: the parent reloads them.
   onChanged: () => void;
 };
@@ -115,6 +127,8 @@ function JobView({
   technicians,
   machines,
   customers,
+  autoStartAmong,
+  onOpenJob,
   onChanged,
 }: Props) {
   // The server's last answer; what is shown adds the changes that wait on
@@ -157,8 +171,8 @@ function JobView({
     return data;
   }
 
-  // Open the job. The clock does not start until the technician presses
-  // Påbörja. Runs once per job (the parent also gives each job its own key).
+  // Open the job. Runs once per job (the parent also gives each job its own
+  // key).
   useEffect(() => {
     let cancelled = false;
     (apiRequest(`/workshop/work-orders/${jobId}`) as Promise<JobDetail>)
@@ -190,6 +204,27 @@ function JobView({
       cancelled = true;
     };
   }, [apiRequest]);
+
+  // The clock starts by itself on the technician's own new job, so nobody
+  // forgets it; at most once each time the job is opened.
+  const startChecked = useRef(false);
+  const autoStartedAt = useRef(0);
+  const startOnOpen = useEffectEvent((job: Job, others: Job[]) => {
+    if (startChecked.current) return;
+    startChecked.current = true;
+    if (!canWork || !startsWhenOpened(job, others, currentUser.id, todayIso())) return;
+    void act(
+      () => apiRequest(`/workshop/work-orders/${jobId}/start`, { method: "POST", queue: true }),
+      "Kunde inte starta klockan.",
+      "Klockan startade när du öppnade ordern. Tryck Pausa om du bara skulle titta.",
+    ).then(() => {
+      autoStartedAt.current = Date.now();
+    });
+  });
+  const opened = detail?.work_order ?? null;
+  useEffect(() => {
+    if (opened && autoStartAmong) startOnOpen(opened, autoStartAmong);
+  }, [opened, autoStartAmong]);
 
   const running = Boolean(detail?.work_order.timer_started_at);
   useEffect(() => {
@@ -430,6 +465,73 @@ function JobView({
       "Artikeln kunde inte tas bort.",
     );
 
+  // Klar: the text first, as any save, so a text written by someone else
+  // meanwhile is kept; then the press itself.
+  const complete = async () => {
+    window.clearTimeout(saveTimer.current);
+    if (text !== basedOn.current) await saveText(text);
+    return apiRequest(`${jobPath}/complete`, { method: "POST", queue: true, body: JSON.stringify({}) });
+  };
+
+  const endCall = async (resume: Job | null) => {
+    const ended = await act(complete, "Kunde inte avsluta samtalet.", (result) =>
+      (result as Job).status === "no_charge" ? "Samtalet är avslutat och faktureras inte." : "Samtalet är avslutat och ligger hos kontoret för fakturering.",
+    );
+    if (!ended || !resume) return;
+    const started = await act(
+      () => apiRequest(`/workshop/work-orders/${resume.id}/start`, { method: "POST", queue: true }),
+      `Samtalet är avslutat, men klockan på ${resume.order_number} kunde inte startas.`,
+    );
+    if (started) onOpenJob?.(resume.id);
+  };
+
+  const orderParts = (lines: { part_id: string; quantity: number }[], success: string) =>
+    act(
+      async () => {
+        for (const line of lines) {
+          await apiRequest(`${jobPath}/backorders`, {
+            method: "POST",
+            body: JSON.stringify({ part_id: line.part_id, quantity: line.quantity }),
+          });
+        }
+      },
+      "Delen kunde inte beställas hem.",
+      success,
+    );
+
+  // The whole service kit at once. Parts with serial numbers are asked for
+  // one at a time, as always.
+  const takeKit = (kitParts: { part_id: string; name: string; quantity: number }[]) => {
+    const isSerial = (partId: string) => trackingOf(parts.find((part) => part.id === partId)) === "serial";
+    // From the usual place when it is enough there, else from a shelf that
+    // has it: the van rarely carries a whole service.
+    const placeFor = (line: { part_id: string; quantity: number }) => {
+      if (takeFrom) return takeFrom;
+      const part = parts.find((each) => each.id === line.part_id);
+      if (!part) return null;
+      const usual = sourceOf(part);
+      if (usual && balanceAt(part, usual.id) >= line.quantity) return usual.id;
+      const enough = activeLocations.filter((place) => place.kind !== "vehicle" && balanceAt(part, place.id) >= line.quantity);
+      return (enough.find((place) => place.id === part.default_location_id) ?? enough[0])?.id ?? null;
+    };
+    const serials = kitParts.filter((line) => isSerial(line.part_id));
+    return act(
+      async () => {
+        for (const line of kitParts.filter((each) => !isSerial(each.part_id))) {
+          await apiRequest("/workshop/withdrawals", {
+            method: "POST",
+            queue: true,
+            body: JSON.stringify({ part_id: line.part_id, work_order_id: job.id, quantity: line.quantity, lots: null, location_id: placeFor(line) }),
+          });
+        }
+      },
+      "Alla artiklar kunde inte läggas till. Se vad som kom med under Artiklar.",
+      serials.length > 0
+        ? `Satsen är tillagd. Skanna själv: ${serials.map((line) => line.name).join(", ")} (serienummer).`
+        : "Satsen är tillagd på ordern.",
+    );
+  };
+
   return (
     <div className="job-page">
       <button type="button" className="button ghost back" onClick={onBack}>
@@ -581,6 +683,20 @@ function JobView({
             }
           />
         )}
+        {isOffice && job.status !== "invoiced" && job.status !== "no_charge" && (
+          <JobCampaign
+            job={job}
+            campaign={detail.campaign ?? null}
+            busy={busy}
+            onSet={(campaign: Campaign | null) =>
+              void act(
+                () => apiRequest(jobPath, { method: "PATCH", body: JSON.stringify({ campaign_id: campaign?.id ?? null }) }),
+                "Kunde inte ändra kampanjen.",
+                campaign ? `${campaign.name} är lagd på ordern.` : "Kampanjen är borttagen från ordern.",
+              )
+            }
+          />
+        )}
         {!closed && <PlannedParts jobId={job.id} parts={parts} mayEdit={isOffice} />}
       </section>
 
@@ -600,12 +716,45 @@ function JobView({
         currentUser={currentUser}
         directory={directory}
         onStart={() => void act(() => apiRequest(`${jobPath}/start`, { method: "POST", queue: true }), "Kunde inte starta klockan.")}
-        onPause={() => void act(() => apiRequest(`${jobPath}/pause`, { method: "POST", queue: true }), "Kunde inte pausa.")}
+        onPause={() => {
+          // Påbörja turned into Pausa under the finger: not a press on Pausa.
+          if (Date.now() - autoStartedAt.current < 700) return;
+          void act(() => apiRequest(`${jobPath}/pause`, { method: "POST", queue: true }), "Kunde inte pausa.");
+        }}
       />
       {projected.pendingClock && (
         <p className="job-note">
           <span className="pending-tag">Väntar på täckning</span> Klockan är sparad på telefonen med rätt tider.
         </p>
+      )}
+
+      {job.kind === "phone_support" && mayWork && (
+        <PhoneCallPanel
+          job={job}
+          customer={customer}
+          busy={busy}
+          onCustomer={(picked) =>
+            act(
+              () => apiRequest(jobPath, { method: "PATCH", body: JSON.stringify({ customer_id: picked.id }) }),
+              "Kunde inte spara kunden.",
+              `${picked.name} är vald.`,
+            )
+          }
+          onEnd={(resume) => void endCall(resume)}
+        />
+      )}
+
+      {!closed && machine && (
+        <ServiceKitCard
+          jobPath={jobPath}
+          lines={detail.lines}
+          mayTake={mayWork}
+          mayPlan={isOffice}
+          ordered={(detail.backorders ?? []).filter((line) => line.status !== "cancelled").map((line) => line.part_id)}
+          busy={busy}
+          onTake={(kitParts) => void takeKit(kitParts)}
+          onOrder={(kitParts) => void orderParts(kitParts, "Delarna är upplagda för beställning.")}
+        />
       )}
 
       <section className="job-card">
@@ -785,6 +934,25 @@ function JobView({
             `${CHARGE_LABELS[kind]} ${formatCharge(kind, quantity)} är tillagd.`,
           )
         }
+        distanceKm={customer?.distance_km ?? null}
+        onTrip={(km) =>
+          act(
+            () =>
+              apiRequest(`${jobPath}/charges`, {
+                method: "POST",
+                queue: true,
+                body: JSON.stringify({ kind: "service_trip", quantity: Number(km), trip_date: todayIso() }),
+              }),
+            "Kunde inte lägga till servicebilen.",
+            (result) => {
+              const charge = result as JobCharge;
+              if (charge.included) return "Dagens avgift för servicebilen finns redan. Inget mer läggs på.";
+              return charge.kind === "callout"
+                ? "Servicebilen är tillagd med fast avgift för dagen."
+                : `Servicebilen är tillagd med ${formatCharge("mileage", charge.quantity)} fram och tillbaka.`;
+            },
+          )
+        }
         onRemove={(charge: JobCharge) =>
           void act(
             () => apiRequest(`${jobPath}/charges/${charge.id}`, { method: "DELETE" }),
@@ -793,6 +961,44 @@ function JobView({
           )
         }
       />
+
+      {job.status !== "invoiced" && job.status !== "no_charge" && (
+        <JobWaits
+          detail={detail}
+          parts={parts}
+          mayAdd={mayCharge}
+          isOffice={isOffice}
+          busy={busy}
+          onOrderPart={(part, quantity) =>
+            void orderParts([{ part_id: part.id, quantity }], `${formatQuantity(quantity, part.unit)} ${part.name} är upplagd för beställning.`)
+          }
+          onCancelPart={(line) =>
+            void act(
+              () => apiRequest(`${jobPath}/backorders/${line.id}`, { method: "DELETE" }),
+              "Kunde inte avbeställa delen.",
+              `${line.name} är avbeställd.`,
+            )
+          }
+          onHold={(supplier, note) =>
+            act(
+              () => apiRequest(`${jobPath}/invoice-holds`, { method: "POST", body: JSON.stringify({ supplier, note }) }),
+              "Kunde inte spara.",
+              `Fakturan till kunden väntar på ${supplier}.`,
+            )
+          }
+          onRelease={(hold, price) =>
+            act(
+              () =>
+                apiRequest(`${jobPath}/invoice-holds/${hold.id}/release`, {
+                  method: "POST",
+                  body: JSON.stringify(price === null ? {} : { price }),
+                }),
+              "Kunde inte bocka av fakturan.",
+              price === null ? `Fakturan från ${hold.supplier} är avbockad.` : `Fakturan från ${hold.supplier} är avbockad och ligger på underlaget.`,
+            )
+          }
+        />
+      )}
 
       <JobPhotos
         apiRequest={apiRequest}
@@ -823,30 +1029,37 @@ function JobView({
         }
       />
 
-      {mayWork && (
+      {mayWork && job.kind !== "phone_support" && (
         <button
           type="button"
           className="button primary huge"
           disabled={busy}
-          onClick={() => {
-            window.clearTimeout(saveTimer.current);
-            void act(
-              async () => {
-                // The text first, as any save, so a text written by someone
-                // else meanwhile is kept; then the press of Klar.
-                if (text !== basedOn.current) await saveText(text);
-                return apiRequest(`/workshop/work-orders/${job.id}/complete`, { method: "POST", queue: true, body: JSON.stringify({}) });
-              },
-              "Kunde inte avsluta arbetsordern.",
-              "Klart! Ordern ligger nu hos kontoret för fakturering.",
-            );
-          }}
+          onClick={() => void act(complete, "Kunde inte avsluta arbetsordern.", "Klart! Ordern ligger nu hos kontoret för fakturering.")}
         >
           Klar – skicka till fakturering
         </button>
       )}
 
-      {closed && !projected.pendingClock && (
+      {job.status === "no_charge" && (
+        <section className="job-card">
+          <h2>Ingen faktura</h2>
+          <p className="job-note">Samtalet var så kort att det inte faktureras.</p>
+          {isOffice && (
+            <button
+              type="button"
+              className="button secondary"
+              disabled={busy}
+              onClick={() =>
+                void act(() => apiRequest(`${jobPath}/reopen`, { method: "POST" }), "Kunde inte öppna arbetsordern igen.", "Arbetsordern är öppen igen.")
+              }
+            >
+              Öppna igen
+            </button>
+          )}
+        </section>
+      )}
+
+      {closed && job.status !== "no_charge" && !projected.pendingClock && (
         <BillingPanel
           apiRequest={apiRequest}
           detail={detail}

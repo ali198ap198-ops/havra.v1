@@ -43,9 +43,10 @@ export function emailOptions(input: {
   technicianEmail: string;
 }): { kind: EmailDocumentKind; suggested: string }[] {
   const done = input.status === "completed" || input.status === "invoiced";
+  const closed = done || input.status === "no_charge";
   const options: { kind: EmailDocumentKind; suggested: string }[] = [];
   if (input.canInvoice && done) options.push({ kind: "invoice_basis", suggested: input.customerEmail });
-  if (input.isOffice && !done) options.push({ kind: "job_sheet", suggested: input.technicianEmail });
+  if (input.isOffice && !closed) options.push({ kind: "job_sheet", suggested: input.technicianEmail });
   if (input.mayWork) options.push({ kind: "service_report", suggested: input.customerEmail });
   return options;
 }

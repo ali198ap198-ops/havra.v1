@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router";
 import { useApiClient, useApiQuery } from "../api/query";
 import { useOffline } from "../offline/OfflineContext";
 import { projectJobList } from "../offline/projection";
-import { ChevronRight, RefreshCw } from "lucide-react";
+import { ChevronRight, PackageMinus, PhoneCall, RefreshCw } from "lucide-react";
+import { PATHS, warehousePath } from "../app/navigation";
 import { workshopErrorMessage } from "../shared/messages";
 import type { ApiRequest, StockLocation, WorkshopUser } from "../shared/types";
 import JobView from "./JobView";
 import { PRIORITY_LABELS, flagsPriority, STATUS_LABELS, isClosed, jobDay, myJobs, plannedDayText } from "../shared/jobLogic";
 import { todayIso } from "../shared/lots";
 import { jobFields, searchList } from "../shared/search";
-import type { Customer, Job, Machine, StockPart } from "../shared/jobTypes";
+import type { Customer, Job, Machine, Prices, StockPart } from "../shared/jobTypes";
 
 type Props = {
   apiRequest: ApiRequest;
@@ -82,6 +84,7 @@ function MyJobsPage({ apiRequest, currentUser, openJobId: selected, onOpenJob: o
   const { jobs: serverJobs, machines, customers, parts, locations, loading, failed, reload } = useJobData();
   const { online, entries } = useOffline();
   usePrefetchJobs(serverJobs, currentUser.id, online);
+  const autoStart = useApiQuery<Prices>("/workshop/prices").data?.auto_start_clock ?? false;
   // Started, paused or finished on the phone: shown so until sent.
   const jobs = useMemo(() => projectJobList(serverJobs, entries, currentUser.id), [serverJobs, entries, currentUser.id]);
   const waiting = useMemo(() => new Set(entries.map((entry) => entry.target)), [entries]);
@@ -90,6 +93,8 @@ function MyJobsPage({ apiRequest, currentUser, openJobId: selected, onOpenJob: o
   const machineById = useMemo(() => new Map(machines.map((m) => [m.id, m])), [machines]);
   const customerById = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
   const [search, setSearch] = useState("");
+
+  const customerOf = (job: Job, machine: Machine | undefined) => customerById.get(machine?.customer_id ?? job.customer_id ?? "");
 
   if (selected) {
     return (
@@ -100,6 +105,8 @@ function MyJobsPage({ apiRequest, currentUser, openJobId: selected, onOpenJob: o
         jobId={selected}
         parts={parts}
         locations={locations}
+        autoStartAmong={autoStart && !loading ? jobs : undefined}
+        onOpenJob={open}
         onBack={() => open(null)}
         onChanged={reload}
       />
@@ -114,13 +121,13 @@ function MyJobsPage({ apiRequest, currentUser, openJobId: selected, onOpenJob: o
   const hits = searching
     ? searchList([...running, ...todays, ...upcoming, ...unplanned, ...free, ...allDone(jobs, currentUser.id)], search, (job) => {
         const machine = job.machine_id ? machineById.get(job.machine_id) : undefined;
-        return jobFields(job, machine, machine ? customerById.get(machine.customer_id) : undefined);
+        return jobFields(job, machine, customerOf(job, machine));
       })
     : [];
 
   const card = (job: Job) => {
     const machine = job.machine_id ? machineById.get(job.machine_id) : undefined;
-    const customer = machine ? customerById.get(machine.customer_id) : undefined;
+    const customer = customerOf(job, machine);
     return (
       <li key={job.id}>
         <button type="button" className="job-list-item" onClick={() => open(job.id)}>
@@ -168,6 +175,14 @@ function MyJobsPage({ apiRequest, currentUser, openJobId: selected, onOpenJob: o
         </button>
       </div>
       {error && <p className="job-error">{error}</p>}
+      <div className="job-row wrap quick-actions">
+        <Link className="button secondary" to={PATHS.phoneCall}>
+          <PhoneCall size={18} aria-hidden="true" /> Kunden ringer
+        </Link>
+        <Link className="button secondary" to={warehousePath("withdrawals")}>
+          <PackageMinus size={18} aria-hidden="true" /> Ta material
+        </Link>
+      </div>
       <input
         className="job-search"
         type="search"

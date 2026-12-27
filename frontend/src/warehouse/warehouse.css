@@ -1552,6 +1552,9 @@
   outline-offset: -2px;
 }
 
+.warehouse-reports {
+  grid-column: 1 / -1;
+}
 .warehouse-reports h4 {
   margin: 16px 0 4px;
   font-size: 14px;

@@ -55,6 +55,7 @@ describe("customers", () => {
       hourly_rate: "750.00",
       parts_discount_percent: "10.00",
       terms: "30 dagar",
+      distance_km: "42.5",
     });
     const form = customerForm(stored);
     assert.equal(form.hourly_rate, "750");
@@ -70,6 +71,7 @@ describe("customers", () => {
         hourly_rate: "750.00",
         parts_discount_percent: "10.00",
         terms: "30 dagar",
+        distance_km: "42.5",
       },
     });
   });

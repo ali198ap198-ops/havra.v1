@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Download } from "lucide-react";
 import { useApiClient } from "../api/query";
 import DownloadButton from "../shared/DownloadButton";
+import ShrinkageSection from "./ShrinkageSection";
 import { REPORT_FORMATS } from "../shared/download";
 import { todayIso } from "../shared/lots";
 
@@ -69,6 +70,12 @@ function WarehouseReports() {
           </DownloadButton>
         ))}
       </div>
+
+      <h4>Svinn på olja och annan lösvara</h4>
+      <p className="part-picker-hint">
+        Samma period som ovan. Räkna tanken i en inventering, så visas skillnaden mot det som togs på jobben.
+      </p>
+      <ShrinkageSection from={from} to={to} />
 
       <h4>Artiklar som inte används</h4>
       <p className="part-picker-hint">Artiklar i lager som ingen har tagit ut på länge, störst lagervärde först.</p>

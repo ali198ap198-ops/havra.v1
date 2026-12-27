@@ -121,21 +121,24 @@ export function lineText(line: InvoiceBasisLine): string {
 }
 
 // The categories of the basis, in the order they are shown: the work,
+// work bought from a supplier,
 // travel (restid, framkörning, mil) and material (the parts used).
-export type BasisCategory = "labor" | "travel" | "material";
+export type BasisCategory = "labor" | "external" | "travel" | "material";
 
 export const BASIS_CATEGORY_TEXT: Record<BasisCategory, string> = {
   labor: "Arbete",
+  external: "Legoarbete",
   travel: "Resor",
   material: "Material",
 };
 
-const CATEGORY_ORDER: BasisCategory[] = ["labor", "travel", "material"];
+const CATEGORY_ORDER: BasisCategory[] = ["labor", "external", "travel", "material"];
 
 /** The category a row of the basis belongs to. */
 export function basisCategory(line: Pick<InvoiceBasisLine, "kind">): BasisCategory {
   if (line.kind === "labor") return "labor";
   if (line.kind === "part") return "material";
+  if (line.kind === "external") return "external";
   return "travel";
 }
 
@@ -270,4 +273,65 @@ export function pricesPayload(form: PricesForm): { body: Record<string, string |
     body[field] = parsed.value;
   }
   return { body };
+}
+
+// How the company charges, besides the prices: the service van's radius,
+// the markup, free support calls and the clock.
+export type RulesForm = { callout_radius_km: string; parts_markup_percent: string; free_support_minutes: string; auto_start_clock: boolean };
+
+export function rulesForm(prices: Prices): RulesForm {
+  return {
+    callout_radius_km: decimalInput(prices.callout_radius_km ?? "50"),
+    parts_markup_percent: moneyInput(prices.parts_markup_percent ?? null),
+    free_support_minutes: String(prices.free_support_minutes ?? 10),
+    auto_start_clock: prices.auto_start_clock ?? true,
+  };
+}
+
+const MAX_RADIUS_KM = 2500;
+const MAX_FREE_MINUTES = 240;
+
+/** Kilometres one way: "42" or "42,5"; null when empty. */
+export function parseKm(text: string): { value: string | null } | { problem: string } {
+  const cleaned = text.replace(/\s|km/gi, "").replace(",", ".");
+  if (cleaned === "") return { value: null };
+  if (!/^\d+(\.\d)?$/.test(cleaned)) return { problem: "Ange kilometer med högst en decimal." };
+  if (Number(cleaned) > MAX_RADIUS_KM) return { problem: `Högst ${MAX_RADIUS_KM} km.` };
+  return { value: cleaned };
+}
+
+/** The rules' part of PUT /workshop/company's prices, or the problem. */
+export function rulesPayload(form: RulesForm): { body: Record<string, string | number | boolean | null> } | { problem: string } {
+  const radius = parseKm(form.callout_radius_km);
+  if ("problem" in radius) return { problem: `Fast avgift inom: ${radius.problem}` };
+  if (radius.value === null) return { problem: "Fast avgift inom: ange antal km, 0 om det alltid är milersättning." };
+  const markup = parseDecimal(form.parts_markup_percent, /\s|%/g, 1000, "Ange procent som ett tal, t.ex. 25.", "Högst 1000 %.");
+  if ("problem" in markup) return { problem: `Påslag: ${markup.problem}` };
+  const minutes = form.free_support_minutes.trim();
+  if (!/^\d{1,3}$/.test(minutes) || Number(minutes) > MAX_FREE_MINUTES) {
+    return { problem: `Gratis samtal: ange hela minuter, högst ${MAX_FREE_MINUTES}.` };
+  }
+  return {
+    body: {
+      callout_radius_km: radius.value,
+      parts_markup_percent: markup.value,
+      free_support_minutes: Number(minutes),
+      auto_start_clock: form.auto_start_clock,
+    },
+  };
+}
+
+/** What the customer pays for a supplier's work: the cost with the markup. */
+export function withMarkup(cost: string, percent: string | null | undefined): string {
+  return (Math.round(Number(cost) * (100 + Number(percent ?? 0))) / 100).toFixed(2);
+}
+
+/** "10 % rabatt på arbete och artiklar"; empty without a discount. */
+export function discountText(basis: Pick<InvoiceBasis, "parts_discount_percent" | "labor_discount_percent">): string {
+  const parts = Number(basis.parts_discount_percent);
+  const labor = Number(basis.labor_discount_percent ?? 0);
+  if (parts > 0 && parts === labor) return `${formatPercent(parts)} rabatt på arbete och artiklar`;
+  return [labor > 0 && `${formatPercent(labor)} rabatt på arbete`, parts > 0 && `${formatPercent(parts)} rabatt på artiklar`]
+    .filter(Boolean)
+    .join(" · ");
 }

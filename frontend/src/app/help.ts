@@ -9,8 +9,8 @@ export type HelpGuide = { title: string; steps: string[] };
 const TECHNICIAN: HelpGuide = {
   title: "Så jobbar du som tekniker",
   steps: [
-    "Mina jobb visar dagens jobb överst. Tryck på ett jobb för att öppna det.",
-    "Tryck Påbörja när du börjar. Klockan räknar tiden åt dig.",
+    "Mina jobb visar dagens jobb överst. Tryck på ett jobb för att öppna det. Ringer en kund trycker du Kunden ringer.",
+    "Klockan startar när du öppnar ett eget nytt jobb för idag. Annars trycker du Påbörja. Pausa stoppar den.",
     "Skanna eller skriv in delarna du använder. De dras från din bil.",
     "Skriv kort vad du har gjort. Ta gärna ett foto.",
     "Tryck Klar – skicka till fakturering. Kontoret tar det därifrån.",
@@ -22,9 +22,9 @@ const OFFICE: HelpGuide = {
   steps: [
     "Arbetsordrar är jobben. Översikten visar dem i ordning, med det som ska faktureras överst.",
     "Ny arbetsorder skapar ett jobb och ger det till en tekniker.",
-    "När teknikern är klar hamnar jobbet under Klara att fakturera. Öppna det, titta igenom underlaget och tryck Markera fakturerad.",
+    "När teknikern är klar hamnar jobbet under Klara att fakturera. Öppna det, titta igenom underlaget och tryck Markera fakturerad. Väntar jobbet på en legofaktura eller en orderlagd del ligger det under Klara men väntar.",
     "Själva fakturan görs i Pyramid. Fliken Pyramid gör filen som läses in där.",
-    "Kunder, maskiner och priser ändras under sina egna flikar.",
+    "Kunder, maskiner och priser ändras under sina egna flikar. Kampanjer och regler för servicebilen finns under Företaget.",
   ],
 };
 
@@ -82,14 +82,18 @@ export const GLOSSARY: readonly [term: string, meaning: string][] = [
   ["Fakturaunderlag", "Tid, delar och resor för ett jobb, sammanställt så att kontoret kan göra fakturan."],
   ["Framkörning", "En fast avgift för att åka ut till kunden."],
   ["Inventering", "Att räkna allt som finns på hyllorna, så att siffrorna i appen stämmer."],
+  ["Kampanj", "En rabatt under en period, till exempel vinterkampanj. Order som bokas då behåller rabatten."],
+  ["Legoarbete", "Arbete som ett annat företag gör åt er, till exempel svarvning. Ordern väntar på deras faktura."],
   ["Maskinkort (MK-nummer)", "Kundens maskin med ett eget nummer, så att man ser allt som har gjorts på den."],
   ["Milersättning", "Betalt per kilometer man kör till och från kunden."],
   ["Miniminivå", "När det finns färre än så här av en vara är det dags att beställa mer."],
+  ["Orderlagd del", "En del som är beställd hem till ett visst jobb och inte har kommit än."],
   ["Pyramid", "Affärssystemet där fakturan görs. Fältkoll gör underlaget, Pyramid fakturan."],
   ["Påbörjad kvart", "Tiden avrundas uppåt till närmaste 15 minuter."],
   ["Restid", "Tiden det tar att åka till och från kunden."],
   ["Saldo", "Hur många av en vara som finns."],
   ["Serienummer", "Ett unikt nummer på en enskild del, till exempel en hydraulpump."],
+  ["Servicebil", "Teknikerns bil. Nära kunder betalar en fast avgift per dag, längre bort betalar de per kilometer."],
 ];
 
 // Whether the welcome card has been put away, per user (email) and device.

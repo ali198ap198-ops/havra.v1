@@ -65,10 +65,16 @@ export function CustomerFields({
           <input type="email" value={form.email} onChange={set("email")} />
         </label>
       </div>
-      <label className="job-field">
-        <span>Adress</span>
-        <input maxLength={255} value={form.address} onChange={set("address")} />
-      </label>
+      <div className="job-row wrap">
+        <label className="job-field grow">
+          <span>Adress</span>
+          <input maxLength={255} value={form.address} onChange={set("address")} />
+        </label>
+        <label className="job-field">
+          <span>Avstånd, enkel väg (km)</span>
+          <input inputMode="decimal" value={form.distance_km} onChange={set("distance_km")} placeholder="För servicebilen" />
+        </label>
+      </div>
       <label className="job-field">
         <span>Organisationsnummer</span>
         <input maxLength={20} value={form.org_number} onChange={set("org_number")} placeholder="556677-8899" />

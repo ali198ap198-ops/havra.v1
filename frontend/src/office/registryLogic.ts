@@ -2,7 +2,8 @@
 // registry_service.py), tested in tests/registry.test.ts.
 
 import type { Customer, Job, Machine } from "../shared/jobTypes";
-import { formatPercent, moneyInput, parseMoney, parsePercent } from "./billingLogic.ts";
+import { decimalInput, formatPercent, moneyInput, parseKm, parseMoney, parsePercent } from "./billingLogic.ts";
+import { isClosed } from "../shared/jobLogic.ts";
 
 export type CustomerForm = {
   name: string;
@@ -14,6 +15,7 @@ export type CustomerForm = {
   hourly_rate: string;
   parts_discount_percent: string;
   terms: string;
+  distance_km: string;
 };
 
 export const EMPTY_CUSTOMER_FORM: CustomerForm = {
@@ -26,6 +28,7 @@ export const EMPTY_CUSTOMER_FORM: CustomerForm = {
   hourly_rate: "",
   parts_discount_percent: "",
   terms: "",
+  distance_km: "",
 };
 
 export function customerForm(customer: Customer): CustomerForm {
@@ -39,6 +42,7 @@ export function customerForm(customer: Customer): CustomerForm {
     hourly_rate: moneyInput(customer.hourly_rate),
     parts_discount_percent: Number(customer.parts_discount_percent) ? moneyInput(customer.parts_discount_percent) : "",
     terms: customer.terms ?? "",
+    distance_km: decimalInput(customer.distance_km ?? null),
   };
 }
 
@@ -57,6 +61,8 @@ export function customerPayload(form: CustomerForm): { body: Record<string, stri
   if ("problem" in rate) return { problem: `Timpris: ${rate.problem}` };
   const discount = parsePercent(form.parts_discount_percent);
   if ("problem" in discount) return { problem: `Rabatt: ${discount.problem}` };
+  const distance = parseKm(form.distance_km);
+  if ("problem" in distance) return { problem: `Avstånd: ${distance.problem}` };
   const text = (value: string) => value.trim() || null;
   return {
     body: {
@@ -69,6 +75,8 @@ export function customerPayload(form: CustomerForm): { body: Record<string, stri
       hourly_rate: rate.value,
       parts_discount_percent: discount.value ?? "0.00",
       terms: text(form.terms),
+      // Nothing or 0: not known.
+      distance_km: Number(distance.value) > 0 ? distance.value : null,
     },
   };
 }
@@ -153,7 +161,7 @@ export type CustomerSummary = { machines: number; open: number; toInvoice: numbe
 
 export function customerSummaries(
   machines: Pick<Machine, "id" | "customer_id" | "archived_at">[],
-  jobs: Pick<Job, "machine_id" | "status">[],
+  jobs: Pick<Job, "machine_id" | "status" | "customer_id">[],
 ): Map<string, CustomerSummary> {
   const summaries = new Map<string, CustomerSummary>();
   const ownerOf = new Map<string, string>();
@@ -170,10 +178,10 @@ export function customerSummaries(
     if (!machine.archived_at) of(machine.customer_id).machines += 1;
   }
   for (const job of jobs) {
-    const owner = job.machine_id ? ownerOf.get(job.machine_id) : undefined;
+    const owner = job.machine_id ? ownerOf.get(job.machine_id) : job.customer_id;
     if (!owner) continue;
     if (job.status === "completed") of(owner).toInvoice += 1;
-    else if (job.status !== "invoiced") of(owner).open += 1;
+    else if (!isClosed(job.status)) of(owner).open += 1;
   }
   return summaries;
 }
