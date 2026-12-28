@@ -57,7 +57,7 @@
 }
 
 .job-card.slip {
-  border-top: 5px solid var(--color-accent);
+  border-top: 5px solid var(--color-mark);
 }
 
 /* Text */
@@ -420,8 +420,8 @@
 }
 
 .status-pill.review {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  background: var(--color-detail-soft);
+  color: var(--color-detail-soft-text);
 }
 
 .status-pill.approved,

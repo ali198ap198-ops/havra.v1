@@ -61,6 +61,8 @@ const PAIRS: [string, string, number][] = [
   ["--color-on-accent", "--color-success", 4.5],
   ["--color-on-accent", "--color-danger", 4.5],
   ["--color-accent-soft-text", "--color-accent-soft", 7],
+  ["--color-on-detail", "--color-detail", 4.5],
+  ["--color-detail-soft-text", "--color-detail-soft", 7],
   ["--color-success-text", "--color-success-soft", 7],
   ["--color-warning-text", "--color-warning-soft", 7],
   ["--color-danger-text", "--color-danger-soft", 7],
