@@ -83,12 +83,12 @@ def stock_value(db: Session, tenant_id: uuid.UUID) -> dict:
             "location_code": codes.get(balance.location_id, ""), "location": paths.get(balance.location_id, ""),
             "quantity": balance.quantity, "purchase_price": part.purchase_price, "purchase_value": purchase,
             "unit_price": part.unit_price, "sales_value": sales, "needs_count": balance.needs_count,
-            "tracking": part.tracking,
+            "tracking": part.tracking, "min_level": part.min_level,
         })
         total = per_part.setdefault(part.id, {
             "article_number": part.article_number, "name": part.name, "unit": part.unit,
             "quantity": Decimal("0"), "purchase_price": part.purchase_price, "unit_price": part.unit_price,
-            "locations": 0, "needs_count": False,
+            "locations": 0, "needs_count": False, "min_level": part.min_level,
         })
         total["quantity"] += balance.quantity
         total["locations"] += 1
@@ -124,6 +124,7 @@ STOCK_VALUE_COLUMNS = [
     Column("Värde försäljning", "money", width=16, total=True),
     Column("Flaggad för inventering", "yes_no", width=12),
     Column("Spårning", width=14),
+    Column("Miniminivå", "quantity", width=11),
 ]
 
 PART_VALUE_COLUMNS = [
@@ -137,6 +138,8 @@ PART_VALUE_COLUMNS = [
     Column("Försäljningspris", "money", width=15),
     Column("Värde försäljning", "money", width=16, total=True),
     Column("Flaggad för inventering", "yes_no", width=12),
+    # Of the total stock, every location together.
+    Column("Miniminivå", "quantity", width=11),
 ]
 
 
@@ -144,13 +147,14 @@ def stock_value_tables(report: dict) -> tuple[Table, Table]:
     by_location = Table("Per plats", STOCK_VALUE_COLUMNS, [
         [row["article_number"], row["name"], row["unit"], row["location_code"], row["location"],
          row["quantity"], row["purchase_price"], row["purchase_value"], row["unit_price"],
-         row["sales_value"], row["needs_count"], TRACKING_TEXT.get(row["tracking"], row["tracking"])]
+         row["sales_value"], row["needs_count"], TRACKING_TEXT.get(row["tracking"], row["tracking"]),
+         row["min_level"]]
         for row in report["by_location"]
     ])
     parts = Table("Per artikel", PART_VALUE_COLUMNS, [
         [row["article_number"], row["name"], row["unit"], row["quantity"], row["locations"],
          row["purchase_price"], row["purchase_value"], row["unit_price"], row["sales_value"],
-         row["needs_count"]]
+         row["needs_count"], row["min_level"]]
         for row in report["parts"]
     ])
     return by_location, parts

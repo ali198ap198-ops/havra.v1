@@ -146,14 +146,15 @@ def to_xlsx(tables: list[Table], info: list[tuple[str, object]] | None = None) -
         sheet.append([column.title for column in table.columns])
         for cell in sheet[1]:
             cell.font = bold
-        for row in table.rows:
-            sheet.append([None] * len(table.columns))
+        # The row is counted here: sheet.max_row reads every cell, so asking
+        # for it per cell made a list of 12,000 parts take minutes.
+        for row_number, row in enumerate(table.rows, start=2):
             for index, (value, column) in enumerate(zip(row, table.columns, strict=True), start=1):
-                cell = sheet.cell(row=sheet.max_row, column=index)
+                cell = sheet.cell(row=row_number, column=index)
                 _set(cell, _excel_value(value, column.kind))
                 if column.kind in EXCEL_FORMATS:
                     cell.number_format = EXCEL_FORMATS[column.kind]
-        last = sheet.max_row
+        last = len(table.rows) + 1
         for index, column in enumerate(table.columns, start=1):
             sheet.column_dimensions[get_column_letter(index)].width = column.width
         sheet.freeze_panes = "A2"
