@@ -4,6 +4,9 @@ import { available } from "./availability";
 import type { Part, PartAvailability, PartBarcodeCreate, PartUpdate, ReconciliationCreate, StockLocation, Supplier, WorkshopUser } from "../shared/types";
 import ScrapSection from "./ScrapSection";
 import { useApiQuery } from "../api/query";
+import { hasAssistant } from "../ai/assistant";
+import { needLineText, type PartNeed } from "../ai/needs";
+import { todayIso } from "../shared/lots";
 import { workshopErrorMessage } from "../shared/messages";
 import { COMMON_UNITS, draftFromPart, draftProblems, partUpdate, type PartDraft } from "./partForm";
 import { formatQuantity, parseQuantity, quantityProblem } from "../shared/quantities";
@@ -71,6 +74,10 @@ function PartCardPanel({
 }: Props) {
   const [draft, setDraft] = useState<PartDraft>(() => draftFromPart(part));
   const suppliers = useApiQuery<Supplier[]>("/workshop/suppliers").data ?? [];
+  // Jobs that will probably use it, though nobody has planned it.
+  const expected = (useApiQuery<PartNeed[]>(hasAssistant(currentUser.role) ? "/assistant/needs" : null).data ?? [])
+    .find((need) => need.part_id === part.id)
+    ?.lines.filter((line) => line.kind === "expected") ?? [];
   const supplier = suppliers.find((item) => item.id === part.supplier_id);
   // A tracking change (the lots section) can turn best-before dates on or
   // off; the form follows it, so saving other details never undoes it.
@@ -265,6 +272,19 @@ function PartCardPanel({
               </>
             )}
           </dd>
+          {expected.length > 0 && (
+            <>
+              <dt>Behövs troligen</dt>
+              <dd>
+                {expected.map((line) => (
+                  <div key={line.work_order_id}>
+                    {needLineText(line, part.unit, todayIso())}
+                    {line.reason && <small> – {line.reason}</small>}
+                  </div>
+                ))}
+              </dd>
+            </>
+          )}
           <dt>Tillgängligt</dt>
           <dd>{formatQuantity(available(part, availability), part.unit)}</dd>
           {(availability?.on_order ?? 0) > 0 && (

@@ -1014,6 +1014,25 @@ pair (`SEND_MESSAGES`, every role but the reader). Only the two people in a
 thread can read it, administrators included in that rule. The app asks for
 news every 15 seconds while it is open; there are no push notices.
 
+#### What the coming jobs need (`foresight.py`, `services/assistant/foresee.py`)
+
+- Two kinds of need, always told apart: *planned* (the office planned the
+  part, so it is reserved) and *expected* (nobody did, but the last service
+  of the same kind used it, or at least two and at least half of the
+  similar jobs on the same model). Expected needs reserve nothing, and an
+  order that has taken or ordered material gets none.
+- `GET /assistant/needs` lists them per part. The app shows them where a
+  part is searched, taken or looked up, and warns when a withdrawal leaves
+  too little for the other jobs. `service-kit` shows them on the job.
+- `suggestions` in `GET /assistant/briefing`: what to bring that is not in
+  the van (technician), who can take a job without a technician and what to
+  plan (office), and what will not be enough or runs out before a delivery
+  (warehouse). Each has its reason and a link; `area` says on which page.
+- "Finns den, eller ska någon använda den?" is answered by `part_outlook`.
+- Rules, not a language model, and nothing is done without a person. It
+  reads orders, stock and the schedule, never the attendance or how
+  anybody works. No prices.
+
 #### Roles
 
 The roles and their permissions are listed once, in `ROLE_PERMISSIONS` in
@@ -1763,8 +1782,9 @@ whoever merges:
      `]C1`/`]d2` prefix, the GS separator or the bracketed form). What the
      camera reader returns for GS1 DataMatrix and GS1-128 depends on the
      device and has not been tested on real packages.
-11. **AI does not use workshop data.** The AI assistant answers from
-   uploaded PDF documents only.
+11. **Expected needs are only as good as the history.** A new company gets
+   none until similar jobs have been finished with their parts on the
+   order, and jobs are compared by the words in their description.
 12. **Pyramid works with files.**
    - The office moves the files between the systems; the API adapter is
      added when Pyramid's API credentials exist.

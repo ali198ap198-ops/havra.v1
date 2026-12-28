@@ -6,6 +6,7 @@ import { useOffline } from "../offline/OfflineContext";
 import type { UserRole } from "../shared/roles";
 import BriefingPanel, { SourceLinks } from "./BriefingPanel";
 import ProposalCard from "./ProposalCard";
+import Suggestions from "./Suggestions";
 import { ASK_PARAM, OFFLINE_TEXT, answerBlocks, answerNotice, historyFor, proposalHints, quickQuestions, type AssistantAnswer, type ChatEntry } from "./assistant";
 
 function errorText(error: unknown, fallback: string): string {
@@ -95,6 +96,8 @@ function AssistantView({ role, showBriefing = true, questions, askRef }: Props) 
   return (
     <div className="assistant">
       {showBriefing && <BriefingPanel onAsk={(text) => void ask(text)} />}
+
+      <Suggestions area={null} />
 
       {!online && (
         <p className="assistant-offline" role="status">

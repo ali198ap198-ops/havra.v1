@@ -3,7 +3,7 @@ import { ClipboardList, PackageOpen, PackagePlus } from "lucide-react";
 import { useApiClient, useApiQuery } from "../api/query";
 import { workshopErrorMessage } from "../shared/messages";
 import { formatQuantity } from "../shared/quantities";
-import { kitLeft, kitName, type KitPart } from "../shared/serviceKit";
+import { kitLeft, kitSource, type KitPart } from "../shared/serviceKit";
 import type { JobLine, ServiceKit } from "../shared/jobTypes";
 import type { PlannedPart } from "../shared/types";
 
@@ -21,7 +21,8 @@ type Props = {
 };
 
 // The filters and oil used at the same service last time, on this machine
-// or another of the same model: the whole kit in one press.
+// or another of the same model, or the parts similar jobs usually used: the
+// whole kit in one press.
 function ServiceKitCard({ jobPath, lines, mayTake, mayPlan, ordered, busy, onTake, onOrder }: Props) {
   const client = useApiClient();
   const kit = useApiQuery<ServiceKit | null>(`${jobPath}/service-kit`).data ?? null;
@@ -53,10 +54,9 @@ function ServiceKitCard({ jobPath, lines, mayTake, mayPlan, ordered, busy, onTak
 
   return (
     <section className="job-card service-kit">
-      <h2>Förslag på servicesats</h2>
+      <h2>{kit.similar_jobs ? "Förslag på material" : "Förslag på servicesats"}</h2>
       <p className="job-note">
-        Det här gick åt vid {kitName(kit)} på {kit.same_machine ? "samma maskin" : `en annan ${kit.model} (${kit.machine_number})`}
-        {kit.completed_at ? ` ${kit.completed_at.slice(0, 10)}` : ""}, order {kit.order_number}.
+        {kitSource(kit)}
       </p>
       <ul className="planned-list">
         {left.map((part) => (

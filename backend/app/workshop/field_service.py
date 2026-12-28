@@ -18,7 +18,7 @@ from pathlib import Path
 
 from fastapi import HTTPException, status
 from sqlalchemy import and_, func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from app.audit.service import AuditAction, record
 from app.core.config import settings
@@ -222,58 +222,6 @@ def _interval(text: str | None) -> int | None:
     service" and "service 1 000 h"."""
     match = _INTERVAL.search(text or "")
     return int(re.sub(r"\s", "", match.group(1))) if match else None
-
-
-def service_kit(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -> dict | None:
-    """The parts the last service of the same kind used, so nobody has to
-    look them up in old orders. First choice: the same machine at the same
-    interval, then another machine of the same model at that interval; for
-    an order without an interval that says service, the machine's last
-    service. None when there is nothing to go by."""
-    work_order = get_work_order(db, tenant_id, work_order_id)
-    if work_order.machine_id is None:
-        return None
-    wanted = _interval(work_order.description) or _interval(work_order.work_text)
-    if wanted is None and "service" not in f"{work_order.description} {work_order.work_text}".lower():
-        return None
-    machine = db.scalar(select(MachineDB).where(MachineDB.id == work_order.machine_id, MachineDB.tenant_id == tenant_id))
-    rows = db.execute(
-        select(WorkOrderDB, MachineDB)
-        .join(MachineDB, (MachineDB.id == WorkOrderDB.machine_id) & (MachineDB.tenant_id == WorkOrderDB.tenant_id))
-        .where(WorkOrderDB.tenant_id == tenant_id, WorkOrderDB.id != work_order.id,
-               WorkOrderDB.status.in_(CLOSED_STATUSES),
-               or_(MachineDB.id == machine.id, func.lower(MachineDB.model) == machine.model.lower()))
-        .order_by((MachineDB.id == machine.id).desc(), WorkOrderDB.completed_at.desc().nulls_last())
-    ).all()
-    matching = []
-    for order, other in rows:
-        text = f"{order.description or ''} {order.work_text or ''}"
-        if wanted is not None:
-            fits = wanted in (_interval(order.description), _interval(order.work_text))
-        else:
-            fits = other.id == machine.id and "service" in text.lower()
-        if fits:
-            matching.append((order, other))
-    fitted = _net_quantities_per_order(db, tenant_id, [order.id for order, _ in matching])
-    for order, other in matching:
-        used = {part_id: quantity for part_id, quantity in fitted[order.id].items() if quantity > 0}
-        if not used:
-            continue
-        parts = db.scalars(
-            select(PartDB).where(PartDB.tenant_id == tenant_id, PartDB.id.in_(list(used)))
-            .options(selectinload(PartDB.balances)).order_by(PartDB.name)
-        )
-        return {
-            "work_order_id": order.id, "order_number": order.order_number, "completed_at": order.completed_at,
-            "text": order.description or order.work_text, "interval_hours": wanted,
-            "same_machine": other.id == machine.id, "machine_number": other.machine_number, "model": other.model,
-            "parts": [
-                {"part_id": part.id, "article_number": part.article_number, "name": part.name, "unit": part.unit,
-                 "quantity": used[part.id], "stock": part.stock_quantity}
-                for part in parts
-            ],
-        }
-    return None
 
 
 def _text(value: Decimal | None) -> str | None:

@@ -36,6 +36,8 @@ type Props = {
   // Where the part would be taken from and the stock there, shown in the
   // hits; without it the shelf and the total are shown.
   where?: (part: StockPart) => { label: string; quantity: number } | null;
+  // Who else needs the part, shown in the hits; "" for nobody.
+  neededBy?: (part: StockPart) => string;
 };
 
 // Find a part by scanning with the camera or a hand scanner, typing a code
@@ -43,7 +45,7 @@ type Props = {
 // buzz. A package barcode adds its
 // number of units at once. Parts sold by the litre or metre ask for the
 // amount first; pieces are added one at a time.
-function PartAdder({ parts, onPick, placeholder, busy, where }: Props) {
+function PartAdder({ parts, onPick, placeholder, busy, where, neededBy }: Props) {
   const [query, setQuery] = useState("");
   const [scanning, setScanning] = useState(false);
   const [notice, setNotice] = useState("");
@@ -212,6 +214,7 @@ function PartAdder({ parts, onPick, placeholder, busy, where }: Props) {
                 <span>
                   <strong>{part.name}</strong>
                   <small>{part.article_number}</small>
+                  {neededBy?.(part) && <small className="part-needed">{neededBy(part)}</small>}
                 </span>
                 <small>
                   {stockText(part, where?.(part) ?? null)}

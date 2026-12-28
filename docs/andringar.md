@@ -118,6 +118,15 @@ downgrade som är provad i CI; vad en downgrade raderar står i
 | `e8a4c2f6d1b9` | Granskning av arbetsorder, orsak vid rättad tid, belopp, datum och ansvarig på väntande fakturor (downgrade vägrar medan det finns granskningar) |
 | `f1b7d3e9a5c2` | Meddelanden (downgrade vägrar medan det finns meddelanden) |
 
+## Hjälpen i arbetet
+
+Assistenten räknar fram vad kommande jobb behöver, ur plocklistor och
+tidigare jobb, och visar det där arbetet görs: förslag på Mina jobb,
+Arbetsordrar och Lager, vem som mer behöver en del när den söks eller
+tas, och svar på "finns den, eller ska någon använda den?". Den föreslår
+bara, fungerar utan språkmodell och visar inga priser. Ingen ändring i
+databasen.
+
 ## Beslut som Ali har tagit
 
 - Ingen frysning inför demon; onsdagen är en presentation.

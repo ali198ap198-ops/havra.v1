@@ -195,6 +195,10 @@
   color: var(--color-text-muted);
 }
 
+.part-hits small.part-needed {
+  color: var(--color-warning-text);
+}
+
 .lines {
   list-style: none;
   margin: 0;

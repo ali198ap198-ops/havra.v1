@@ -127,13 +127,15 @@ export type Backorder = {
   created_at: string;
 };
 
-// What was fitted at the same service last time.
+// What was fitted at the same service last time, or on similar jobs.
 export type ServiceKit = {
   work_order_id: string;
   order_number: string;
   completed_at: string | null;
   text: string | null;
   interval_hours: number | null;
+  // For a job that is no service: how many similar jobs it is based on.
+  similar_jobs?: number | null;
   // false: another machine of the same model.
   same_machine: boolean;
   machine_number: string;

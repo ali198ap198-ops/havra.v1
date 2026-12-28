@@ -527,7 +527,8 @@ class ServiceKitPart(BaseModel):
 
 
 class ServiceKit(BaseModel):
-    """What an earlier service of the same kind used."""
+    """What an earlier service of the same kind used, or what similar jobs
+    on the same model usually used."""
 
     work_order_id: uuid.UUID
     order_number: str
@@ -536,6 +537,8 @@ class ServiceKit(BaseModel):
     # The service interval both orders name, in hours; None: matched on the
     # word service.
     interval_hours: int | None
+    # For a job that is no service: how many similar jobs it is based on.
+    similar_jobs: int | None
     # False: the service was on another machine of the same model.
     same_machine: bool
     machine_number: str

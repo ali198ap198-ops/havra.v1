@@ -16,7 +16,7 @@ from app.core.config import settings
 from app.services.ai_router.router import AIUnavailable, ai_router
 from app.services.assistant import briefing as briefing_service
 from app.services import assistant_ops
-from app.services.assistant import proposals, tools
+from app.services.assistant import foresee, proposals, tools
 from app.services.assistant.facts import ToolResult
 from app.workshop.dependencies import WorkshopActor
 
@@ -49,6 +49,10 @@ TOPICS = {
 # company's balance, machines to replace and the pickup time, the day.
 LIVE_STATE = (r"avvik|företagets saldo|\berp\b|byt(a|as)? ut|bytas|utbyte|hämta in|inhämt|kritisk"
               r"|först idag|ta tag i först|dagens läge")
+
+# What the coming jobs will need, and what to prepare for them.
+WHAT_IS_COMING = (r"framöver|kommande|förbered|förutse|ta med|packa|på väg att|snart behöv|kommer.*behöv|behövs.*(till|imorgon|vecka)"
+                  r"|vad (kan|ska|bör) (jag|vi) göra (nu|härnäst|sen)|förslag")
 
 WANTS_COUNT = r"(skapa|gör|lägg upp|förbered|utkast).*(inventer)|kontrollinventer"
 WANTS_ORDER = r"(skapa|ny|lägg upp|utkast|förbered).*(arbetsorder|order)"
@@ -107,10 +111,23 @@ async def run_tools(db: Session, actor: WorkshopActor, question: str) -> tuple[l
     """The tools the question is about that the caller may use, and a note
     for each the caller may not."""
     results, refused = [], []
-    live = bool(re.search(LIVE_STATE, question, re.I))
+    asks_for_action = any(re.search(wish, question, re.I) for wish in (WANTS_COUNT, WANTS_TEXT, WANTS_ORDER))
+    # "Finns den, eller ska någon använda den?" gets that part's answer, not
+    # the state of the whole stock.
+    outlook = None if asks_for_action else foresee.part_outlook(db, actor, question)
+    coming = outlook is None and not asks_for_action and bool(re.search(WHAT_IS_COMING, question, re.I))
+    if outlook is not None:
+        results.append(outlook)
+    elif coming:
+        results.append(foresee.suggestions_result(db, actor))
+    answered = outlook is not None or coming
+    live = not answered and bool(re.search(LIVE_STATE, question, re.I))
     if live:
         results += assistant_ops.live_results(db, actor, question)
     for topic in topics_of(question):
+        if answered and (topic in ("stock", "work_orders")
+                         or (topic == "machine_history" and not tools.find_machines(db, actor.tenant_id, question))):
+            continue
         # The live state already has the deviations and the machines.
         if live and topic == "stock":
             continue
