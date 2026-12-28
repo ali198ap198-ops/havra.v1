@@ -325,8 +325,8 @@
   padding: var(--space-5);
   color: var(--color-text);
   background:
-    radial-gradient(900px 520px at 78% 30%, rgb(47 208 159 / 0.16), transparent 65%),
-    radial-gradient(700px 500px at 10% 0%, rgb(99 188 255 / 0.08), transparent 60%),
+    radial-gradient(900px 520px at 78% 30%, rgb(52 223 220 / 0.16), transparent 65%),
+    radial-gradient(700px 500px at 10% 0%, rgb(45 180 177 / 0.08), transparent 60%),
     var(--color-bg);
 }
 
