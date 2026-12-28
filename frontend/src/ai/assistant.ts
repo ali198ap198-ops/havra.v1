@@ -5,7 +5,7 @@
 import { WORKSHOP_ROLES, can, worksInTheField, type UserRole } from "../shared/roles.ts";
 import type { Suggestion } from "./needs.ts";
 
-export type SourceKind = "work_order" | "part" | "stock_count" | "reconciliation" | "machine" | "customer" | "document";
+export type SourceKind = "work_order" | "part" | "stock_count" | "reconciliation" | "machine" | "customer" | "document" | "page";
 
 // route: where it opens for the signed-in role (from the backend); null
 // when the role has no page for it.
@@ -146,8 +146,17 @@ export type AssistantAnswer = {
   facts: ToolFacts[];
   sources: Source[];
   proposals: Proposal[];
+  // Questions about the app that often come next.
+  follow_ups?: string[];
   model: string | null;
 };
+
+/** What can be asked about the app itself (backend app_guide.py): good
+ * first questions for the role, and all of them in groups. */
+export type AppGuide = { start: string[]; groups: { name: string; questions: string[] }[] };
+
+/** How many of the first questions are shown before "Alla frågor". */
+export const FIRST_QUESTIONS = 6;
 
 export const OFFLINE_TEXT = "Kräver uppkoppling. Assistenten svarar när du är online igen.";
 
@@ -208,10 +217,10 @@ export function historyFor(entries: ChatEntry[], max = 10): { role: "user" | "as
   return entries.slice(-max).map((entry) => ({ role: entry.role, content: entry.content }));
 }
 
-export type AnswerBlock = { kind: "heading" | "text"; text: string } | { kind: "list"; items: string[] };
+export type AnswerBlock = { kind: "heading" | "text"; text: string } | { kind: "list"; ordered: boolean; items: string[] };
 
 /** The answer's text in blocks: "## " (or "**...**") lines are headings,
- * "- " and "* " lines list items, other lines paragraphs. Plain text, never
+ * "- " and "* " lines list items, "1. " lines numbered steps, other lines paragraphs. Plain text, never
  * HTML, so a model's answer cannot inject markup. */
 export function answerBlocks(text: string): AnswerBlock[] {
   const blocks: AnswerBlock[] = [];
@@ -220,11 +229,14 @@ export function answerBlocks(text: string): AnswerBlock[] {
     if (!line) continue;
     const heading = /^#{1,4}\s+(.*)$/.exec(line) ?? /^\*\*(.+)\*\*:?$/.exec(line);
     const item = /^[-*•]\s+(.*)$/.exec(line);
+    const step = /^\d{1,2}[.)]\s+(.*)$/.exec(line);
     if (heading) blocks.push({ kind: "heading", text: heading[1] ?? "" });
-    else if (item) {
+    else if (item || step) {
       const last = blocks.at(-1);
-      if (last?.kind === "list") last.items.push(item[1] ?? "");
-      else blocks.push({ kind: "list", items: [item[1] ?? ""] });
+      const ordered = step !== null;
+      const text = (item ?? step)?.[1] ?? "";
+      if (last?.kind === "list" && last.ordered === ordered) last.items.push(text);
+      else blocks.push({ kind: "list", ordered, items: [text] });
     } else blocks.push({ kind: "text", text: line });
   }
   return blocks;

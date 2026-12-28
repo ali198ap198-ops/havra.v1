@@ -1,6 +1,9 @@
 import { useEffect, useRef } from "react";
-import { X } from "lucide-react";
+import { Link } from "react-router";
+import { Sparkles, X } from "lucide-react";
+import { hasAssistant } from "../ai/assistant";
 import type { UserRole } from "../shared/roles";
+import { PATHS } from "./navigation";
 import { GLOSSARY, helpFor } from "./help";
 
 type Props = {
@@ -44,6 +47,12 @@ function HelpPanel({ role, onClose, onFeedback }: Props) {
             <li key={step}>{step}</li>
           ))}
         </ol>
+        {hasAssistant(role) && (
+          <Link className="button secondary help-ask" to={PATHS.chat} onClick={onClose}>
+            <Sparkles size={16} aria-hidden="true" />
+            Fråga assistenten hur du gör
+          </Link>
+        )}
         <h3>Ord som är bra att kunna</h3>
         <dl className="help-glossary">
           {GLOSSARY.map(([term, meaning]) => (

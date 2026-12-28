@@ -18,6 +18,7 @@ database. They run in CI (`.github/workflows/ci.yml`, job "End-to-end").
 | `11-settings-and-users.spec.ts` | Inställningar: every role sees only its own groups on a phone (390×844, no sideways scroll, finger-sized rows) and an address typed in by hand opens nothing more; choices are kept on the device; other devices are signed out. Användare: a taken address is explained, someone is added, gets another role and is deactivated, and the only administrator cannot be touched. |
 | `13-attendance.spec.ts` | Attendance: a technician clocks in, takes a break offline (the running job pauses), comes back and clocks out; the schedule shows the break; the office reads the week and fetches the payroll file; the admin turns on the work report and the technician sees the same figures. |
 | `14-messages.spec.ts` | Meddelanden: the office writes to a technician, who sees the badge on the phone, reads and answers; another technician cannot read it. |
+| `16-app-guide.spec.ts` | Someone new asks the assistant how the app works, without a language model: from the help panel to an example question, numbered steps with a link, a follow-up, something the role may not do, and an unknown. Asking how an order is created creates nothing. |
 
 Each test checks the result through the API as well as on screen.
 

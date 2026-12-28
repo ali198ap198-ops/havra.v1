@@ -16,10 +16,10 @@ from decimal import Decimal
 from app.security.permissions import Permission, has_permission
 
 # What a source can be; the app turns each into a link.
-SOURCE_KINDS = ("work_order", "part", "stock_count", "reconciliation", "machine", "customer", "document")
+SOURCE_KINDS = ("work_order", "part", "stock_count", "reconciliation", "machine", "customer", "document", "page")
 
 
-def route(kind: str, object_id: uuid.UUID, role: str) -> str | None:
+def route(kind: str, object_id: uuid.UUID | str, role: str) -> str | None:
     """Where the object opens in the app for `role`; None when the role
     has no page for it (the app then shows the label as text)."""
     in_field = has_permission(role, Permission.WORK_ON_JOBS) and not has_permission(
@@ -34,6 +34,9 @@ def route(kind: str, object_id: uuid.UUID, role: str) -> str | None:
         return "/lager/avstamning"
     if kind in ("machine", "customer"):
         return None if in_field else "/kunder"
+    # A page of the app is its own address (app_guide.py).
+    if kind == "page":
+        return str(object_id)
     if kind == "document":
         return "/dokumentation" if has_permission(role, Permission.MANAGE_KNOWLEDGE) else None
     return None
@@ -42,7 +45,7 @@ def route(kind: str, object_id: uuid.UUID, role: str) -> str | None:
 @dataclass(frozen=True)
 class Source:
     kind: str
-    id: uuid.UUID
+    id: uuid.UUID | str
     label: str
 
     def as_dict(self, role: str) -> dict:
@@ -52,12 +55,19 @@ class Source:
 
 @dataclass
 class ToolResult:
-    """One tool's answer: a heading, facts as short lines, and sources."""
+    """One tool's answer: a heading, facts as short lines, and sources.
+    `lead` is a sentence before the lines; `numbered` lines are steps."""
 
     tool: str
     title: str
     facts: list[str] = field(default_factory=list)
     sources: list[Source] = field(default_factory=list)
+    lead: str = ""
+    numbered: bool = False
+
+    def add_all(self, facts: list[str], sources: list[Source]) -> None:
+        self.facts += facts
+        self.sources += sources
 
     def add(self, fact: str, *sources: Source) -> None:
         self.facts.append(fact)
@@ -69,12 +79,13 @@ class ToolResult:
         return {
             "tool": self.tool,
             "title": self.title,
-            "facts": self.facts,
+            "facts": ([self.lead] if self.lead else []) + self.facts,
             "sources": [source.as_dict(role) for source in self.sources],
         }
 
     def as_text(self) -> str:
-        lines = [f"## {self.title}"] + [f"- {fact}" for fact in self.facts]
+        lines = [f"## {self.title}"] + ([self.lead] if self.lead else [])
+        lines += [f"{number}. {fact}" if self.numbered else f"- {fact}" for number, fact in enumerate(self.facts, 1)]
         return "\n".join(lines)
 
 

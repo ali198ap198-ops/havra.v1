@@ -19,7 +19,7 @@ describe("helpFor", () => {
   });
 
   it("tells the technician how to finish a job", () => {
-    assert.ok(helpFor("technician").steps.some((step) => step.includes("Klar – skicka till fakturering")));
+    assert.ok(helpFor("technician").steps.some((step) => step.includes("Klar – granska och skicka")));
   });
 });
 

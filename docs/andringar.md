@@ -134,6 +134,15 @@ och svaret är detsamma utan språkmodell; värden visas bara för roller som
 ser priser. Lagervärdeslistan har fått kolumnen Miniminivå, och Excel-filer
 med många rader skapas nu på sekunder i stället för minuter.
 
+Assistenten förklarar också själva appen: vad något är och hur man gör,
+i korta numrerade steg med en länk till sidan. Svaren är skrivna för hand i
+`backend/app/services/assistant/app_guide.json` och hittas på orden i
+frågan, även med stavfel, så de fungerar utan språkmodell. Får rollen inte
+göra det säger svaret vem som gör det, och finns inget svar säger
+assistenten det i stället för att gissa. Under "Ny i appen?" finns
+exempelfrågor för rollen. Byter en knapp namn eller en sida adress ska
+svaret ändras; `frontend/tests/appGuide.test.ts` säger ifrån.
+
 ## Beslut som Ali har tagit
 
 - Ingen frysning inför demon; onsdagen är en presentation.
