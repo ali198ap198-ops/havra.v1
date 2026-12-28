@@ -253,6 +253,17 @@
           "page": "/jobb", "next": ["returned", "fix-job-time"]
         },
         {
+          "id": "two-technicians",
+          "question": "Kan två tekniker jobba på samma jobb?",
+          "also": ["kan två personer jobba på samma jobb", "kan vi vara flera på ett jobb", "hjälpa en kollega på ett jobb", "dela på ett jobb"],
+          "facts": [
+            "Ett jobb har en tekniker i taget. En annan tekniker kan inte lägga tid eller delar på det.",
+            "Kontoret kan byta tekniker på ordern när som helst innan jobbet är klart.",
+            "Är ni två samtidigt kan kontoret skapa en egen order till den andra."
+          ],
+          "next": ["free-job", "schedule", "message"]
+        },
+        {
           "id": "returned", "can": ["work_on_jobs"], "who": "Det gör den som jobbar på ordern.",
           "question": "Varför har jag fått tillbaka ett jobb?",
           "also": ["behöver kompletteras", "behöver komplettering", "kontoret skickade tillbaka", "ändra ett skickat jobb", "ångra att jag skickat", "jag skickade för tidigt", "glömde något på jobbet"],
