@@ -25,6 +25,8 @@ export const PATHS = {
   warehouse: "/lager",
   // Lägg upp lagret: the company's own lists read in from a file.
   setup: "/lagg-upp",
+  // Messages between the people in the company.
+  messages: "/meddelanden",
   chat: "/ai",
   documents: "/dokumentation",
   users: "/anvandare",
@@ -32,7 +34,7 @@ export const PATHS = {
   feedback: "/feedback",
 } as const;
 
-export type NavKey = "jobs" | "myJobs" | "warehouse" | "setup" | "chat" | "documents" | "users" | "audit" | "feedback";
+export type NavKey = "jobs" | "myJobs" | "warehouse" | "setup" | "messages" | "chat" | "documents" | "users" | "audit" | "feedback";
 
 export type NavItem = {
   key: NavKey;
@@ -82,6 +84,7 @@ export function navigationFor(role: UserRole): NavItem[] {
     else items.push({ key: "warehouse", label: "Lager", path: PATHS.warehouse });
     if (maySetUp(role)) items.push({ key: "setup", label: "Lägg upp lagret", path: PATHS.setup });
   }
+  if (WORKSHOP_ROLES.includes(role) && can(role, "send_messages")) items.push({ key: "messages", label: "Meddelanden", path: PATHS.messages });
   if (canUseAiAssistant(role)) items.push({ key: "chat", label: "AI-assistent", path: PATHS.chat });
   if (canManageDocuments(role)) items.push({ key: "documents", label: "Dokumentation", path: PATHS.documents });
   if (canManageUsers(role)) items.push({ key: "users", label: "Användare", path: PATHS.users });
@@ -105,7 +108,9 @@ export const BOTTOM_TABS = 4;
 
 export function bottomNavigation(items: NavItem[]): { tabs: NavItem[]; more: boolean } {
   if (items.length <= BOTTOM_TABS) return { tabs: items, more: false };
-  return { tabs: items.slice(0, BOTTOM_TABS - 1), more: true };
+  // Lägg upp lagret is done once, at a computer: it stays under Mer.
+  const daily = items.filter((item) => item.key !== "setup");
+  return { tabs: daily.slice(0, BOTTOM_TABS - 1), more: true };
 }
 
 export function startPath(role: UserRole): string {

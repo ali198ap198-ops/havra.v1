@@ -2,6 +2,7 @@
 // the words of the trade in plain Swedish. Pure, so tests/help.test.ts can
 // check it. Shown by HelpPanel.tsx.
 
+import { APP_NAME } from "../shared/appName.ts";
 import type { UserRole } from "../shared/roles";
 
 export type HelpGuide = { title: string; steps: string[] };
@@ -49,7 +50,7 @@ const ADMIN: HelpGuide = {
 };
 
 const VIEWER: HelpGuide = {
-  title: "Så funkar Fältkoll",
+  title: `Så funkar ${APP_NAME}`,
   steps: [
     "Du kan titta på jobben och lagret men inte ändra något.",
     "Arbetsordrar är jobben hos kunderna. Lager visar varorna och hur många som finns.",
@@ -89,7 +90,7 @@ export const GLOSSARY: readonly [term: string, meaning: string][] = [
   ["Milersättning", "Betalt per kilometer man kör till och från kunden."],
   ["Miniminivå", "När det finns färre än så här av en vara är det dags att beställa mer."],
   ["Orderlagd del", "En del som är beställd hem till ett visst jobb och inte har kommit än."],
-  ["Pyramid", "Affärssystemet där fakturan görs. Fältkoll gör underlaget, Pyramid fakturan."],
+  ["Pyramid", `Affärssystemet där fakturan görs. ${APP_NAME} gör underlaget, Pyramid fakturan.`],
   ["Påbörjad kvart", "Tiden avrundas uppåt till närmaste 15 minuter."],
   ["Restid", "Tiden det tar att åka till och från kunden."],
   ["Saldo", "Hur många av en vara som finns."],

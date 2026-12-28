@@ -47,12 +47,16 @@ export const AUDIT_FILTERS: ReadonlyArray<{ label: string; actions: readonly str
       "work_order.charge_adjusted",
       "work_order.price_adjusted",
       "work_order.text_adjusted",
+      "work_order.returned",
+      "work_order.approved",
+      "work_order.approval_withdrawn",
       "work_order.reopened",
       "work_order.invoiced",
       "work_order.emailed",
       "work_order.charge_removed",
       "work_order.campaign_changed",
       "work_order.hold_added",
+      "work_order.hold_changed",
       "work_order.hold_released",
       "work_order.not_charged",
       "work_order.photo_removed",
@@ -135,6 +139,12 @@ export function swedishNumber(value: unknown): string {
 
 function role(value: unknown): string {
   return typeof value === "string" ? roleLabel(value as UserRole) : "–";
+}
+
+/** ". Orsak: Glömde stoppa klockan" after a corrected time; older entries
+ * have no reason. */
+function because(reason: unknown): string {
+  return typeof reason === "string" && reason ? `. Orsak: ${reason}` : "";
 }
 
 // A difference with its sign. Older entries hold numbers, newer ones text
@@ -265,11 +275,11 @@ export function describeEntry(entry: AuditEntry): string {
     case "work_order.hours_adjusted":
       return `Justerade timmarna på order ${text(d.order_number)} från ${swedishNumber(d.from)} h till ${swedishNumber(d.to)} h`;
     case "work_order.session_adjusted":
-      return `Ändrade ett arbetspass på order ${text(d.order_number)} från ${sessionSpan(d.from)} till ${sessionSpan(d.to)}`;
+      return `Ändrade ett arbetspass på order ${text(d.order_number)} från ${sessionSpan(d.from)} till ${sessionSpan(d.to)}${because(d.reason)}`;
     case "work_day.added":
-      return `Skrev in arbetstid för ${text(d.email)}: ${sessionSpan(d.to)}`;
+      return `Skrev in arbetstid för ${text(d.email)}: ${sessionSpan(d.to)}${because(d.reason)}`;
     case "work_day.adjusted":
-      return `Ändrade arbetstiden för ${text(d.email)} från ${dayText(d.from)} till ${dayText(d.to)}`;
+      return `Ändrade arbetstiden för ${text(d.email)} från ${dayText(d.from)} till ${dayText(d.to)}${because(d.reason)}`;
     case "work_day.removed":
       return `Tog bort arbetstiden för ${text(d.email)}: ${dayText(d.from)}`;
     case "staff_report.switched":
@@ -313,6 +323,14 @@ export function describeEntry(entry: AuditEntry): string {
       const to = Array.isArray(d.to) ? d.to.join(", ") : text(d.to);
       return `Mejlade ${what ?? text(d.document)} för order ${text(d.order_number)} till ${to}`;
     }
+    case "work_order.returned":
+      return `Begärde komplettering av order ${text(d.order_number)}: ${text(d.comment)}`;
+    case "work_order.approved":
+      return `Godkände order ${text(d.order_number)} för fakturering`;
+    case "work_order.approval_withdrawn":
+      return `Order ${text(d.order_number)} ändrades efter godkännandet och ska granskas igen`;
+    case "work_order.hold_changed":
+      return `Ändrade uppgifterna om fakturan från ${text(d.supplier)} på order ${text(d.order_number)}`;
     case "work_order.reopened":
       return `Öppnade order ${text(d.order_number)} igen`;
     case "work_order.invoiced":

@@ -265,6 +265,9 @@ def test_full_job_from_open_to_invoiced(shop):
                                   json={"billed_hours": "1.5"})
     assert Decimal(adjusted.json()["billed_hours"]) == Decimal("1.5")
 
+    # Nothing is invoiced before the office has approved it.
+    assert as_("admin").post(f"/workshop/work-orders/{order['id']}/invoiced").status_code == 409
+    assert as_("admin").post(f"/workshop/work-orders/{order['id']}/approve").json()["approved_by"] == str(users["admin"])
     invoiced = as_("admin").post(f"/workshop/work-orders/{order['id']}/invoiced").json()
     assert invoiced["status"] == "invoiced"
     assert invoiced["invoiced_by"] == str(users["admin"])

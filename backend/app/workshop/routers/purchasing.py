@@ -8,12 +8,24 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.workshop import schemas
+from app.workshop import availability, schemas
 from app.workshop.dependencies import WorkshopActor, purchaser, viewer
+from app.workshop.price_access import WorkshopRoute
 from app.workshop.purchasing_service import purchasing_service
 
 
-router = APIRouter()
+router = APIRouter(route_class=WorkshopRoute)
+
+
+@router.get("/stock-availability", response_model=list[schemas.PartAvailability])
+def get_stock_availability(
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(viewer),
+):
+    """Per part with anything reserved or on order: what open work orders
+    have reserved, and what is on its way. Parts left out have neither."""
+    return availability.availability(db, actor.tenant_id)
+
 
 @router.get("/suppliers", response_model=list[schemas.SupplierResponse])
 def get_suppliers(

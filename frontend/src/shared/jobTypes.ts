@@ -36,6 +36,13 @@ export type Job = {
   completed_by: string | null;
   invoiced_at: string | null;
   invoiced_by: string | null;
+  // The office's review of a completed job: approved for invoicing, or sent
+  // back to the technician for what return_comment asks for.
+  approved_at?: string | null;
+  approved_by?: string | null;
+  returned_at?: string | null;
+  returned_by?: string | null;
+  return_comment?: string | null;
   // When and by whom the work text was written.
   work_text_edited_at?: string | null;
   work_text_edited_by?: string | null;
@@ -69,10 +76,37 @@ export type InvoiceHold = {
   id: string;
   supplier: string;
   note: string | null;
+  // What the supplier is expected to charge, excluding VAT, and when.
+  expected_amount?: string | null;
+  expected_date?: string | null;
+  // Who follows it up.
+  responsible_id?: string | null;
   created_by: string;
   created_at: string;
   released_at: string | null;
   released_by: string | null;
+};
+
+// One that has not come, on the office's list over every order.
+export type OpenInvoiceHold = InvoiceHold & {
+  work_order_id: string;
+  order_number: string;
+  order_status: WorkOrderStatus;
+  customer_name: string | null;
+  age_days: number;
+  // Past the expected date.
+  overdue: boolean;
+};
+
+export type ReviewKind = "submitted" | "returned" | "approved" | "approval_withdrawn" | "reopened";
+
+// One step between the technician and the office.
+export type Review = {
+  id: string;
+  kind: ReviewKind;
+  comment: string | null;
+  user_id: string;
+  created_at: string;
 };
 
 export type BackorderStatus = "to_order" | "ordered" | "received" | "cancelled";
@@ -146,11 +180,12 @@ export type JobLine = {
   unit: string;
   quantity: number;
   // The price billed: the office's price on the order, else list_price.
-  unit_price: string;
-  list_price?: string;
+  // Every price is null for a role that does not see prices.
+  unit_price: string | null;
+  list_price?: string | null;
   price_adjusted?: boolean;
   // Before the customer's discount on parts.
-  amount: string;
+  amount: string | null;
   // Batches and serial numbers on the order, net of returns.
   lots?: DocumentLot[];
 };
@@ -169,6 +204,7 @@ export type WorkSession = {
   original_ended_at?: string | null;
   adjusted_at?: string | null;
   adjusted_by?: string | null;
+  adjust_reason?: string | null;
 };
 
 export type JobCharge = {
@@ -234,22 +270,25 @@ export type JobDetail = {
   charges: JobCharge[];
   photos: JobPhoto[];
   text_versions: TextVersion[];
-  hourly_rate: string;
+  hourly_rate: string | null;
   hours: string;
-  labor_amount: string;
-  parts_amount: string;
+  labor_amount: string | null;
+  parts_amount: string | null;
   // Travel, call-outs and mileage with a price.
-  charges_amount: string;
+  charges_amount: string | null;
   // Rows without a price, left out of the total.
   unpriced_charges: number;
   // Excluding VAT; basis has the VAT.
-  total_amount: string;
-  basis: InvoiceBasis;
+  total_amount: string | null;
+  // Null for a role that does not see prices.
+  basis: InvoiceBasis | null;
   // What the basis says besides its rows: who, when, which order.
   invoice_facts?: InvoiceFacts;
   campaign?: Campaign | null;
   invoice_holds?: InvoiceHold[];
   backorders?: Backorder[];
+  // Newest first.
+  reviews?: Review[];
 };
 
 export type InvoiceFacts = {
@@ -342,7 +381,7 @@ export type StockPart = {
   unit: string;
   // false: litres, metres... taken with up to three decimals.
   whole_units: boolean;
-  unit_price?: string;
+  unit_price?: string | null;
   // Code of the part's location (its shelf).
   location?: string | null;
   default_location_id?: string | null;

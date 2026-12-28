@@ -13,13 +13,15 @@ invoiced while one is open.
 
 import uuid
 
+from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, aliased
 
 from app.audit.service import AuditAction, record
-from app.workshop.billing import CENT, HUNDRED, company_prices, money
+from app.security.models import UserDB
+from app.workshop.billing import CENT, HUNDRED, company_prices, local_day, money
 from app.workshop.common import (
     check_may_work_on,
     check_quantity,
@@ -32,6 +34,8 @@ from app.workshop.common import (
     quantity_text,
 )
 from app.workshop.models import (
+    CustomerDB,
+    MachineDB,
     PartDB,
     PurchaseOrderDB,
     PurchaseOrderLineDB,
@@ -264,6 +268,86 @@ def hold_for_price(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, work_o
 # Suppliers' invoices
 # -------------------------
 
+def _check_responsible(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID | None) -> None:
+    if user_id is not None and db.scalar(select(UserDB.id).where(
+            UserDB.id == user_id, UserDB.tenant_id == tenant_id, UserDB.is_active.is_(True))) is None:
+        raise not_found("User")
+
+
+def _hold_facts(amount: Decimal | None, expected: date | None) -> dict:
+    return {"expected_amount": None if amount is None else f"{amount:.2f}",
+            "expected_date": expected.isoformat() if expected else None}
+
+
+def open_holds(db: Session, tenant_id: uuid.UUID) -> list[dict]:
+    """Suppliers' invoices that have not come, on every order still to be
+    billed: the one expected first, then the oldest."""
+    owner = aliased(CustomerDB)
+    rows = db.execute(
+        select(WorkOrderInvoiceHoldDB, WorkOrderDB, func.coalesce(owner.name, CustomerDB.name))
+        .join(WorkOrderDB, (WorkOrderDB.id == WorkOrderInvoiceHoldDB.work_order_id)
+              & (WorkOrderDB.tenant_id == WorkOrderInvoiceHoldDB.tenant_id))
+        .outerjoin(MachineDB, (MachineDB.id == WorkOrderDB.machine_id) & (MachineDB.tenant_id == WorkOrderDB.tenant_id))
+        .outerjoin(owner, (owner.id == MachineDB.customer_id) & (owner.tenant_id == MachineDB.tenant_id))
+        .outerjoin(CustomerDB, (CustomerDB.id == WorkOrderDB.customer_id)
+                   & (CustomerDB.tenant_id == WorkOrderDB.tenant_id))
+        .where(WorkOrderInvoiceHoldDB.tenant_id == tenant_id, WorkOrderInvoiceHoldDB.released_at.is_(None),
+               WorkOrderDB.status.not_in(FINISHED))
+        .order_by(WorkOrderInvoiceHoldDB.expected_date.asc().nulls_last(), WorkOrderInvoiceHoldDB.created_at)
+    ).all()
+    today = local_day(now())
+    return [
+        {
+            **{field: getattr(hold, field) for field in (
+                "id", "supplier", "note", "expected_amount", "expected_date", "responsible_id", "created_by",
+                "created_at", "released_at", "released_by")},
+            "work_order_id": order.id, "order_number": order.order_number, "order_status": order.status,
+            "customer_name": customer,
+            "age_days": max(0, (today - local_day(hold.created_at)).days),
+            "overdue": hold.expected_date is not None and hold.expected_date < today,
+        }
+        for hold, order, customer in rows
+    ]
+
+
+def update_hold(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID, hold_id: uuid.UUID,
+                user_id: uuid.UUID, data) -> None:
+    """What the invoice is expected to be, when it should come, and who
+    follows it up. Logged with the values before."""
+    try:
+        work_order = get_work_order(db, tenant_id, work_order_id, lock=True)
+        hold = _open_hold(db, tenant_id, work_order, hold_id)
+        before = {**_hold_facts(hold.expected_amount, hold.expected_date), "note": hold.note}
+        for field in data.model_fields_set:
+            value = getattr(data, field)
+            if field == "responsible_id":
+                _check_responsible(db, tenant_id, value)
+            if field == "note":
+                value = (value or "").strip() or None
+            setattr(hold, field, value)
+        after = {**_hold_facts(hold.expected_amount, hold.expected_date), "note": hold.note}
+        if before != after:
+            _audit(db, work_order, AuditAction.WORK_ORDER_HOLD_CHANGED, user_id,
+                   {"supplier": hold.supplier, "from": before, "to": after})
+        commit(db)
+    except Exception:
+        db.rollback()
+        raise
+
+
+def _open_hold(db: Session, tenant_id: uuid.UUID, work_order: WorkOrderDB,
+               hold_id: uuid.UUID) -> WorkOrderInvoiceHoldDB:
+    hold = db.scalar(select(WorkOrderInvoiceHoldDB).where(
+        WorkOrderInvoiceHoldDB.id == hold_id, WorkOrderInvoiceHoldDB.tenant_id == tenant_id,
+        WorkOrderInvoiceHoldDB.work_order_id == work_order.id,
+    ).with_for_update())
+    if hold is None:
+        raise not_found("Supplier's invoice")
+    if hold.released_at is not None:
+        raise conflict(HOLD_RELEASED)
+    return hold
+
+
 def add_hold(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID, user_id: uuid.UUID,
              role: str, data) -> None:
     try:
@@ -271,10 +355,16 @@ def add_hold(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID, user_i
         check_may_work_on(work_order, user_id, role)
         if work_order.status == "invoiced":
             raise conflict(ORDER_INVOICED)
-        db.add(WorkOrderInvoiceHoldDB(tenant_id=tenant_id, work_order_id=work_order.id, supplier=data.supplier,
-                                      note=data.note, created_by=user_id))
-        _audit(db, work_order, AuditAction.WORK_ORDER_HOLD_ADDED, user_id,
-               {"supplier": data.supplier, "note": data.note})
+        _check_responsible(db, tenant_id, data.responsible_id)
+        db.add(WorkOrderInvoiceHoldDB(
+            tenant_id=tenant_id, work_order_id=work_order.id, supplier=data.supplier, note=data.note,
+            expected_amount=data.expected_amount, expected_date=data.expected_date,
+            responsible_id=data.responsible_id, created_by=user_id,
+        ))
+        _audit(db, work_order, AuditAction.WORK_ORDER_HOLD_ADDED, user_id, {
+            "supplier": data.supplier, "note": data.note,
+            **_hold_facts(data.expected_amount, data.expected_date),
+        })
         commit(db)
     except Exception:
         db.rollback()
@@ -286,14 +376,7 @@ def release_hold(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID, ho
     """The invoice has come. With a price, the customer gets a row for it."""
     try:
         work_order = get_work_order(db, tenant_id, work_order_id, lock=True)
-        hold = db.scalar(select(WorkOrderInvoiceHoldDB).where(
-            WorkOrderInvoiceHoldDB.id == hold_id, WorkOrderInvoiceHoldDB.tenant_id == tenant_id,
-            WorkOrderInvoiceHoldDB.work_order_id == work_order.id,
-        ).with_for_update())
-        if hold is None:
-            raise not_found("Supplier's invoice")
-        if hold.released_at is not None:
-            raise conflict(HOLD_RELEASED)
+        hold = _open_hold(db, tenant_id, work_order, hold_id)
         hold.released_at, hold.released_by = now(), user_id
         if data.price is not None:
             db.add(WorkOrderChargeDB(

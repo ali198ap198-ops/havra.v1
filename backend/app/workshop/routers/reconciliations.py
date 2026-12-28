@@ -6,10 +6,11 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.workshop import schemas
 from app.workshop.dependencies import WorkshopActor, count_approver, stock_counter, viewer
+from app.workshop.price_access import WorkshopRoute
 from app.workshop.reconciliation_service import reconciliation_service
 
 
-router = APIRouter(prefix="/reconciliations")
+router = APIRouter(prefix="/reconciliations", route_class=WorkshopRoute)
 
 
 @router.post(

@@ -6,6 +6,7 @@ from decimal import Decimal
 import pytest
 
 from alembic import command
+from sqlalchemy import text
 
 from conftest import alembic_config, test_engine
 from test_billing import audit, detail, ok
@@ -33,7 +34,8 @@ def press(as_, order, button, minutes, who="tech"):
 def adjust(as_, order, start, stop, who="tech", index=0, **more):
     session = detail(as_, order)["sessions"][index]
     return as_(who).patch(f"/workshop/work-orders/{order['id']}/sessions/{session['id']}", json={
-        "started_at": at(start), "ended_at": None if stop is None else at(stop), **more})
+        "started_at": at(start), "ended_at": None if stop is None else at(stop),
+        "reason": "Glömde stämpla", **more})
 
 
 def spans(as_, order):
@@ -119,6 +121,7 @@ def test_technicians_correct_their_own_and_the_office_anyones(shop):
 def test_nothing_changes_after_the_invoice(shop):
     _, users, as_ = shop
     main, call = job_with_call(as_, users)
+    ok(as_("office").post(f"/workshop/work-orders/{main['id']}/approve"))
     ok(as_("office").post(f"/workshop/work-orders/{main['id']}/invoiced"))
     assert adjust(as_, main, 0, 50).status_code == 409
     refused = adjust(as_, call, 60, 100, move_others=True)
@@ -161,7 +164,7 @@ def test_another_company_finds_no_session(client, shop):
     _, call = job_with_call(as_, users)
     session = detail(as_, call)["sessions"][0]
     _, _, theirs = new_shop(client)
-    body = {"started_at": at(60), "ended_at": at(70)}
+    body = {"started_at": at(60), "ended_at": at(70), "reason": "Glömde stämpla"}
     path = f"/workshop/work-orders/{call['id']}/sessions/{session['id']}"
     assert theirs("admin").patch(path, json=body).status_code == 404
     assert as_("tech").patch(f"/workshop/work-orders/{call['id']}/sessions/{call['id']}", json=body).status_code == 404
@@ -173,6 +176,7 @@ def test_the_migration_keeps_corrected_times_both_ways(shop):
     ok(adjust(as_, call, 60, 80))
     with test_engine.connect() as connection:
         config = alembic_config(connection)
+        connection.execute(text("DELETE FROM work_order_reviews"))
         command.downgrade(config, "a9d4f7c2e6b8")
         command.upgrade(config, "head")
         connection.commit()

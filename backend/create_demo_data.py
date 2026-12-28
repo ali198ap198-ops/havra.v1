@@ -48,6 +48,7 @@ from app.workshop.models import (
     PartBarcodeDB,
     PartDB,
     PartNumberDB,
+    StaffMessageDB,
     StockCountLineDB,
     StockLocationDB,
     StockLotDB,
@@ -293,6 +294,8 @@ DONE_JOBS = [
         "charges": [],
         "minutes": 80,
         "work_text": "Monterat bromsskivorna efter svarvning och provkört. Vibrationen är borta.",
+        # Reviewed by the office; only the supplier's invoice is missing.
+        "approved": True,
         "invoiced": False,
     },
 ]
@@ -322,6 +325,8 @@ def _done_job(db, tenant_id: uuid.UUID, job: dict, technician: uuid.UUID, office
                                                                note=note))
     work_order_service.complete(db, tenant_id, order.id, technician, UserRole.TECHNICIAN.value,
                                 schemas.WorkOrderComplete(work_text=job["work_text"], at=ended))
+    if job["invoiced"] or job.get("approved"):
+        work_order_service.approve(db, tenant_id, order.id, office)
     if job["invoiced"]:
         work_order_service.mark_invoiced(db, tenant_id, order.id, office)
     return order
@@ -375,7 +380,23 @@ def _waits_and_campaign(db, tenant_id: uuid.UUID, office: uuid.UUID, orders: dic
                              schemas.BackorderCreate(part_id=parts[article].id, quantity=Decimal(quantity)))
     number, supplier, note = HOLD
     backorders.add_hold(db, tenant_id, orders[number].id, office, UserRole.OFFICE.value,
-                        schemas.InvoiceHoldCreate(supplier=supplier, note=note))
+                        schemas.InvoiceHoldCreate(
+                            supplier=supplier, note=note, expected_amount=Decimal("1850"),
+                            expected_date=today + timedelta(days=5), responsible_id=office,
+                        ))
+
+
+# From whom, to whom (None: the whole workshop) and what.
+MESSAGES = [
+    ("kontor@demo.se", None, "Ny rutin: skriv alltid vilken olja ni fyllt på, så slipper kunden ringa och fråga."),
+    ("patrik@demo.se", "kontor@demo.se", "Skivorna till Scanian ligger kvar hos Mälardalens Svarv, de blir klara på fredag."),
+]
+
+
+def _messages(db, tenant_id: uuid.UUID, users: dict) -> None:
+    for sender, recipient, text in MESSAGES:
+        db.add(StaffMessageDB(tenant_id=tenant_id, sender_id=users[sender].id,
+                              recipient_id=users[recipient].id if recipient else None, text=text))
 
 
 def main() -> None:
@@ -557,6 +578,7 @@ def main() -> None:
             assigned_to=users[technician].id,
         ))
         _waits_and_campaign(db, tenant.id, office, created_orders, parts, today)
+        _messages(db, tenant.id, users)
         _count_zone_b(db, tenant.id, warehouse_worker, zones["B"].id, places[COUNT_UNKNOWN[0]].id)
     except Exception:
         db.rollback()

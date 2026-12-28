@@ -126,6 +126,16 @@ class WorkOrderDB(Base):
             "hourly_rate IS NULL OR hourly_rate >= 0",
             name="ck_work_orders_hourly_rate",
         ),
+        CheckConstraint(
+            "(approved_at IS NULL) = (approved_by IS NULL)"
+            " AND (approved_at IS NULL OR status IN ('completed', 'invoiced'))",
+            name="ck_work_orders_approved",
+        ),
+        CheckConstraint(
+            "(returned_at IS NULL) = (returned_by IS NULL) AND (returned_at IS NULL) = (return_comment IS NULL)"
+            " AND (returned_at IS NULL OR status IN ('open', 'in_progress', 'paused'))",
+            name="ck_work_orders_returned",
+        ),
         ForeignKeyConstraint(
             ["machine_id", "tenant_id"],
             ["machines.id", "machines.tenant_id"],
@@ -267,6 +277,20 @@ class WorkOrderDB(Base):
         nullable=True,
     )
 
+    # The office's review. A completed order waits for it; approved_at says
+    # that it may be invoiced. returned_at is set while the job is back with
+    # the technician for what return_comment asks for, until it is
+    # completed again. Every step is kept in work_order_reviews.
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_orders_approved_by_users"), nullable=True,
+    )
+    returned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    returned_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_orders_returned_by_users"), nullable=True,
+    )
+    return_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+
     # Every work session, oldest first; the time worked is their sum.
     sessions: Mapped[list["WorkSessionDB"]] = relationship(
         lazy="selectin",
@@ -398,6 +422,9 @@ class WorkSessionDB(Base):
         UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_sessions_adjusted_by_users"),
         nullable=True,
     )
+    # Why, in the corrector's words. None on corrections made before
+    # reasons were asked for.
+    adjust_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     @property
     def running(self) -> bool:
@@ -452,6 +479,9 @@ class WorkOrderInvoiceHoldDB(Base):
         CheckConstraint(
             "(released_at IS NULL) = (released_by IS NULL)", name="ck_work_order_invoice_holds_released",
         ),
+        CheckConstraint(
+            "expected_amount IS NULL OR expected_amount >= 0", name="ck_work_order_invoice_holds_expected_amount",
+        ),
         ForeignKeyConstraint(
             ["work_order_id", "tenant_id"],
             ["work_orders.id", "work_orders.tenant_id"],
@@ -469,6 +499,14 @@ class WorkOrderInvoiceHoldDB(Base):
     # Whose invoice, and what for: "AC-firman", "tömning av AC-system".
     supplier: Mapped[str] = mapped_column(String(255), nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # What the supplier is expected to charge (excluding VAT) and when the
+    # invoice should come, when known, and who follows it up.
+    expected_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    expected_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    responsible_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_order_invoice_holds_responsible_id_users"),
+        nullable=True,
+    )
     created_by: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_order_invoice_holds_created_by_users"),
         nullable=False,
@@ -480,6 +518,46 @@ class WorkOrderInvoiceHoldDB(Base):
     released_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_order_invoice_holds_released_by_users"),
         nullable=True,
+    )
+
+
+REVIEW_KINDS = ("submitted", "returned", "approved", "approval_withdrawn", "reopened")
+
+
+class WorkOrderReviewDB(Base):
+    """One step of a work order between the technician and the office:
+    submitted (Klar), returned with what is missing, approved for
+    invoicing, the approval withdrawn since the technician changed
+    something afterwards, or opened again. Rows are never changed."""
+
+    __tablename__ = "work_order_reviews"
+
+    __table_args__ = (
+        CheckConstraint(_in("kind", REVIEW_KINDS), name="ck_work_order_reviews_kind"),
+        CheckConstraint(
+            "kind <> 'returned' OR btrim(coalesce(comment, '')) <> ''", name="ck_work_order_reviews_comment",
+        ),
+        ForeignKeyConstraint(
+            ["work_order_id", "tenant_id"],
+            ["work_orders.id", "work_orders.tenant_id"],
+            name="fk_work_order_reviews_work_order_same_tenant",
+        ),
+        Index("ix_work_order_reviews_work_order", "work_order_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_work_order_reviews_tenant_id_tenants"),
+        nullable=False,
+    )
+    work_order_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_order_reviews_user_id_users"), nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
     )
 
 
@@ -3174,7 +3252,7 @@ class IntegrationRunDB(Base):
         CheckConstraint("direction = 'import' OR NOT dry_run", name="ck_integration_runs_dry_run"),
         CheckConstraint("(content IS NULL) = (media_type IS NULL)", name="ck_integration_runs_content_media_type"),
         CheckConstraint(
-            "content IS NULL OR (direction = 'export' AND status = 'succeeded')",
+            "content IS NULL OR status = 'succeeded'",
             name="ck_integration_runs_content",
         ),
         CheckConstraint("entity <> 'invoices' OR direction = 'export'", name="ck_integration_runs_invoices"),
@@ -3471,6 +3549,8 @@ class WorkDayDB(Base):
     added_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_days_added_by_users"), nullable=True,
     )
+    # Why the day was corrected or written in; None before reasons were asked for.
+    adjust_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     breaks: Mapped[list["WorkBreakDB"]] = relationship(
         order_by="WorkBreakDB.started_at", cascade="all, delete-orphan", lazy="selectin",
@@ -3511,3 +3591,49 @@ class WorkBreakDB(Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # The job whose clock the break paused, to go on with afterwards.
     paused_order_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
+class StaffMessageDB(Base):
+    """A message between people in the company (Meddelanden): to one
+    person, or to everyone at the workshop (recipient_id NULL). Messages are
+    never changed."""
+
+    __tablename__ = "staff_messages"
+
+    __table_args__ = (
+        CheckConstraint("btrim(text) <> ''", name="ck_staff_messages_text"),
+        CheckConstraint("recipient_id IS NULL OR recipient_id <> sender_id", name="ck_staff_messages_recipient"),
+        Index("ix_staff_messages_tenant_created", "tenant_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_staff_messages_tenant_id_tenants"), nullable=False,
+    )
+    sender_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_staff_messages_sender_id_users"), nullable=False,
+    )
+    recipient_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_staff_messages_recipient_id_users"), nullable=True,
+    )
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+
+
+class StaffMessageReadDB(Base):
+    """How far a user has read a thread: "alla", or the other person's id.
+    Messages from others after read_at are unread."""
+
+    __tablename__ = "staff_message_reads"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_staff_message_reads_tenant_id_tenants"),
+        primary_key=True,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_staff_message_reads_user_id_users"), primary_key=True,
+    )
+    thread: Mapped[str] = mapped_column(String(36), primary_key=True)
+    read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

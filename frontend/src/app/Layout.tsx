@@ -1,9 +1,10 @@
 import { Suspense, lazy, useState, useSyncExternalStore } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { CircleHelp, Sparkles, X, ClipboardList, Ellipsis, FileText, FileUp, History, Inbox, LogOut, Menu, MessageSquare, MessageSquarePlus, Monitor, Moon, Package, Settings, Sun, Users, Wrench, type LucideIcon } from "lucide-react";
+import { CircleHelp, Sparkles, X, ClipboardList, Ellipsis, FileText, FileUp, History, Inbox, LogOut, Menu, MessageSquarePlus, MessagesSquare, Monitor, Moon, Package, Settings, Sun, Users, Wrench, type LucideIcon } from "lucide-react";
 import { THEME_LABELS, applyTheme, nextTheme, readTheme, subscribeTheme, type ThemeChoice } from "../design/theme";
 import { useOffline } from "../offline/OfflineContext";
 import SyncStatus from "../offline/SyncStatus";
+import BrandMark from "./BrandMark";
 import UpdateBanner from "./UpdateBanner";
 import HelpPanel from "./HelpPanel";
 import { browserStorage } from "../shared/storage";
@@ -13,7 +14,10 @@ import { helpSeen, markHelpSeen } from "./help";
 import { useCompanyLogo } from "./useCompanyLogo";
 import { WORKSHOP_ROLES, canManageFeedback, roleLabel, type UserRole } from "../shared/roles";
 import { PATHS, activeItem, bottomNavigation, navigationFor, type NavItem, type NavKey } from "./navigation";
+import { APP_NAME } from "../shared/appName";
 import { personName } from "../shared/utils";
+import { maySendMessages, unreadCount, type StaffThread } from "../messages/staffMessages";
+import { useMessagePolling } from "../messages/useMessagePolling";
 import { hasAssistant, opensAsPanel, urgentCount, type Briefing } from "../ai/assistant";
 
 // Loaded when the panel is first opened.
@@ -26,7 +30,8 @@ const ICONS: Record<NavKey, LucideIcon> = {
   myJobs: Wrench,
   warehouse: Package,
   setup: FileUp,
-  chat: MessageSquare,
+  messages: MessagesSquare,
+  chat: Sparkles,
   documents: FileText,
   users: Users,
   audit: History,
@@ -69,6 +74,10 @@ function Layout({ user, onLogout }: Props) {
   const assistant = hasAssistant(user.role);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const urgent = urgentCount(useApiQuery<Briefing>(assistant ? "/assistant/briefing" : null).data);
+  // Unread messages from colleagues, fetched again while the app is open.
+  const threads = useApiQuery<StaffThread[]>(maySendMessages(user.role) ? "/workshop/staff-messages" : null);
+  const unread = unreadCount(threads.data ?? []);
+  useMessagePolling(threads.reload);
   // Signing out with changes that wait asks first.
   const [confirmLogout, setConfirmLogout] = useState(false);
   const waiting = useOffline().entries.length;
@@ -111,6 +120,11 @@ function Layout({ user, onLogout }: Props) {
       >
         <Icon size={iconSize} aria-hidden="true" />
         <span>{item.label}</span>
+        {item.key === "messages" && unread > 0 && (
+          <span className="nav-badge" aria-label={`${unread} olästa`}>
+            {unread}
+          </span>
+        )}
         {item.key === "feedback" && waitingFeedback > 0 && (
           <span className="nav-badge" aria-label={`${waitingFeedback} nya`}>
             {waitingFeedback}
@@ -124,8 +138,8 @@ function Layout({ user, onLogout }: Props) {
     <div className="app">
       <aside className={`sidebar ${sidebarOpen ? "" : "closed"}`}>
         <div className="brand">
-          <Wrench size={28} aria-hidden="true" />
-          <span>Fältkoll</span>
+          <BrandMark />
+          <span>{APP_NAME}</span>
         </div>
         {company.url && (
           <div className="company-mark">
@@ -200,7 +214,7 @@ function Layout({ user, onLogout }: Props) {
           >
             <Menu size={22} aria-hidden="true" />
           </button>
-          <span className="topbar-title">{current?.label ?? (inSettings ? "Inställningar" : "Fältkoll")}</span>
+          <span className="topbar-title">{current?.label ?? (inSettings ? "Inställningar" : APP_NAME)}</span>
           <SyncStatus />
           {assistant && (
             <button

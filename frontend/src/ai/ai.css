@@ -723,3 +723,8 @@
 .live-missing {
   color: var(--color-warning-text, #8a5a00);
 }
+
+/* Lager, Översikt: the cards follow right after. */
+.briefing + .workshop-overview {
+  margin-top: var(--space-4);
+}

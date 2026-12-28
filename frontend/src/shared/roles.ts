@@ -16,11 +16,13 @@ export type Permission =
   | "manage_users"
   | "view_data"
   | "use_ai"
+  | "send_messages"
   | "manage_knowledge"
   | "manage_integrations"
   | "work_on_jobs"
   | "manage_work_orders"
   | "invoice"
+  | "view_prices"
   | "manage_company"
   | "view_staff_report"
   | "manage_registry"
@@ -37,11 +39,13 @@ const ALL_PERMISSIONS: readonly Permission[] = [
   "manage_users",
   "view_data",
   "use_ai",
+  "send_messages",
   "manage_knowledge",
   "manage_integrations",
   "work_on_jobs",
   "manage_work_orders",
   "invoice",
+  "view_prices",
   "manage_company",
   "view_staff_report",
   "manage_registry",
@@ -59,7 +63,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   customer_admin: [
     "manage_users",
     "view_data",
+    "view_prices",
     "use_ai",
+    "send_messages",
     "manage_knowledge",
     "manage_integrations",
     "work_on_jobs",
@@ -81,7 +87,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   workshop_manager: [
     "manage_users",
     "view_data",
+    "view_prices",
     "use_ai",
+    "send_messages",
     "manage_knowledge",
     "manage_integrations",
     "work_on_jobs",
@@ -98,7 +106,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   ],
   office: [
     "view_data",
+    "view_prices",
     "use_ai",
+    "send_messages",
     "manage_work_orders",
     "invoice",
     "manage_registry",
@@ -107,15 +117,17 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   ],
   warehouse: [
     "view_data",
+    "view_prices",
     "use_ai",
+    "send_messages",
     "work_on_jobs",
     "manage_parts",
     "receive_goods",
     "move_stock",
     "count_stock",
   ],
-  technician: ["view_data", "use_ai", "work_on_jobs", "move_stock"],
-  viewer: ["view_data"],
+  technician: ["view_data", "use_ai", "send_messages", "work_on_jobs", "move_stock"],
+  viewer: ["view_data", "view_prices"],
 };
 
 export function can(role: UserRole | undefined, permission: Permission): boolean {
@@ -143,7 +155,7 @@ export const ROLE_DESCRIPTIONS: Record<UserRole, string> = {
   workshop_manager: "Leder kontor, lager och tekniker och lägger upp användare. Ser inte ändringsloggen.",
   office: "Planerar jobb, fakturerar och sköter priser, kunder och maskiner.",
   warehouse: "Tar emot, flyttar och räknar varor och sköter artiklarna.",
-  technician: "Gör jobben: tid, delar, foton och text i sin telefon.",
+  technician: "Gör jobben: tid, delar, foton och text i sin telefon. Ser inga priser.",
   viewer: "Kan titta men inte ändra något.",
 };
 

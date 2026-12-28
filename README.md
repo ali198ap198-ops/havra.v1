@@ -1,8 +1,8 @@
-# Fältkoll (platform.v2)
+# Havra (platform.v2)
 
 Version 2 av AI Platform, byggd på en kopia av [Inooferno/ai-platform](https://github.com/Inooferno/ai-platform) (commit `cebc074`). Originalet ändras inte härifrån.
 
-Fältkoll är arbetsordern, lagret och fakturaunderlaget för en verkstad med tekniker i fält. Teknikern öppnar jobbet i mobilen, trycker Påbörja, lägger till artiklar med streckkod eller sökning, restid och foton, beskriver arbetet och "Klar" skickar ordern till kontoret, även utan täckning. Kontoret justerar underlaget och exporterar det till Pyramid, som fakturerar. Lagret håller saldo per hylla och servicebil, med batcher, serienummer och inventering. Allt är spårbart till person och tid, och flera företag kan dela installationen med helt separata data.
+Havra är arbetsordern, lagret och fakturaunderlaget för en verkstad med tekniker i fält. Teknikern öppnar jobbet i mobilen, trycker Påbörja, lägger till artiklar med streckkod eller sökning, restid och foton, beskriver arbetet och "Klar" skickar ordern till kontoret, även utan täckning. Kontoret justerar underlaget och exporterar det till Pyramid, som fakturerar. Lagret håller saldo per hylla och servicebil, med batcher, serienummer och inventering. Allt är spårbart till person och tid, och flera företag kan dela installationen med helt separata data.
 
 | Dokument | Innehåll |
 |---|---|
@@ -25,7 +25,7 @@ Fältkoll är arbetsordern, lagret och fakturaunderlaget för en verkstad med te
 - **Batch och serienummer** i fält: batcher tas automatiskt i ordningen först utgående (den som går ut först), utan någon fråga. För artiklar med serienummer väljer teknikern serienumret bland dem i bilen med ett tryck, eller skannar det. En GS1-kod på förpackningen (GTIN med batch, serienummer eller bäst före) fyller i allt direkt.
 - **Utfört arbete** skrivs eller dikteras (svenska) och sparas automatiskt. Texten följer med till fakturaunderlaget.
 - **Kontoret** (Arbetsordrar): klara att fakturera, pågående och nya jobb. Kontoret skapar arbetsordrar (nummer sätts automatiskt), sätter prioritet och planerad dag, väljer tekniker, ändrar uppdrag och maskin, rättar restid och foton och öppnar en order igen.
-- **Faktureringskön**: på en klar order justerar kontoret timmar och orderns timpris, restid, framkörning och mil (antal och pris), en artikels pris på just den ordern och texten till kunden, innan den faktureras. Varje justering sparas i ändringsloggen med värdet före och efter. Underlaget visar summa exklusive moms, moms och att betala, och kan kopieras in i faktureringen. "Markera fakturerad" låser underlaget i databasen: kund, villkor, rader, priser och belopp kan inte ändras i efterhand, och senare prisändringar påverkar det inte. Fältkoll gör underlaget; fakturan görs i affärssystemet.
+- **Faktureringskön**: på en klar order justerar kontoret timmar och orderns timpris, restid, framkörning och mil (antal och pris), en artikels pris på just den ordern och texten till kunden, innan den faktureras. Varje justering sparas i ändringsloggen med värdet före och efter. Underlaget visar summa exklusive moms, moms och att betala, och kan kopieras in i faktureringen. "Markera fakturerad" låser underlaget i databasen: kund, villkor, rader, priser och belopp kan inte ändras i efterhand, och senare prisändringar påverkar det inte. Havra gör underlaget; fakturan görs i affärssystemet.
 - **Priser** (fliken Priser): företagets timpris, restid, framkörning, milersättning per km och moms. Ett timpris på ordern går före kundens eget, och kundens går före företagets. Kunden kan också ha rabatt på artiklar och avtalsvillkor.
 - **Kunder och maskiner**: läggs upp, ändras och arkiveras i samma vy. En arkiverad kund eller maskin får inga nya order men historiken finns kvar, och den kan återställas.
 - **Inleverans direkt till en arbetsorder**: materialet registreras som inlevererat och uttaget på ordern i ett steg.
@@ -79,7 +79,7 @@ Fältkoll är arbetsordern, lagret och fakturaunderlaget för en verkstad med te
   - administratör (customer admin) kan allt ovan, godkänner räkningar och hanterar användarna i den egna kundmiljön;
   - plattformsadministratör (platform admin) skapar kundmiljöer och har ingen åtkomst till verkstadsdata.
 
-En guide för att demonstrera och testa Fältkoll finns i [`docs/demo-guide.md`](docs/demo-guide.md). Vad som återstår står i [`DEVELOPMENT_ROADMAP.md`](DEVELOPMENT_ROADMAP.md).
+En guide för att demonstrera och testa Havra finns i [`docs/demo-guide.md`](docs/demo-guide.md). Vad som återstår står i [`DEVELOPMENT_ROADMAP.md`](DEVELOPMENT_ROADMAP.md).
 
 ### 1.3 Plattform och AI
 

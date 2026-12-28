@@ -10,6 +10,7 @@ import {
   describeEntry,
   type AuditEntry,
 } from "./auditLog";
+import DataTable from "../shared/DataTable";
 
 // What has been fetched for one filter and one press of "Uppdatera".
 type Loaded = {
@@ -117,7 +118,7 @@ function AuditLogPage() {
 
       {entries.length > 0 && (
         <div className="data-table-wrap">
-          <table className="data-table">
+          <DataTable className="data-table">
             <thead>
               <tr>
                 <th>När</th>
@@ -134,7 +135,7 @@ function AuditLogPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
 

@@ -8,10 +8,11 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.workshop import campaigns_service, schemas
 from app.workshop.dependencies import WorkshopActor, invoicer, job_worker, viewer
+from app.workshop.price_access import WorkshopRoute
 from app.workshop.work_order_service import work_order_service
 
 
-router = APIRouter()
+router = APIRouter(route_class=WorkshopRoute)
 
 
 @router.get("/campaigns", response_model=list[schemas.CampaignResponse])

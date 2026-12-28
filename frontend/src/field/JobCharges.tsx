@@ -20,6 +20,7 @@ type Props = {
   mayAdd: boolean;
   // The office removes anyone's row; others their own.
   mayRemoveAny: boolean;
+  showsPrices: boolean;
   busy: boolean;
   currentUser: WorkshopUser;
   directory: UserDirectory;
@@ -35,7 +36,7 @@ type Props = {
 const PLACEHOLDERS: Record<ChargeKind, string> = { travel_time: "t.ex. 1,5", callout: "1", mileage: "t.ex. 84", external: "1" };
 
 // Travel time, call-outs and mileage, each its own row on the invoice basis.
-function JobCharges({ charges, pendingIds, mayAdd, mayRemoveAny, busy, currentUser, directory, onAdd, onRemove, distanceKm, onTrip }: Props) {
+function JobCharges({ charges, pendingIds, mayAdd, mayRemoveAny, showsPrices, busy, currentUser, directory, onAdd, onRemove, distanceKm, onTrip }: Props) {
   const [kind, setKind] = useState<ChargeKind>("travel_time");
   const [quantity, setQuantity] = useState("");
   const [note, setNote] = useState("");
@@ -86,7 +87,7 @@ function JobCharges({ charges, pendingIds, mayAdd, mayRemoveAny, busy, currentUs
                 ) : charge.amount !== null ? (
                   formatMoney(charge.amount)
                 ) : (
-                  <small className="job-muted">Pris sätts av kontoret</small>
+                  showsPrices && <small className="job-muted">Pris saknas</small>
                 )}
               </span>
               {mayAdd && !pendingIds?.has(charge.id) && (mayRemoveAny || charge.user_id === currentUser.id) && (

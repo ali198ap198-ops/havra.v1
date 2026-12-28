@@ -9,7 +9,7 @@ import { workshopErrorMessage } from "../shared/messages";
 import type { ApiRequest, StockLocation, WorkshopUser } from "../shared/types";
 import AttendanceCard from "./AttendanceCard";
 import JobView from "./JobView";
-import { PRIORITY_LABELS, flagsPriority, STATUS_LABELS, isClosed, jobDay, myJobs, plannedDayText } from "../shared/jobLogic";
+import { PRIORITY_LABELS, flagsPriority, STAGE_LABELS, isClosed, jobStage, jobDay, myJobs, plannedDayText } from "../shared/jobLogic";
 import { todayIso } from "../shared/lots";
 import { jobFields, searchList } from "../shared/search";
 import type { Customer, Job, Machine, Prices, StockPart } from "../shared/jobTypes";
@@ -115,12 +115,12 @@ function MyJobsPage({ apiRequest, currentUser, openJobId: selected, onOpenJob: o
   }
 
   const today = todayIso();
-  const { running, today: todays, upcoming, unplanned, free, done } = myJobs(jobs, currentUser.id, today);
+  const { running, returned, today: todays, upcoming, unplanned, free, done } = myJobs(jobs, currentUser.id, today);
   // Searching looks through every list on the page and all finished jobs:
   // "c63", "2192" or "2192 c63" find the job on MK 2192 C63.
   const searching = search.trim() !== "";
   const hits = searching
-    ? searchList([...running, ...todays, ...upcoming, ...unplanned, ...free, ...allDone(jobs, currentUser.id)], search, (job) => {
+    ? searchList([...running, ...returned, ...todays, ...upcoming, ...unplanned, ...free, ...allDone(jobs, currentUser.id)], search, (job) => {
         const machine = job.machine_id ? machineById.get(job.machine_id) : undefined;
         return jobFields(job, machine, customerOf(job, machine));
       })
@@ -137,7 +137,9 @@ function MyJobsPage({ apiRequest, currentUser, openJobId: selected, onOpenJob: o
               <strong>{customer?.name ?? `Arbetsorder ${job.order_number}`}</strong>
               <span className="job-row">
                 {waiting.has(job.id) && <span className="pending-tag">Väntar på täckning</span>}
-                {job.status !== "open" && <span className={`status-pill ${job.status}`}>{STATUS_LABELS[job.status]}</span>}
+                {jobStage(job) !== "new" && jobStage(job) !== "planned" && (
+                  <span className={`status-pill ${jobStage(job)}`}>{STAGE_LABELS[jobStage(job)]}</span>
+                )}
               </span>
             </span>
             {(flagsPriority(job.priority) || job.planned_date) && (
@@ -159,6 +161,7 @@ function MyJobsPage({ apiRequest, currentUser, openJobId: selected, onOpenJob: o
               </span>
             )}
             {job.description && <span className="job-muted">{job.description}</span>}
+            {jobStage(job) === "returned" && job.return_comment && <span className="job-late">{job.return_comment}</span>}
             {customer?.address && <span className="job-muted">{customer.address}</span>}
           </span>
           <ChevronRight size={20} aria-hidden="true" />
@@ -210,6 +213,12 @@ function MyJobsPage({ apiRequest, currentUser, openJobId: selected, onOpenJob: o
             <>
               <h2 className="job-subhead">Pågår nu</h2>
               <ul className="job-list">{running.map(card)}</ul>
+            </>
+          )}
+          {returned.length > 0 && (
+            <>
+              <h2 className="job-subhead">Behöver kompletteras</h2>
+              <ul className="job-list">{returned.map(card)}</ul>
             </>
           )}
           <h2 className="job-subhead">Idag</h2>

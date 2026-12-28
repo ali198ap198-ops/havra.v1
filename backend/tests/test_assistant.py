@@ -71,6 +71,10 @@ def _seed(as_, number: str):
     shift_clock(done["id"], 3700)
     assert tech.post(f"/workshop/work-orders/{done['id']}/complete",
                      json={"work_text": "bytt slang"}).status_code == 200
+    # Sent in and not reviewed: the office is told, and it is not billed yet.
+    submitted = as_("office").get("/assistant/briefing").json()["items"][0]
+    assert (submitted["key"], submitted["source"]["id"]) == ("submitted", done["id"])
+    assert as_("office").post(f"/workshop/work-orders/{done['id']}/approve").status_code == 200
     late = as_("admin").post("/workshop/work-orders", json={
         "description": "Service", "planned_date": (date.today() - timedelta(days=3)).isoformat(),
     }).json()

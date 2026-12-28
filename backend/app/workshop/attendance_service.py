@@ -182,7 +182,7 @@ def _day_out(day: WorkDayDB, jobs: list[Interval], at: datetime) -> dict:
         "break_seconds": 0 if forgotten else int((end - day.started_at).total_seconds()) - present,
         "present_seconds": present, "job_seconds": min(present, _shared(worked, jobs)), "flags": flags,
         "clocked": day.clocked, "adjusted_at": day.adjusted_at, "adjusted_by": day.adjusted_by,
-        "added_by": day.added_by,
+        "added_by": day.added_by, "adjust_reason": day.adjust_reason,
     }
 
 
@@ -380,7 +380,7 @@ def add_day(db: Session, actor: WorkshopActor, data) -> dict:
         _check_free(db, actor.tenant_id, user_id, data, None)
         day = WorkDayDB(
             id=uuid.uuid4(), tenant_id=actor.tenant_id, user_id=user_id, started_at=data.started_at,
-            ended_at=data.ended_at, added_by=actor.user_id,
+            ended_at=data.ended_at, added_by=actor.user_id, adjust_reason=data.reason,
         )
         day.breaks = [WorkBreakDB(tenant_id=actor.tenant_id, started_at=each.started_at, ended_at=each.ended_at)
                       for each in data.breaks]
@@ -411,7 +411,7 @@ def adjust_day(db: Session, actor: WorkshopActor, day_id: uuid.UUID, data) -> di
                 day.clocked = before
             paused = day.open_break.paused_order_id if day.open_break is not None else None
             day.started_at, day.ended_at = data.started_at, data.ended_at
-            day.adjusted_at, day.adjusted_by = now(), actor.user_id
+            day.adjusted_at, day.adjusted_by, day.adjust_reason = now(), actor.user_id, data.reason
             day.breaks.clear()
             # The old rows go before the new ones come: one open break a day.
             db.flush()
@@ -420,7 +420,7 @@ def adjust_day(db: Session, actor: WorkshopActor, day_id: uuid.UUID, data) -> di
                             paused_order_id=paused if each.ended_at is None else None)
                 for each in data.breaks
             )
-            _log(db, actor, AuditAction.WORK_DAY_ADJUSTED, day.user_id, day.id, {"from": before, "to": after})
+            _log(db, actor, AuditAction.WORK_DAY_ADJUSTED, day.user_id, day.id, {"from": before, "to": after, "reason": data.reason})
         commit(db)
         return _single(db, actor.tenant_id, day_id)
     except Exception:

@@ -10,9 +10,10 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.workshop import refill_service, schemas
 from app.workshop.dependencies import WorkshopActor, parts_manager, planner, viewer
+from app.workshop.price_access import WorkshopRoute
 
 
-router = APIRouter()
+router = APIRouter(route_class=WorkshopRoute)
 
 
 @router.get("/locations/{location_id}/levels", response_model=list[schemas.LocationLevelResponse])

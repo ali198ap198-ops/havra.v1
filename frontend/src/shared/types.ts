@@ -139,7 +139,8 @@ export type Part = {
   // "st", "l", "m", ...; whole_units false allows three decimals.
   unit: string;
   whole_units: boolean;
-  unit_price: string;
+  // Null for a role that does not see prices.
+  unit_price: string | null;
   purchase_price: string | null;
   min_level: number | null;
   // Purchasing (optional: older backends do not send them).
@@ -655,6 +656,8 @@ export type PurchaseSuggestion = {
   on_order: number;
   // Asked for by work orders and not yet ordered.
   for_orders?: number;
+  // Planned on open work orders and not yet taken.
+  reserved?: number;
   // Null when the part is only suggested for a work order.
   min_level: number | null;
   max_level: number | null;
@@ -664,6 +667,15 @@ export type PurchaseSuggestion = {
   supplier_article_number: string | null;
   purchase_price: string | null;
   lead_time_days: number | null;
+};
+
+// What of a part is spoken for and on its way (GET /workshop/stock-availability).
+export type PartAvailability = {
+  part_id: string;
+  reserved: number;
+  on_order: number;
+  for_orders: number;
+  reserved_for: { work_order_id: string; order_number: string; planned_date: string | null; quantity: number }[];
 };
 
 // What was counted against what the jobs took, e.g. oil from a tank

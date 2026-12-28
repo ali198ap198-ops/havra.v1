@@ -32,6 +32,7 @@ import {
 import type { DocumentLot } from "../shared/types";
 import type { Gs1 } from "../shared/gs1";
 import type { WorkOrderStatus } from "../shared/jobTypes";
+import DataTable from "../shared/DataTable";
 
 type Confirmation = {
   partId: string;
@@ -371,7 +372,7 @@ function WithdrawalsTab({
           <p>Inga uttag har registrerats ännu.</p>
         ) : (
           <div className="data-table-wrap">
-            <table className="data-table">
+            <DataTable className="data-table">
               <thead>
                 <tr>
                   <th>Tidpunkt</th>
@@ -412,7 +413,7 @@ function WithdrawalsTab({
                   );
                 })}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
       </div>

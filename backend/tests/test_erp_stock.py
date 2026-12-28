@@ -70,7 +70,7 @@ def test_live_deviations_use_the_erp_file(shop):
     assert live["erp"]["available"] is True and live["counts"]["erp_diffs"] == 1
     item = next(i for i in live["stock"]["items"] if i["kind"] == "erp_diff") if "stock" in live else \
         next(i for i in live["items"] if i["kind"] == "erp_diff")
-    assert "Fältkoll 2, affärssystemet 5 (-3 st)" in item["text"] and "-300,00" in item["text"]
+    assert "Havra 2, affärssystemet 5 (-3 st)" in item["text"] and "-300,00" in item["text"]
     tech = ok(as_("tech").get("/assistant/briefing"))["live"]["stock"]
     assert all("kr" not in i["text"] for i in tech["items"])
 

@@ -13,7 +13,7 @@ Tenant roles, from most to least access:
 - warehouse       Lagermedarbetare: parts, numbers and locations, goods
                   receipts, transfers, returns and stock counts.
 - technician      Tekniker: own and unassigned jobs, time, material, and
-                  moving stock (e.g. loading their van).
+                  moving stock (e.g. loading their van); sees no prices.
 - viewer          Läsare: reads workshop data.
 platform_admin runs the platform and has no tenant; it is denied
 workshop data explicitly (see app/workshop/dependencies.py).
@@ -37,6 +37,8 @@ class Permission(str, Enum):
     MANAGE_USERS = "manage_users"
     VIEW_DATA = "view_data"
     USE_AI = "use_ai"
+    # Meddelanden: write to colleagues and the whole workshop.
+    SEND_MESSAGES = "send_messages"
     MANAGE_KNOWLEDGE = "manage_knowledge"
     MANAGE_INTEGRATIONS = "manage_integrations"
     # Work on a job: clock, work text, withdrawals and returns.
@@ -45,6 +47,10 @@ class Permission(str, Enum):
     MANAGE_WORK_ORDERS = "manage_work_orders"
     # Prices, campaigns and invoicing.
     INVOICE = "invoice"
+    # See money: prices, rates, discounts, amounts and the invoice basis.
+    # Without it the workshop's answers come with those fields empty
+    # (app/workshop/price_access.py).
+    VIEW_PRICES = "view_prices"
     # The company as seller: its name, numbers, address and logo.
     MANAGE_COMPANY = "manage_company"
     # How everyone's attendance and jobs compare: whoever leads the staff.
@@ -82,7 +88,9 @@ ROLE_PERMISSIONS: dict[UserRole, set[Permission]] = {
     UserRole.CUSTOMER_ADMIN: {
         Permission.MANAGE_USERS,
         Permission.VIEW_DATA,
+        Permission.VIEW_PRICES,
         Permission.USE_AI,
+        Permission.SEND_MESSAGES,
         Permission.MANAGE_KNOWLEDGE,
         Permission.MANAGE_INTEGRATIONS,
         Permission.WORK_ON_JOBS,
@@ -105,7 +113,9 @@ ROLE_PERMISSIONS: dict[UserRole, set[Permission]] = {
     UserRole.WORKSHOP_MANAGER: {
         Permission.MANAGE_USERS,
         Permission.VIEW_DATA,
+        Permission.VIEW_PRICES,
         Permission.USE_AI,
+        Permission.SEND_MESSAGES,
         Permission.MANAGE_KNOWLEDGE,
         Permission.MANAGE_INTEGRATIONS,
         Permission.WORK_ON_JOBS,
@@ -123,7 +133,9 @@ ROLE_PERMISSIONS: dict[UserRole, set[Permission]] = {
 
     UserRole.OFFICE: {
         Permission.VIEW_DATA,
+        Permission.VIEW_PRICES,
         Permission.USE_AI,
+        Permission.SEND_MESSAGES,
         Permission.MANAGE_WORK_ORDERS,
         Permission.INVOICE,
         Permission.MANAGE_REGISTRY,
@@ -133,7 +145,9 @@ ROLE_PERMISSIONS: dict[UserRole, set[Permission]] = {
 
     UserRole.WAREHOUSE: {
         Permission.VIEW_DATA,
+        Permission.VIEW_PRICES,
         Permission.USE_AI,
+        Permission.SEND_MESSAGES,
         Permission.WORK_ON_JOBS,
         Permission.MANAGE_PARTS,
         Permission.RECEIVE_GOODS,
@@ -144,12 +158,14 @@ ROLE_PERMISSIONS: dict[UserRole, set[Permission]] = {
     UserRole.TECHNICIAN: {
         Permission.VIEW_DATA,
         Permission.USE_AI,
+        Permission.SEND_MESSAGES,
         Permission.WORK_ON_JOBS,
         Permission.MOVE_STOCK,
     },
 
     UserRole.VIEWER: {
         Permission.VIEW_DATA,
+        Permission.VIEW_PRICES,
     },
 }
 

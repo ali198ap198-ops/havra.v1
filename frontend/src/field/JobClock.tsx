@@ -96,7 +96,7 @@ function JobClock({
                     {session.original_ended_at
                       ? span(session.original_started_at, session.original_ended_at)
                       : `start ${day(session.original_started_at)} ${time(session.original_started_at)}`}
-                    .
+                    .{session.adjust_reason ? ` Orsak: ${session.adjust_reason}.` : ""}
                   </p>
                 )}
                 {editing === session.id && mayAdjust(session) && (

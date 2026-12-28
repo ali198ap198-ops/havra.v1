@@ -21,6 +21,7 @@ import {
 } from "../shared/lots";
 import type { DocumentLot } from "../shared/types";
 import type { Gs1 } from "../shared/gs1";
+import DataTable from "../shared/DataTable";
 
 type Props = {
   locations: StockLocation[];
@@ -287,7 +288,7 @@ function TransfersTab({ locations, parts, partsById, transfers, currentUser, can
           <p>Inga flyttar har registrerats ännu.</p>
         ) : (
           <div className="data-table-wrap">
-            <table className="data-table">
+            <DataTable className="data-table">
               <thead>
                 <tr>
                   <th>Tidpunkt</th>
@@ -326,7 +327,7 @@ function TransfersTab({ locations, parts, partsById, transfers, currentUser, can
                   );
                 })}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
       </div>

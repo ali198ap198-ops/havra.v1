@@ -14,10 +14,11 @@ from app.workshop.dependencies import (
     stock_mover,
     viewer,
 )
+from app.workshop.price_access import WorkshopRoute
 from app.workshop.stock_service import stock_service
 
 
-router = APIRouter()
+router = APIRouter(route_class=WorkshopRoute)
 
 
 @router.post(

@@ -3,6 +3,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { useApiClient, useApiQuery } from "../api/query";
 import { breaksText, dayChange, dayForm, daySpan, durationText, presentSeconds, type DayForm, type WorkDay } from "./attendance";
 import { workshopErrorMessage } from "./messages";
+import ReasonField from "./ReasonField";
 import { buildUserDirectory, byUserLabel } from "./utils";
 
 type Props = {
@@ -25,6 +26,7 @@ function DayEditor({ day, userId, date, currentUserId, mayRemove, onClose }: Pro
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState("");
+  const [reason, setReason] = useState("");
   const change = dayChange(day, form, now);
   const body = "body" in change ? change.body : null;
 
@@ -42,7 +44,7 @@ function DayEditor({ day, userId, date, currentUserId, mayRemove, onClose }: Pro
     try {
       await client.request(day ? `/workshop/attendance/days/${day.id}` : "/workshop/attendance/days", {
         method,
-        ...(method === "DELETE" ? {} : { body: JSON.stringify(day ? body : { ...body, user_id: userId }) }),
+        ...(method === "DELETE" ? {} : { body: JSON.stringify({ ...body, reason: reason.trim(), ...(day ? {} : { user_id: userId }) }) }),
       });
       onClose();
     } catch (err) {
@@ -53,7 +55,7 @@ function DayEditor({ day, userId, date, currentUserId, mayRemove, onClose }: Pro
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (body && !busy) void send(day ? "PATCH" : "POST");
+    if (body && !busy && reason.trim()) void send(day ? "PATCH" : "POST");
   }
 
   return (
@@ -104,16 +106,18 @@ function DayEditor({ day, userId, date, currentUserId, mayRemove, onClose }: Pro
         <p className="job-note">
           Ändrat av {byUserLabel(day.adjusted_by, { id: currentUserId }, directory)}.
           {day.clocked && ` Klockan visade ${daySpan(day.clocked)}${day.clocked.breaks.length ? `, ${breaksText(day.clocked)}` : ", ingen rast"}.`}
+          {day.adjust_reason && ` Orsak: ${day.adjust_reason}.`}
         </p>
       )}
       {day?.added_by && <p className="job-note">Inskrivet i efterhand av {byUserLabel(day.added_by, { id: currentUserId }, directory)}.</p>}
+      {body && <ReasonField value={reason} onChange={setReason} />}
       {error && (
         <p className="job-error" role="alert">
           {error}
         </p>
       )}
       <div className="job-row wrap">
-        <button type="submit" className="button primary" disabled={busy || !body}>
+        <button type="submit" className="button primary" disabled={busy || !body || !reason.trim()}>
           Spara
         </button>
         <button type="button" className="button ghost" onClick={onClose}>

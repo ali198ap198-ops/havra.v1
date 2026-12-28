@@ -17,7 +17,10 @@ import LocationSelect from "./LocationSelect";
 import type { LoadMovements } from "./StockHistory";
 import { defaultLocation, locationLabel } from "../shared/locations";
 import { TRACKING_LABELS, bestBeforeText, expiryState, todayIso } from "../shared/lots";
-import type { Tracking } from "../shared/types";
+import type { PartAvailability, Tracking } from "../shared/types";
+import { useApiQuery } from "../api/query";
+import { availabilityText } from "./availability";
+import DataTable from "../shared/DataTable";
 
 // Rendering tens of thousands of table rows would be slow; only the first
 // matches are shown and the user is asked to narrow the search.
@@ -53,6 +56,8 @@ function PartsTab({
   cardActions,
 }: PartsTabProps) {
   const [query, setQuery] = useState("");
+  const spokenFor = useApiQuery<PartAvailability[]>("/workshop/stock-availability").data;
+  const availability = useMemo(() => new Map((spokenFor ?? []).map((each) => [each.part_id, each])), [spokenFor]);
   // The open panel's part is looked up in `parts`, so it always shows the
   // latest numbers, barcodes and prices.
   // /lager/artiklar?artikel=<id> (a link from the assistant) opens the card.
@@ -362,6 +367,7 @@ function PartsTab({
             currentUser={currentUser}
             canManage={canManage}
             actions={cardActions}
+            availability={availability.get(openPart.id)}
             onClose={() => setOpen(null)}
           />
         )}
@@ -410,7 +416,7 @@ function PartsTab({
           historical.length === 0 && <p>Ingen artikel matchar sökningen.</p>
         ) : (
           <div className="data-table-wrap">
-            <table className="data-table">
+            <DataTable className="data-table">
               <thead>
                 <tr>
                   <th>Artikelnummer</th>
@@ -474,6 +480,11 @@ function PartsTab({
                       >
                         {formatQuantity(part.stock_quantity, part.unit)}
                       </span>
+                      {(availability.get(part.id)?.reserved ?? 0) > 0 && (
+                        <small className="part-row-description">
+                          {availabilityText(part, availability.get(part.id))}
+                        </small>
+                      )}
                       {part.below_minimum && (
                         <span className="part-number-badge warn">
                           Under min ({formatQuantity(part.min_level ?? 0, part.unit)})
@@ -497,7 +508,7 @@ function PartsTab({
                         )}
                     </td>
                     <td>
-                      {formatMoney(part.unit_price)}/{part.unit}
+                      {part.unit_price === null ? "–" : `${formatMoney(part.unit_price)}/${part.unit}`}
                     </td>
                     <td>
                       <div className="row-actions">
@@ -520,7 +531,7 @@ function PartsTab({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
       </div>

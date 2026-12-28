@@ -5,6 +5,7 @@ import { formatNumber, formatSigned } from "../shared/quantities";
 import { bestBeforeText, todayIso } from "../shared/lots";
 import { COUNT_REASON_LABELS, countedBy, formatValue, hasDifference, movedSinceText } from "./stockCounts";
 import { personName } from "../shared/utils";
+import DataTable from "../shared/DataTable";
 
 type Props = {
   count: StockCountDetail;
@@ -86,7 +87,7 @@ function StockCountLines({ count, hideExpected = false, canEdit, selectable, sel
         <p>Inga rader att visa.</p>
       ) : (
         <div className="data-table-wrap">
-          <table className="data-table count-table">
+          <DataTable className="data-table count-table">
             <thead>
               <tr>
                 {selectable && <th aria-label="Räkna om" />}
@@ -208,7 +209,7 @@ function StockCountLines({ count, hideExpected = false, canEdit, selectable, sel
                 );
               })}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
     </div>

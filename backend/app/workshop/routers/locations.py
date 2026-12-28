@@ -9,9 +9,10 @@ from app.workshop import schemas
 from app.workshop.dependencies import WorkshopActor, parts_manager, viewer
 from app.workshop.locations_service import locations_service, path_names
 from app.workshop.models import StockLocationDB
+from app.workshop.price_access import WorkshopRoute
 
 
-router = APIRouter()
+router = APIRouter(route_class=WorkshopRoute)
 
 
 def _responses(db: Session, tenant_id: uuid.UUID,

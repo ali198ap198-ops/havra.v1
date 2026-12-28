@@ -14,9 +14,10 @@ from app.database import get_db
 from app.security.permissions import Permission, has_permission
 from app.workshop import setup_import
 from app.workshop.dependencies import WorkshopActor, require_workshop_permission
+from app.workshop.price_access import WorkshopRoute
 
 
-router = APIRouter(prefix="/setup-import")
+router = APIRouter(prefix="/setup-import", route_class=WorkshopRoute)
 
 setup_user = require_workshop_permission(Permission.MANAGE_PARTS, Permission.MANAGE_REGISTRY)
 

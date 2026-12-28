@@ -203,12 +203,13 @@ def test_travel_is_registered_as_rows_and_priced(shop, monkeypatch):
     order = make_order(as_, assigned_to=users["tech"])
     travel = charge(as_, order, "travel_time", "1.5", note="  Enköping tur och retur ")
     assert travel.status_code == 201, travel.text
-    assert (travel.json()["note"], travel.json()["amount"]) == ("Enköping tur och retur", "1342.50")
+    # The technician does not see the amount.
+    assert (travel.json()["note"], travel.json()["amount"]) == ("Enköping tur och retur", None)
     assert charge(as_, order, "callout", 1).status_code == 201
     assert charge(as_, order, "mileage", "84.5").status_code == 201
 
     # No call-out fee or mileage rate configured: those rows wait for a price.
-    seen = detail(as_, order)
+    seen = detail(as_, order, who="admin")
     assert [(c["kind"], c["quantity"], c["amount"]) for c in seen["charges"]] == [
         ("travel_time", "1.50", "1342.50"), ("callout", "1.00", None), ("mileage", "84.50", None),
     ]
@@ -217,7 +218,7 @@ def test_travel_is_registered_as_rows_and_priced(shop, monkeypatch):
     monkeypatch.setattr(settings, "WORKSHOP_CALLOUT_FEE", 450.0)
     monkeypatch.setattr(settings, "WORKSHOP_MILEAGE_RATE", 3.5)
     monkeypatch.setattr(settings, "WORKSHOP_TRAVEL_RATE", 600.0)
-    seen = detail(as_, order)
+    seen = detail(as_, order, who="admin")
     assert [c["amount"] for c in seen["charges"]] == ["900.00", "450.00", "295.75"]
     assert (seen["charges_amount"], seen["unpriced_charges"]) == ("1645.75", 0)
     assert Decimal(seen["total_amount"]) == Decimal(seen["labor_amount"]) + Decimal("1645.75")
@@ -352,6 +353,7 @@ def test_photos_follow_the_job_rules(shop, storage):
     done(as_, order, "complete", json={})
     finished = upload_photo(as_, order, image_bytes("JPEG"), kind="finished")
     assert finished.status_code == 201
+    done(as_, order, "approve", who="admin")
     done(as_, order, "invoiced", who="admin")
     assert upload_photo(as_, order, image_bytes("JPEG")).status_code == 409
     assert as_("tech").delete(url).status_code == 409

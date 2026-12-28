@@ -52,9 +52,9 @@ test("the clock starts on an own new job for today, and only then", () => {
 
 test("a finished order that waits is not among those to invoice", () => {
   const groups = officeGroups([
-    job({ id: "ready", status: "completed" }),
-    job({ id: "lego", status: "completed", open_holds: 1 }),
-    job({ id: "part", status: "completed", open_backorders: 2 }),
+    job({ id: "ready", status: "completed", approved_at: "2026-12-27T10:00:00Z" }),
+    job({ id: "lego", status: "completed", approved_at: "2026-12-27T10:00:00Z", open_holds: 1 }),
+    job({ id: "part", status: "completed", approved_at: "2026-12-27T10:00:00Z", open_backorders: 2 }),
     job({ id: "call", status: "no_charge" }),
   ]);
   assert.deepEqual(groups.toInvoice.map((j) => j.id), ["ready"]);

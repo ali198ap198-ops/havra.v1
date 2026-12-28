@@ -11,6 +11,7 @@ import { normalizeArticleNumber } from "./partSearch";
 import { userLabel } from "../shared/utils";
 import { useUserDirectory } from "../shared/userDirectory";
 import DateTimeCell from "../shared/DateTimeCell";
+import DataTable from "../shared/DataTable";
 
 export type PartNumberActions = {
   load: (partId: string) => Promise<PartNumber[]>;
@@ -403,7 +404,7 @@ function PartNumbersPanel({
         <p>Ingen nummerhistorik hittades.</p>
       ) : (
         <div className="data-table-wrap">
-          <table className="data-table part-number-table">
+          <DataTable className="data-table part-number-table">
             <thead>
               <tr>
                 <th>Nummer</th>
@@ -464,7 +465,7 @@ function PartNumbersPanel({
                 );
               })}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
       {activeAliases.length === 0 && history && history.length > 0 && canManage && (

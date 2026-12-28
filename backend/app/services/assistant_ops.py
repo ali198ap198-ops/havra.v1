@@ -16,6 +16,7 @@ from decimal import Decimal
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.security.permissions import Permission, has_permission
 from app.services.assistant import tools
 from app.services.assistant.facts import Source, ToolResult, kronor, number
@@ -88,7 +89,7 @@ def _erp_status(db: Session, tenant_id: uuid.UUID, finance: bool = False) -> dic
         return {
             "available": True, "last_parts_import": None, "system_label": "affärssystemet",
             "note": (f"Jämfört med affärssystemets saldon i {compared['file_name']} (inläst {day}), "
-                     f"{compared['articles']} artiklar. Fältkolls saldo = huvudlager + servicebilar."),
+                     f"{compared['articles']} artiklar. Saldot i {settings.APP_NAME} = huvudlager + servicebilar."),
             "diffs": [{**each, "source": Source("part", each["part_id"],
                                                 f"{each['article_number']} {each['name']}")}
                       for each in compared["diffs"]],
@@ -282,7 +283,7 @@ def stock_deviations(db: Session, actor: WorkshopActor) -> dict:
         items.append({"kind": "below_min", "text": f"{part.article_number} {part.name}: {number(quantity)} av minst "
                       f"{number(part.min_level)} {part.unit}", "source": tools.part_source(part)})
     for each in erp.get("diffs", []):
-        text = (f"{each['article_number']} {each['name']}: Fältkoll {number(each['ours'])}, "
+        text = (f"{each['article_number']} {each['name']}: {settings.APP_NAME} {number(each['ours'])}, "
                 f"{erp['system_label']} {number(each['theirs'])} ({'+' if each['diff'] > 0 else ''}"
                 f"{number(each['diff'])} {each['unit']})")
         if finance and each.get("value") is not None:
@@ -505,6 +506,13 @@ def today_points(db: Session, actor: WorkshopActor, stock: dict, fleet: list[dic
                        "question": "Vilka maskiner bör bytas ut snart?",
                        "source": Source("machine", replace[0]["machine"].id, replace[0]["label"])})
     if sees_prices(actor):
+        submitted = tools.review_queue(db, actor)
+        if submitted:
+            points.append({"key": "submitted", "severity": "high",
+                           "title": f"{len(submitted)} jobb väntar på granskning",
+                           "detail": ", ".join(o.order_number for o in submitted[:5]) + ".",
+                           "question": "Vilka jobb väntar på granskning och fakturering?",
+                           "source": tools.order_source(submitted[0])})
         queue = tools.billing_queue(db, actor)
         if queue:
             total = sum((basis["net_amount"] for _, basis in queue), Decimal("0"))

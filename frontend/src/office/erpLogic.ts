@@ -2,6 +2,8 @@
 // integration), tested in tests/erp.test.ts: the settings form, the texts
 // for errors, runs and orders waiting for export.
 
+import { APP_NAME } from "../shared/appName.ts";
+
 export type ErpEntity = "customers" | "parts";
 export type MappingKey = "customers" | "parts" | "stock" | "invoice_orders" | "invoice_lines";
 
@@ -37,7 +39,7 @@ export type IntegrationConfig = {
   decimal_units: string[];
   customers: EntityMapping;
   parts: EntityMapping;
-  // The ERP's stock balances, read only to compare with Fältkoll's.
+  // The ERP's stock balances, read only to compare with the app's.
   stock?: EntityMapping;
   invoices: InvoiceMapping;
 };
@@ -510,7 +512,8 @@ export function runSummary(run: IntegrationRun): string {
     const verb = run.dry_run ? "skulle bli" : "blev";
     return (
       `${plural(s.rows, "rad", "rader")}: ${verb} ${plural(s.created, "ny", "nya")}, ${plural(s.updated, "ändrad", "ändrade")}, ` +
-      `${plural(s.linked, "kopplad", "kopplade")} och ${plural(s.unchanged, "oförändrad", "oförändrade")}.`
+      `${plural(s.linked, "kopplad", "kopplade")} och ${plural(s.unchanged, "oförändrad", "oförändrade")}.` +
+      (count(s.errors) > 0 ? ` ${plural(s.errors, "rad", "rader")} med fel ${run.dry_run ? "lämnas" : "lämnades"} utanför.` : "")
     );
   }
   if (run.entity === "invoices") {
@@ -570,6 +573,13 @@ export function trialMatches(
   return Boolean(run && file && run.dry_run && run.status === "succeeded" && run.entity === entity && run.file_size === file.size);
 }
 
+/** The rows of a tried file that can be imported although others have errors. */
+export function goodRows(run: Pick<IntegrationRun, "status" | "summary"> | null): { good: number; bad: number } {
+  if (!run || run.status !== "succeeded") return { good: 0, bad: 0 };
+  const bad = count(run.summary.errors);
+  return { good: count(run.summary.rows) - bad, bad };
+}
+
 // -------------------------
 // Profiles and the stock comparison
 // -------------------------
@@ -602,9 +612,9 @@ export type StockComparison = {
   diffs: StockDiff[];
 };
 
-/** "Fältkoll 5, affärssystemet 7,5: 2,5 l färre i Fältkoll". */
+/** "Havra 5, affärssystemet 7,5: 2,5 l färre i Havra". */
 export function stockDiffText(diff: StockDiff): string {
   const amount = Math.abs(diff.diff).toLocaleString("sv-SE", { maximumFractionDigits: 3 });
   const direction = diff.diff < 0 ? "färre" : "fler";
-  return `${amount} ${diff.unit} ${direction} i Fältkoll`;
+  return `${amount} ${diff.unit} ${direction} i ${APP_NAME}`;
 }

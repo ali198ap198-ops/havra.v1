@@ -1,3 +1,4 @@
+import { APP_NAME } from "../shared/appName";
 import { useState, type FormEvent } from "react";
 import { useApiClient, useApiQuery } from "../api/query";
 import type {
@@ -24,6 +25,7 @@ import {
   remaining,
   type SuggestionGroup,
 } from "./purchasing";
+import DataTable from "../shared/DataTable";
 
 type Section = "suggestions" | "orders" | "suppliers";
 
@@ -250,7 +252,7 @@ function SuggestionGroupCard({
         <h2>{group.supplierName ?? "Ingen leverantör vald"}</h2>
       </div>
       <div className="data-table-wrap">
-        <table className="data-table">
+        <DataTable className="data-table">
           <thead>
             <tr>
               {canPurchase && <th aria-label="Ta med" />}
@@ -288,6 +290,12 @@ function SuggestionGroupCard({
                       <span className="status-pill info">{formatQuantity(item.for_orders ?? 0, item.unit)} till arbetsorder</span>
                     </>
                   )}
+                  {(item.reserved ?? 0) > 0 && (
+                    <>
+                      {" "}
+                      <span className="status-pill warning">{formatQuantity(item.reserved ?? 0, item.unit)} reserverat</span>
+                    </>
+                  )}
                   {item.lead_time_days != null && (
                     <span className="part-picker-hint"> · {item.lead_time_days} dagar</span>
                   )}
@@ -314,7 +322,7 @@ function SuggestionGroupCard({
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       </div>
       {canPurchase && (
         <div className="purchase-actions">
@@ -394,7 +402,7 @@ function OrderList({
         </p>
       ) : (
         <div className="data-table-wrap">
-          <table className="data-table">
+          <DataTable className="data-table">
             <thead>
               <tr>
                 <th>Nr</th>
@@ -422,7 +430,7 @@ function OrderList({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
       {canPurchase && (
@@ -588,7 +596,7 @@ function OrderDetail({
       </p>
 
       <div className="data-table-wrap">
-        <table className="data-table">
+        <DataTable className="data-table">
           <thead>
             <tr>
               <th>Artikel</th>
@@ -642,7 +650,7 @@ function OrderDetail({
               );
             })}
           </tbody>
-        </table>
+        </DataTable>
       </div>
 
       {isDraft && editable && (
@@ -740,7 +748,7 @@ function OrderDetail({
         <details className="purchase-send" open={!isDraft}>
           <summary>Skicka till leverantören</summary>
           <p className="part-picker-hint">
-            Fältkoll skickar inget själv. Öppna ett mejl med beställningen, eller kopiera texten till leverantörens
+            {APP_NAME} skickar inget själv. Öppna ett mejl med beställningen, eller kopiera texten till leverantörens
             webbshop.
           </p>
           <pre className="purchase-text">{orderText(order, supplier, partsById)}</pre>

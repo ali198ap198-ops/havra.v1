@@ -45,6 +45,7 @@ from app.workshop.models import (
     StockLotDB,
     WorkOrderDB,
     WorkOrderPartPriceDB,
+    WorkOrderReviewDB,
     WorkOrderTextVersionDB,
     WorkSessionDB,
 )
@@ -74,6 +75,8 @@ CUSTOMER_ARCHIVED = "The machine's customer is archived"
 WORK_ORDER_INVOICED = "The work order is already invoiced"
 WAITS_FOR_INVOICE = "The work order waits for a supplier's invoice"
 WAITS_FOR_PARTS = "The work order waits for parts on order"
+NOT_APPROVED = "The work order must be approved before it is invoiced"
+ALREADY_APPROVED = "The work order is already approved"
 UNPRICED_ROWS = "Every row needs a price before the work order is invoiced"
 PART_NOT_ON_ORDER = "The part is not on the work order"
 # A press of Påbörja, Pausa or Klar saved on a phone while offline may be
@@ -125,7 +128,8 @@ def _end_session(session: WorkSessionDB, at: datetime) -> None:
     session.seconds = int((session.ended_at - session.started_at).total_seconds())
 
 
-def _set_times(session: WorkSessionDB, started: datetime, ended: datetime | None, user_id: uuid.UUID) -> dict:
+def _set_times(session: WorkSessionDB, started: datetime, ended: datetime | None, user_id: uuid.UUID,
+               reason: str) -> dict:
     """Correct a session's times, keeping the clock's own; returns the
     change for the audit log."""
     before = {"started_at": session.started_at, "ended_at": session.ended_at}
@@ -137,6 +141,7 @@ def _set_times(session: WorkSessionDB, started: datetime, ended: datetime | None
         session.original_ended_at = session.ended_at
     session.adjusted_at = now()
     session.adjusted_by = user_id
+    session.adjust_reason = reason
     session.started_at = started
     if ended is not None:
         _end_session(session, ended)
@@ -145,6 +150,7 @@ def _set_times(session: WorkSessionDB, started: datetime, ended: datetime | None
         "of_user_id": str(session.user_id),
         "from": {key: value.isoformat() if value else None for key, value in before.items()},
         "to": {key: value.isoformat() if value else None for key, value in after.items()},
+        "reason": reason,
     }
 
 
@@ -206,6 +212,7 @@ def _hours_follow(db: Session, work_order: WorkOrderDB, seconds_before: int, use
                    {"minutes": math.ceil(work_order.worked_seconds / 60)})
         work_order.billed_hours = Decimal("0")
         work_order.status = "no_charge"
+        work_order.approved_at = work_order.approved_by = None
     else:
         work_order.billed_hours = billable_hours(work_order.worked_seconds)
         work_order.status = "completed"
@@ -359,6 +366,37 @@ def _audit(db: Session, work_order: WorkOrderDB, action: AuditAction,
            details={"order_number": work_order.order_number, **details})
 
 
+def _review(db: Session, work_order: WorkOrderDB, kind: str, user_id: uuid.UUID, comment: str | None = None) -> None:
+    db.add(WorkOrderReviewDB(tenant_id=work_order.tenant_id, work_order_id=work_order.id, kind=kind,
+                             comment=comment, user_id=user_id))
+
+
+def _withdraw_approval(db: Session, work_order: WorkOrderDB, user_id: uuid.UUID, role: str) -> None:
+    """The technician changed what the office approved, so the office has to
+    look at it again. The office's own changes keep the approval."""
+    if work_order.approved_at is None or is_office(role):
+        return
+    work_order.approved_at = work_order.approved_by = None
+    _review(db, work_order, "approval_withdrawn", user_id)
+    _audit(db, work_order, AuditAction.WORK_ORDER_APPROVAL_WITHDRAWN, user_id, {})
+
+
+def _reviews(db: Session, work_order: WorkOrderDB) -> list[WorkOrderReviewDB]:
+    return list(db.scalars(
+        select(WorkOrderReviewDB)
+        .where(WorkOrderReviewDB.tenant_id == work_order.tenant_id,
+               WorkOrderReviewDB.work_order_id == work_order.id)
+        .order_by(WorkOrderReviewDB.created_at.desc(), WorkOrderReviewDB.id)
+    ))
+
+
+def _open_again(work_order: WorkOrderDB) -> None:
+    work_order.status = "paused"
+    work_order.billed_hours = None
+    work_order.completed_at = work_order.completed_by = None
+    work_order.approved_at = work_order.approved_by = None
+
+
 def _save(db: Session, work_order: WorkOrderDB) -> WorkOrderDB:
     commit(db)
     db.refresh(work_order)
@@ -442,7 +480,10 @@ class WorkOrderService:
                     raise conflict(WORK_ORDER_INVOICED)
                 based_on = data.work_text_based_on if "work_text_based_on" in fields else work_order.work_text
                 written_at = action_time(data.work_text_edited_at)
+                before = work_order.work_text
                 _write_text(db, work_order, data.work_text, based_on, written_at, user_id)
+                if work_order.work_text != before:
+                    _withdraw_approval(db, work_order, user_id, role)
             if "description" in fields:
                 work_order.description = data.description
             if "priority" in fields:
@@ -651,6 +692,9 @@ class WorkOrderService:
             last_end = _last_end(db, tenant_id, work_order_id=work_order.id)
             work_order.completed_at = max(pressed, last_end) if last_end else pressed
             work_order.completed_by = user_id
+            work_order.returned_at = work_order.returned_by = work_order.return_comment = None
+            if work_order.status == "completed":
+                _review(db, work_order, "submitted", user_id)
 
             return _save(db, work_order)
         except Exception:
@@ -712,11 +756,13 @@ class WorkOrderService:
                 if order.status == "invoiced":
                     raise conflict(f"Order {order.order_number} is invoiced and its time cannot be moved")
                 _audit(db, order, AuditAction.WORK_ORDER_SESSION_ADJUSTED, user_id,
-                       _set_times(other, *times, user_id))
+                       _set_times(other, *times, user_id, data.reason))
             _audit(db, work_order, AuditAction.WORK_ORDER_SESSION_ADJUSTED, user_id,
-                   _set_times(session, started, ended, user_id))
+                   _set_times(session, started, ended, user_id, data.reason))
             for order_id, order in locked.items():
                 _hours_follow(db, order, seconds_before[order_id], user_id)
+                if order.status == "completed" and order.worked_seconds != seconds_before[order_id]:
+                    _withdraw_approval(db, order, user_id, role)
             return _save(db, work_order)
         except Exception:
             db.rollback()
@@ -731,10 +777,47 @@ class WorkOrderService:
                 raise conflict("Only a completed, not yet invoiced work order can be reopened")
             _audit(db, work_order, AuditAction.WORK_ORDER_REOPENED, user_id,
                    {"billed_hours": _hours(work_order.billed_hours)})
-            work_order.status = "paused"
-            work_order.billed_hours = None
-            work_order.completed_at = None
-            work_order.completed_by = None
+            _review(db, work_order, "reopened", user_id)
+            _open_again(work_order)
+            return _save(db, work_order)
+        except Exception:
+            db.rollback()
+            raise
+
+    @staticmethod
+    def return_to_technician(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID,
+                             user_id: uuid.UUID, comment: str) -> WorkOrderDB:
+        """Begär komplettering: the order goes back to the technician with
+        what is missing, and stays marked until it is completed again."""
+        try:
+            work_order = get_work_order(db, tenant_id, work_order_id, lock=True)
+            if work_order.status != "completed":
+                raise conflict("Only a completed, not yet invoiced work order can be sent back")
+            _audit(db, work_order, AuditAction.WORK_ORDER_RETURNED, user_id,
+                   {"comment": comment, "billed_hours": _hours(work_order.billed_hours)})
+            _review(db, work_order, "returned", user_id, comment)
+            _open_again(work_order)
+            work_order.returned_at, work_order.returned_by = now(), user_id
+            work_order.return_comment = comment
+            return _save(db, work_order)
+        except Exception:
+            db.rollback()
+            raise
+
+    @staticmethod
+    def approve(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID, user_id: uuid.UUID) -> WorkOrderDB:
+        """The office has checked the order: it may be invoiced when nothing
+        else holds it."""
+        try:
+            work_order = get_work_order(db, tenant_id, work_order_id, lock=True)
+            if work_order.status != "completed":
+                raise conflict("Only a completed work order can be approved")
+            if work_order.approved_at is not None:
+                raise conflict(ALREADY_APPROVED)
+            work_order.approved_at, work_order.approved_by = now(), user_id
+            _review(db, work_order, "approved", user_id)
+            _audit(db, work_order, AuditAction.WORK_ORDER_APPROVED, user_id,
+                   {"billed_hours": _hours(work_order.billed_hours)})
             return _save(db, work_order)
         except Exception:
             db.rollback()
@@ -747,6 +830,8 @@ class WorkOrderService:
             work_order = get_work_order(db, tenant_id, work_order_id, lock=True)
             if work_order.status != "completed":
                 raise conflict("Only a completed work order can be invoiced")
+            if work_order.approved_at is None:
+                raise conflict(NOT_APPROVED)
             if work_order.open_holds:
                 raise conflict(WAITS_FOR_INVOICE)
             if work_order.open_backorders:
@@ -840,6 +925,7 @@ class WorkOrderService:
                 "original_ended_at": session.original_ended_at,
                 "adjusted_at": session.adjusted_at,
                 "adjusted_by": session.adjusted_by,
+                "adjust_reason": session.adjust_reason,
             }
             for session in work_order.sessions
         ]
@@ -874,6 +960,7 @@ class WorkOrderService:
             "campaign": priced["campaign"],
             "invoice_holds": work_order.invoice_holds,
             "backorders": backorders.listed(db, tenant_id, work_order),
+            "reviews": _reviews(db, work_order),
         }
 
 

@@ -27,7 +27,7 @@ function watchErrors(page: Page): string[] {
 /** The menu items of the signed-in user, as shown on a computer. */
 async function menu(page: Page): Promise<string[]> {
   const items = page.getByRole('navigation', { name: 'Meny' }).getByRole('link')
-  return (await items.allInnerTexts()).map((text) => text.replace(/\s*\d+ nya$/, '').trim())
+  return (await items.allInnerTexts()).map((text) => text.replace(/\s*\d+$/, '').trim())
 }
 
 /** No sideways scrolling: the page fits the screen's width. */
@@ -114,6 +114,11 @@ test('servern stoppar det rollen inte får göra, även förbi appen', async () 
   // The invoice check (margins, hours under the clock) is the office's.
   expect(await statusAs('patrik@demo.se', 'GET', `/workshop/work-orders/${id}/billing-check`)).toBe(403)
   expect(await statusAs('lager@demo.se', 'GET', `/workshop/work-orders/${id}/billing-check`)).toBe(403)
+  // Prices, margins and the waiting supplier invoices are not the technician's.
+  expect(await statusAs('patrik@demo.se', 'GET', '/workshop/work-orders/invoice-holds')).toBe(403)
+  expect(await statusAs('patrik@demo.se', 'POST', `/workshop/work-orders/${id}/approve`)).toBe(403)
+  const seen = JSON.stringify(await apiGet('patrik@demo.se', '/workshop/parts'))
+  expect(seen).not.toMatch(/"(unit_price|purchase_price)":\s*"?\d/)
   // A reader only reads.
   expect(await statusAs('revisor@demo.se', 'POST', '/workshop/work-orders', { description: 'Test' })).toBe(403)
   expect(await statusAs('revisor@demo.se', 'GET', '/users')).toBe(403)

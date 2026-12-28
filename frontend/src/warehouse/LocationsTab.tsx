@@ -23,6 +23,7 @@ import { formatQuantity } from "../shared/quantities";
 import { formatDateTime, personName } from "../shared/utils";
 import StockHistory, { type LoadMovements } from "./StockHistory";
 import LabelsButton from "./LabelsButton";
+import DataTable from "../shared/DataTable";
 
 export type LocationActions = {
   create: (data: StockLocationCreate) => Promise<void>;
@@ -302,7 +303,7 @@ function LocationsTab({ locations, parts, partsById, technicians, currentUser, c
         </div>
 
         <div className="data-table-wrap">
-          <table className="data-table location-table">
+          <DataTable className="data-table location-table">
             <thead>
               <tr>
                 <th>Plats</th>
@@ -511,7 +512,7 @@ function LocationsTab({ locations, parts, partsById, technicians, currentUser, c
                 );
               })}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </div>
     </>

@@ -1,6 +1,6 @@
 // Pure helpers for the job flow, tested in tests/jobs.test.ts.
 
-import type { BackorderStatus, Campaign, ChargeKind, Job, PhotoKind, Priority, StockPart, WorkOrderStatus } from "./jobTypes";
+import type { BackorderStatus, Campaign, ChargeKind, Job, JobDetail, PhotoKind, Priority, ReviewKind, StockPart, WorkOrderStatus } from "./jobTypes";
 import { addDays } from "./lots.ts";
 import { searchList } from "./search.ts";
 
@@ -54,10 +54,63 @@ export const STATUS_LABELS: Record<WorkOrderStatus, string> = {
   open: "Ny",
   in_progress: "Pågår",
   paused: "Pausad",
-  completed: "Klar att fakturera",
+  completed: "Klar för granskning",
   invoiced: "Fakturerad",
   no_charge: "Avslutad utan faktura",
 };
+
+// Where a job is, for the lists and the job itself. "planned" is a new job
+// with a day or a technician; "returned" waits for the technician to add
+// what the office asked for; "approved" may be invoiced.
+export type JobStage = "new" | "planned" | "in_progress" | "paused" | "returned" | "review" | "approved" | "invoiced" | "no_charge";
+
+export const STAGE_LABELS: Record<JobStage, string> = {
+  new: "Ny",
+  planned: "Planerad",
+  in_progress: "Pågår",
+  paused: "Pausad",
+  returned: "Behöver komplettering",
+  review: "Klar för granskning",
+  approved: "Klar för fakturering",
+  invoiced: "Fakturerad",
+  no_charge: "Avslutad utan faktura",
+};
+
+export function jobStage(
+  job: Pick<Job, "status" | "assigned_to" | "planned_date" | "approved_at" | "returned_at">,
+): JobStage {
+  if (job.status === "completed") return job.approved_at ? "approved" : "review";
+  if (job.status === "invoiced" || job.status === "no_charge") return job.status;
+  if (job.returned_at) return "returned";
+  if (job.status === "open") return job.assigned_to || job.planned_date ? "planned" : "new";
+  return job.status;
+}
+
+export const REVIEW_LABELS: Record<ReviewKind, string> = {
+  submitted: "Skickad till kontoret",
+  returned: "Komplettering begärd",
+  approved: "Godkänd för fakturering",
+  approval_withdrawn: "Ändrad efter godkännandet, granskas igen",
+  reopened: "Öppnad igen",
+};
+
+/** What the technician should look at before sending the job to the office.
+ * None of it stops the job from being sent. */
+export function missingBeforeSubmit(
+  detail: Pick<JobDetail, "work_order" | "lines" | "charges" | "photos" | "backorders">,
+  seconds: number,
+  workText: string,
+  queuedPhotos = 0,
+): string[] {
+  const missing: string[] = [];
+  if (!workText.trim()) missing.push("Det står inget under Utfört arbete.");
+  if (seconds < 60) missing.push("Ingen arbetstid är registrerad.");
+  if (detail.lines.length === 0) missing.push("Inga artiklar är tillagda.");
+  if (detail.photos.length + queuedPhotos === 0) missing.push("Inga foton är tagna.");
+  if ((detail.backorders ?? []).some((line) => line.status === "to_order" || line.status === "ordered"))
+    missing.push("En orderlagd del har inte kommit.");
+  return missing;
+}
 
 export const BACKORDER_LABELS: Record<BackorderStatus, string> = {
   to_order: "Ska beställas",
@@ -133,7 +186,8 @@ export function formatHours(hours: string | number | null): string {
 }
 
 /** "1450.00" -> "1 450 kr" (no decimals when there are none). */
-export function formatMoney(amount: string | number): string {
+export function formatMoney(amount: string | number | null | undefined): string {
+  if (amount === null || amount === undefined) return "–";
   const value = Number(amount);
   return `${value.toLocaleString("sv-SE", {
     minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
@@ -206,7 +260,7 @@ export function byUrgency(a: Job, b: Job): number {
 }
 
 /**
- * "Mina jobb": the job whose clock runs, what is planned for today (and
+ * "Mina jobb": the job whose clock runs, what the office sent back, what is planned for today (and
  * late), what comes later, the rest of mine without a day, free jobs, and
  * the last ones done.
  */
@@ -214,12 +268,15 @@ export function myJobs(
   jobs: Job[],
   userId: string,
   today: string,
-): { running: Job[]; today: Job[]; upcoming: Job[]; unplanned: Job[]; free: Job[]; done: Job[] } {
+): { running: Job[]; returned: Job[]; today: Job[]; upcoming: Job[]; unplanned: Job[]; free: Job[]; done: Job[] } {
   const open = jobs.filter((j) => !isClosed(j.status));
-  const mine = open.filter((j) => j.assigned_to === userId && !j.timer_started_at);
+  const own = open.filter((j) => j.assigned_to === userId && !j.timer_started_at);
+  // Sent back by the office: shown by themselves, whatever their day is.
+  const mine = own.filter((j) => !j.returned_at);
   const day = (j: Job) => jobDay(j, today);
   return {
     running: open.filter((j) => j.assigned_to === userId && j.timer_started_at).sort(byUrgency),
+    returned: own.filter((j) => j.returned_at).sort(byUrgency),
     today: mine.filter((j) => day(j) === "today" || day(j) === "overdue").sort(byUrgency),
     upcoming: mine
       .filter((j) => day(j) === "upcoming")
@@ -287,10 +344,12 @@ export function mapsHref(address: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 }
 
-/** The office's lists: finished first (to invoice), then running, new, and the last invoiced. */
+/** The office's lists: what it has to act on first (review, invoice), then running, new, and the last invoiced. */
 export function officeGroups(jobs: Job[]): {
+  toReview: Job[];
   toInvoice: Job[];
   onHold: Job[];
+  returned: Job[];
   active: Job[];
   waiting: Job[];
   invoiced: Job[];
@@ -300,12 +359,14 @@ export function officeGroups(jobs: Job[]): {
     .filter((j) => j.status === "completed")
     .sort((a, b) => (a.completed_at ?? "").localeCompare(b.completed_at ?? ""));
   return {
-    toInvoice: done.filter((j) => !waitsFor(j)),
-    // Done, but a supplier's invoice or a part has not come.
-    onHold: done.filter((j) => waitsFor(j)),
-    active: jobs.filter((j) => j.status === "in_progress" || j.status === "paused").sort(byNumber),
+    toReview: done.filter((j) => !j.approved_at),
+    toInvoice: done.filter((j) => j.approved_at && !waitsFor(j)),
+    // Approved, but a supplier's invoice or a part has not come.
+    onHold: done.filter((j) => j.approved_at && waitsFor(j)),
+    returned: jobs.filter((j) => jobStage(j) === "returned").sort(byNumber),
+    active: jobs.filter((j) => (j.status === "in_progress" || j.status === "paused") && !j.returned_at).sort(byNumber),
     // Not started yet: the most urgent and earliest planned first.
-    waiting: jobs.filter((j) => j.status === "open").sort(byUrgency),
+    waiting: jobs.filter((j) => j.status === "open" && !j.returned_at).sort(byUrgency),
     invoiced: jobs
       .filter((j) => j.status === "invoiced")
       .sort((a, b) => (b.invoiced_at ?? "").localeCompare(a.invoiced_at ?? ""))

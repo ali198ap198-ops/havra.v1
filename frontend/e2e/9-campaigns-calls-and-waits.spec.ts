@@ -2,7 +2,7 @@
 // service van's fee once a day, parts ordered home, a supplier's invoice to
 // wait for, and a customer who calls in the middle of a job.
 import { expect, test, type Page } from '@playwright/test'
-import { PHONE, apiGet, apiWrite, orderByNumber, signIn, type WorkOrder } from './helpers.ts'
+import { PHONE, apiGet, apiWrite, orderByNumber, signIn, submitJob, type WorkOrder } from './helpers.ts'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -67,14 +67,13 @@ test('kunden ringer: numret känns igen, jobbet pausas och fortsätter efteråt'
   const orders = await apiGet<(WorkOrder & { kind: string })[]>('kontor@demo.se', '/workshop/work-orders')
   expect(orders.filter((each) => each.kind === 'phone_support').map((each) => each.status)).toEqual(['no_charge'])
 
-  await page.getByRole('button', { name: 'Klar – skicka till fakturering' }).click()
-  await expect(page.getByText('Klart! Ordern ligger nu hos kontoret för fakturering.')).toBeVisible()
+  await submitJob(page)
   await context.close()
 })
 
 test('kontoret: kampanj med ett tryck, och fakturan väntar tills allt har kommit', async ({ browser }) => {
   const { context, page } = await signIn(browser, 'kontor@demo.se', { viewport: { width: 1280, height: 900 } })
-  await expect(page.getByRole('heading', { name: /Klara men väntar/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Klara för granskning/ })).toBeVisible()
   await page.goto(`/arbetsordrar/${order.id}`)
 
   await page.getByRole('button', { name: 'Vinterkampanj 10 %' }).click()
@@ -99,6 +98,8 @@ test('kontoret: kampanj med ett tryck, och fakturan väntar tills allt har kommi
   expect(await apiWrite('lager@demo.se', 'POST', '/workshop/receipts', { part_id: part.id, quantity: 1 })).toBeLessThan(300)
   await page.reload()
   await expect(page.locator('.basis-group.material')).toContainText('Bromsskiva fram')
+  // What came in after the approval would need a new one: approve last.
+  await page.getByRole('button', { name: 'Godkänn för fakturering' }).click()
   await invoice.click()
   await expect(page.getByText('Markerad som fakturerad. Underlaget är låst.')).toBeVisible()
   await context.close()

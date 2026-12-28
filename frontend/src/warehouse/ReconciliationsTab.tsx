@@ -40,6 +40,7 @@ import { formatNumber, formatQuantity, parseQuantity, quantityProblem, quantityS
 import LotFields from "./LotFields";
 import { usePartLots } from "./partLots";
 import { EMPTY_LOT_DRAFT, findLot, lotRequest, lotsAt, todayIso, trackingOf, type LotDraft } from "../shared/lots";
+import DataTable from "../shared/DataTable";
 
 type PendingReview = { item: Reconciliation; decision: ReviewDecision };
 
@@ -350,7 +351,7 @@ function ReconciliationsTab({
               <p>{section.empty}</p>
             ) : (
               <div className="data-table-wrap">
-                <table className="data-table reconciliation-table">
+                <DataTable className="data-table reconciliation-table">
                   <thead>
                     <tr>
                       <th>Registrerad</th>
@@ -527,7 +528,7 @@ function ReconciliationsTab({
                       );
                     })}
                   </tbody>
-                </table>
+                </DataTable>
               </div>
             )}
           </div>

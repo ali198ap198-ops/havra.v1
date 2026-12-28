@@ -18,6 +18,8 @@ import JobCharges from "./JobCharges";
 import JobCampaign from "./JobCampaign";
 import JobPhotos from "./JobPhotos";
 import JobWaits from "./JobWaits";
+import JobReview from "./JobReview";
+import SubmitJob from "./SubmitJob";
 import MachineHistory from "./MachineHistory";
 import type { AdjustSession } from "./SessionEditor";
 import PartAdder from "./PartAdder";
@@ -36,11 +38,13 @@ import {
   CHARGE_LABELS,
   PRIORITIES,
   PRIORITY_LABELS,
-  STATUS_LABELS,
+  STAGE_LABELS,
   elapsedSeconds,
   formatCharge,
   formatMoney,
   isClosed,
+  jobStage,
+  waitsFor,
   mapsHref,
   plannedText,
   startsWhenOpened,
@@ -350,6 +354,7 @@ function JobView({
 
   const job = detail.work_order;
   const closed = isClosed(job.status);
+  const stage = jobStage(job);
   const mine = job.assigned_to === null || job.assigned_to === currentUser.id;
   const mayWork = canWork && (isOffice || mine) && !closed;
   // Travel and photos: whoever works on the job, and the office, which
@@ -478,7 +483,7 @@ function JobView({
 
   const endCall = async (resume: Job | null) => {
     const ended = await act(complete, "Kunde inte avsluta samtalet.", (result) =>
-      (result as Job).status === "no_charge" ? "Samtalet är avslutat och faktureras inte." : "Samtalet är avslutat och ligger hos kontoret för fakturering.",
+      (result as Job).status === "no_charge" ? "Samtalet är avslutat och faktureras inte." : "Samtalet är avslutat och ligger hos kontoret för granskning.",
     );
     if (!ended || !resume) return;
     const started = await act(
@@ -570,7 +575,7 @@ function JobView({
         <section className="job-card slip">
           <div className="job-row spread">
             <span className="job-muted">Arbetsorder {job.order_number}</span>
-            {job.status !== "open" && <span className={`status-pill ${job.status}`}>{STATUS_LABELS[job.status]}</span>}
+            {stage !== "new" && <span className={`status-pill ${stage}`}>{stage === "approved" && waitsFor(job) ? "Godkänd, väntar" : STAGE_LABELS[stage]}</span>}
           </div>
           <h1 className="job-customer">{customer?.name ?? "Ingen kund angiven"}</h1>
           {customer?.phone && (
@@ -729,6 +734,17 @@ function JobView({
           {!closed && <PlannedParts jobId={job.id} parts={parts} mayEdit={isOffice} />}
         </section>
 
+        {stage === "returned" && job.return_comment && (
+          <div className="job-returned" role="note">
+            <strong>Kontoret behöver en komplettering</strong>
+            <p>{job.return_comment}</p>
+            <small>
+              {job.returned_by ? `${userLabel(job.returned_by, currentUser, directory)} · ` : ""}
+              {formatDateTime(job.returned_at ?? null)}. Komplettera ordern och skicka den till kontoret igen.
+            </small>
+          </div>
+        )}
+
         {(error || notice) && (
           <p className={error ? "job-error" : "job-success"} role="status">
             {error || notice}
@@ -843,7 +859,8 @@ function JobView({
                     {projected.pendingParts.has(line.part_id) && <span className="pending-tag">Väntar på täckning</span>}
                     <small>
                       {line.article_number}
-                      {line.location ? ` · hylla ${line.location}` : ""} · {formatMoney(line.unit_price)}/{line.unit}
+                      {line.location ? ` · hylla ${line.location}` : ""}
+                      {line.unit_price !== null ? ` · ${formatMoney(line.unit_price)}/${line.unit}` : ""}
                     </small>
                     {line.lots && line.lots.length > 0 && (
                       <small className="line-lots">
@@ -876,7 +893,7 @@ function JobView({
                       <span>{formatQuantity(line.quantity, line.unit)}</span>
                     )}
                   </div>
-                  <div className="line-amount">{formatMoney(line.amount)}</div>
+                  {line.amount !== null && <div className="line-amount">{formatMoney(line.amount)}</div>}
                 </li>
               ))}
             </ul>
@@ -960,6 +977,7 @@ function JobView({
           pendingIds={projected.pendingCharges}
           mayAdd={mayCharge}
           mayRemoveAny={isOffice}
+          showsPrices={can(currentUser.role, "view_prices")}
           busy={busy}
           currentUser={currentUser}
           directory={directory}
@@ -1015,11 +1033,19 @@ function JobView({
                 `${line.name} är avbeställd.`,
               )
             }
-            onHold={(supplier, note) =>
+            people={directory}
+            onHold={(hold) =>
               act(
-                () => apiRequest(`${jobPath}/invoice-holds`, { method: "POST", body: JSON.stringify({ supplier, note }) }),
+                () => apiRequest(`${jobPath}/invoice-holds`, { method: "POST", body: JSON.stringify(hold) }),
                 "Kunde inte spara.",
-                `Fakturan till kunden väntar på ${supplier}.`,
+                `Fakturan till kunden väntar på ${hold.supplier}.`,
+              )
+            }
+            onUpdate={(hold, change) =>
+              act(
+                () => apiRequest(`${jobPath}/invoice-holds/${hold.id}`, { method: "PATCH", body: JSON.stringify(change) }),
+                "Kunde inte spara ändringen.",
+                "Uppgifterna om leverantörsfakturan är sparade.",
               )
             }
             onRelease={(hold, price) =>
@@ -1069,14 +1095,14 @@ function JobView({
 
       <div className="job-column">
         {mayWork && job.kind !== "phone_support" && (
-          <button
-            type="button"
-            className="button primary huge"
-            disabled={busy}
-            onClick={() => void act(complete, "Kunde inte avsluta arbetsordern.", "Klart! Ordern ligger nu hos kontoret för fakturering.")}
-          >
-            Klar – skicka till fakturering
-          </button>
+          <SubmitJob
+            detail={detail}
+            seconds={seconds}
+            workText={text}
+            queuedPhotos={projected.pendingPhotos.length}
+            busy={busy}
+            onSubmit={() => act(complete, "Kunde inte skicka arbetsordern.", "Klart! Ordern ligger nu hos kontoret för granskning.")}
+          />
         )}
 
         {job.status === "no_charge" && (
@@ -1098,10 +1124,36 @@ function JobView({
           </section>
         )}
 
-        {closed && job.status !== "no_charge" && !projected.pendingClock && (
+        {!projected.pendingClock && (
+          <JobReview
+            detail={detail}
+            stage={stage}
+            isOffice={isOffice}
+            busy={busy}
+            currentUser={currentUser}
+            directory={directory}
+            onApprove={() =>
+              act(
+                () => apiRequest(`${jobPath}/approve`, { method: "POST" }),
+                "Kunde inte godkänna arbetsordern.",
+                "Godkänd. Ordern kan faktureras.",
+              )
+            }
+            onReturn={(comment) =>
+              act(
+                () => apiRequest(`${jobPath}/return`, { method: "POST", body: JSON.stringify({ comment }) }),
+                "Kunde inte skicka tillbaka arbetsordern.",
+                "Ordern är tillbaka hos teknikern med din kommentar.",
+              )
+            }
+          />
+        )}
+
+        {closed && job.status !== "no_charge" && !projected.pendingClock && detail.basis && (
           <BillingPanel
             apiRequest={apiRequest}
             detail={detail}
+            basis={detail.basis}
             busy={busy}
             isOffice={isOffice}
             canInvoice={canInvoice}

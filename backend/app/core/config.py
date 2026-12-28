@@ -29,7 +29,8 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    APP_NAME: str = "Fältkoll"
+    # The product's name, in mail, PDF files and the assistant.
+    APP_NAME: str = "Havra"
     APP_VERSION: str = "0.2.0"
 
     ENVIRONMENT: Literal["development", "test", "production"] = "development"

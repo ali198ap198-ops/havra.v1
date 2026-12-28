@@ -17,6 +17,9 @@ export function typed(value: string, before: string | null): string | null {
   return value === "" || Number.isNaN(at.getTime()) ? null : at.toISOString();
 }
 
+/** Why a time is corrected, one press each; anything else is typed. */
+export const TIME_REASONS = ["Glömde starta klockan", "Glömde stoppa klockan", "Fel jobb", "Telefonsamtal", "Rast"];
+
 export type SessionTimes = { started_at: string; ended_at: string | null };
 export type SessionChange = { problem: string } | { body: SessionTimes | null; seconds: number };
 

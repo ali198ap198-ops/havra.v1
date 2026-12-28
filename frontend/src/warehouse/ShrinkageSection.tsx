@@ -3,6 +3,7 @@ import { formatMoney } from "../shared/jobLogic";
 import { workshopErrorMessage } from "../shared/messages";
 import { formatQuantity } from "../shared/quantities";
 import type { ShrinkageReport } from "../shared/types";
+import DataTable from "../shared/DataTable";
 
 const signed = (value: number, unit: string) => `${value > 0 ? "+" : ""}${formatQuantity(value, unit)}`;
 
@@ -19,7 +20,7 @@ function ShrinkageSection({ from, to }: { from: string; to: string }) {
   return (
     <>
       <div className="data-table-wrap">
-        <table className="data-table">
+        <DataTable className="data-table">
           <thead>
             <tr>
               <th>Artikel</th>
@@ -47,7 +48,7 @@ function ShrinkageSection({ from, to }: { from: string; to: string }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       </div>
       {Number(report.missing_value) > 0 && (
         <p className="part-picker-hint">Det som saknades vid räkning är värt {formatMoney(report.missing_value)} i inköp.</p>

@@ -12,14 +12,16 @@ from app.workshop.dependencies import (
     invoicer,
     job_editor,
     job_worker,
+    price_viewer,
     viewer,
     work_order_manager,
 )
 from app.workshop.field_service import field_service, service_kit
+from app.workshop.price_access import WorkshopRoute
 from app.workshop.work_order_service import billing_check, work_order_service
 
 
-router = APIRouter(prefix="/work-orders")
+router = APIRouter(prefix="/work-orders", route_class=WorkshopRoute)
 
 
 @router.post(
@@ -41,6 +43,15 @@ def get_work_orders(
     actor: WorkshopActor = Depends(viewer),
 ):
     return work_order_service.get_work_orders(db=db, tenant_id=actor.tenant_id)
+
+
+@router.get("/invoice-holds", response_model=list[schemas.OpenInvoiceHold])
+def get_open_invoice_holds(
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(price_viewer),
+):
+    """Every supplier's invoice an order still waits for, with its age."""
+    return backorders.open_holds(db, actor.tenant_id)
 
 
 @router.get("/{work_order_id}", response_model=schemas.WorkOrderDetail)
@@ -116,7 +127,7 @@ def get_billing_check(
 def get_invoice_basis_pdf(
     work_order_id: uuid.UUID,
     db: Session = Depends(get_db),
-    actor: WorkshopActor = Depends(viewer),
+    actor: WorkshopActor = Depends(price_viewer),
 ):
     """The invoice basis with the VAT specification: frozen once invoiced,
     marked preliminary before that."""
@@ -200,6 +211,29 @@ def reopen_work_order(
     actor: WorkshopActor = Depends(work_order_manager),
 ):
     return work_order_service.reopen(db, actor.tenant_id, work_order_id, actor.user_id)
+
+
+@router.post("/{work_order_id}/return", response_model=schemas.WorkOrderResponse)
+def return_work_order(
+    work_order_id: uuid.UUID,
+    data: schemas.WorkOrderReturn,
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(work_order_manager),
+):
+    """Begär komplettering: back to the technician with what is missing."""
+    return work_order_service.return_to_technician(
+        db, actor.tenant_id, work_order_id, actor.user_id, data.comment,
+    )
+
+
+@router.post("/{work_order_id}/approve", response_model=schemas.WorkOrderResponse)
+def approve_work_order(
+    work_order_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(work_order_manager),
+):
+    """The office has checked the completed order; it may be invoiced."""
+    return work_order_service.approve(db, actor.tenant_id, work_order_id, actor.user_id)
 
 
 @router.post("/{work_order_id}/invoiced", response_model=schemas.WorkOrderResponse)
@@ -341,6 +375,19 @@ def add_invoice_hold(
     """The invoice waits for another company's (lego, or a part without a
     price): the order cannot be marked invoiced until it is released."""
     backorders.add_hold(db, actor.tenant_id, work_order_id, actor.user_id, actor.role, data)
+    return work_order_service.detail(db, actor.tenant_id, work_order_id)
+
+
+@router.patch("/{work_order_id}/invoice-holds/{hold_id}", response_model=schemas.WorkOrderDetail)
+def update_invoice_hold(
+    work_order_id: uuid.UUID,
+    hold_id: uuid.UUID,
+    data: schemas.InvoiceHoldUpdate,
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(work_order_manager),
+):
+    """The expected amount and date, the note, and who follows it up."""
+    backorders.update_hold(db, actor.tenant_id, work_order_id, hold_id, actor.user_id, data)
     return work_order_service.detail(db, actor.tenant_id, work_order_id)
 
 

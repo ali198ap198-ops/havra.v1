@@ -51,10 +51,14 @@ test('teknikern stämplar med rast, schemat och chefen ser det', async ({ browse
   expect(await status()).toBe('paused')
 
   // A day of nine hours yesterday that nobody clocked, written in by the office.
-  const day = { started_at: hoursAgo(33), ended_at: hoursAgo(24), breaks: [{ started_at: hoursAgo(29), ended_at: hoursAgo(28.5) }], user_id: technician }
+  const day = { started_at: hoursAgo(33), ended_at: hoursAgo(24), breaks: [{ started_at: hoursAgo(29), ended_at: hoursAgo(28.5) }], user_id: technician, reason: 'Glömde stämpla' }
   expect(await apiWrite('kontor@demo.se', 'POST', '/workshop/attendance/days', day)).toBe(201)
 
   await office.page.getByRole('link', { name: 'Tidrapport' }).click()
+  // On a Monday the day before is in last week.
+  const weekday = (at: string) => new Date(at).toLocaleDateString('sv-SE', { weekday: 'short', timeZone: 'Europe/Stockholm' })
+  const lastWeek = weekday(new Date().toISOString()) === 'mån' || (weekday(new Date().toISOString()) === 'tis' && weekday(day.started_at) === 'sön')
+  if (lastWeek) await office.page.getByRole('button', { name: 'Förra veckan' }).click()
   await expect(office.page.getByRole('row', { name: /^Stamplare/ })).toContainText('8 h 30 min')
   if (process.env.SHOTS) await office.page.screenshot({ path: `${process.env.SHOTS}/3-tidrapport.png` })
   const file = office.page.waitForEvent('download')
