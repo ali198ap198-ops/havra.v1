@@ -282,40 +282,40 @@
 
   .bottom-nav-item.active {
     color: var(--color-accent-text);
-    box-shadow: inset 0 3px 0 var(--color-accent);
+    box-shadow: inset 0 3px 0 var(--color-mark);
   }
 }
 
 /* Login */
 
 /* The login is the way in from havra.se and looks like it: dark in both
-   themes, with the website's green glow. */
+   themes, with the website's glow. */
 .login-page {
   color-scheme: dark;
-  --color-bg: #05070a;
-  --color-surface: #0c1017;
-  --color-surface-muted: #11161f;
-  --color-surface-sunken: #19202c;
+  --color-bg: #080f0f;
+  --color-surface: #161c1c;
+  --color-surface-muted: #1d2323;
+  --color-surface-sunken: #262c2c;
   --color-text: #eef3f6;
   --color-text-soft: #dbe4e8;
   --color-text-muted: #a3b2ba;
   --color-text-placeholder: #75848c;
-  --color-line: #1f2833;
-  --color-border: #7d8f99;
-  --color-accent: #5ee6b8;
-  --color-accent-strong: #8ef3cf;
-  --color-accent-text: #8ef3cf;
-  --color-accent-soft: #0e2a22;
-  --color-accent-soft-text: #bdf9e2;
-  --color-accent-border: #2fd09f;
-  --color-on-accent: #04110c;
+  --color-line: #282e2e;
+  --color-border: #777b7b;
+  --color-accent: #34dfdc;
+  --color-accent-strong: #71e9e6;
+  --color-accent-text: #34dfdc;
+  --color-accent-soft: #0f3232;
+  --color-accent-soft-text: #aef2f1;
+  --color-accent-border: #34dfdc;
+  --color-on-accent: #0b1116;
   --color-success-text: #bbf7d0;
   --color-success-soft: #052e16;
   --color-success-border: #22c55e;
   --color-danger-text: #fecaca;
   --color-danger-soft: #450a0a;
   --color-danger-border: #f87171;
-  --color-focus: #5ee6b8;
+  --color-focus: #34dfdc;
   --shadow-overlay: 0 30px 80px rgb(0 0 0 / 0.55);
 
   min-height: 100vh;
@@ -596,8 +596,8 @@
   min-width: 22px;
   padding: 1px 7px;
   border-radius: 999px;
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  background: var(--color-detail);
+  color: var(--color-on-detail);
   font-size: var(--text-sm);
   font-weight: 700;
   text-align: center;

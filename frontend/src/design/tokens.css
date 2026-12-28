@@ -15,32 +15,39 @@
 :root {
   color-scheme: light;
 
-  /* Surfaces: a light neutral with a hint of green, white cards on it */
+  /* Surfaces: a light neutral with a hint of the action colour, white cards on it */
   --color-bg: #f2f6f5;
   --color-surface: #ffffff;
-  --color-surface-muted: #f7fbfa;
-  --color-surface-sunken: #e6efec;
+  --color-surface-muted: #f8fafa;
+  --color-surface-sunken: #e1eceb;
 
   /* Text: near-black, and a muted grey for secondary text */
   --color-text: #111a22;
   --color-text-soft: #22313b;
-  --color-text-muted: #4d5f68;
+  --color-text-muted: #4d5a63;
   /* Example text in an empty field: clearly lighter than a typed value. */
   --color-text-placeholder: #7f8d94;
 
-  /* Lines: thin grey-green dividers and card edges, and the borders of
+  /* Lines: thin tinted dividers and card edges, and the borders of
      controls (inputs, buttons), which need 3:1 to be seen */
-  --color-line: #d9e5e1;
+  --color-line: #d8e7e6;
   --color-border: #6f8790;
 
-  /* The action colour: Havra's green, the same as on havra.se */
-  --color-accent: #0f8264;
-  --color-accent-strong: #0b664f;
-  --color-accent-text: #0d7459;
-  --color-accent-soft: #dff5ed;
-  --color-accent-soft-text: #0a4639;
-  --color-accent-border: #93d6bf;
+  /* The action colour: Havra's, the same hue as on havra.se */
+  --color-accent: #1c7877;
+  --color-accent-strong: #165e5d;
+  --color-accent-text: #1c7877;
+  --color-accent-soft: #d6f9f8;
+  --color-accent-soft-text: #155958;
+  --color-accent-border: #85ecea;
   --color-on-accent: #ffffff;
+
+  /* The second colour of havra.se: what is ready for review, and the
+     number at Meddelanden */
+  --color-detail: #1c706e;
+  --color-detail-soft: #cdedec;
+  --color-detail-soft-text: #14514f;
+  --color-on-detail: #ffffff;
 
   /* States: clear text on light pastel backgrounds, a border, and a solid
      colour for the few filled buttons */
@@ -57,18 +64,18 @@
   --color-danger-soft: #fdecec;
   --color-danger-border: #f2b1b1;
 
-  /* The menu: ink black, in both themes. The mark is the bright mint of the
-     logo: the page you are on. */
-  --color-nav-bg: #05070a;
-  --color-nav-active: #112622;
+  /* The menu: the dark ground of havra.se, in both themes. The mark is
+     the bright action colour: the page you are on. */
+  --color-nav-bg: #080f0f;
+  --color-nav-active: #232929;
   --color-nav-text: #b5babd;
   --color-nav-text-active: #ffffff;
-  --color-mark: #5ee6b8;
+  --color-mark: #34dfdc;
 
-  --color-overlay: rgb(5 7 10 / 0.55);
-  --color-focus: #0f8264;
-  --shadow-raised: 0 1px 2px rgb(5 7 10 / 0.06);
-  --shadow-overlay: 0 16px 40px rgb(5 7 10 / 0.2);
+  --color-overlay: rgb(8 15 15 / 0.55);
+  --color-focus: #1c7877;
+  --shadow-raised: 0 1px 2px rgb(8 15 15 / 0.06);
+  --shadow-overlay: 0 16px 40px rgb(8 15 15 / 0.2);
 
   /* The user's own size on a computer (src/design/size.ts): 1 is compact. */
   --scale: 1;
@@ -132,23 +139,27 @@
 /* Dark: chosen in the app, or the device's choice when none was made. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-bg: #05070a;
-  --color-surface: #0c1017;
-  --color-surface-muted: #11161f;
-  --color-surface-sunken: #19202c;
+  --color-bg: #080f0f;
+  --color-surface: #161c1c;
+  --color-surface-muted: #1d2323;
+  --color-surface-sunken: #262c2c;
   --color-text: #eef3f6;
   --color-text-soft: #dbe4e8;
   --color-text-muted: #a3b2ba;
   --color-text-placeholder: #75848c;
-  --color-line: #1f2833;
-  --color-border: #7d8f99;
-  --color-accent: #2fd09f;
-  --color-accent-strong: #8ef3cf;
-  --color-accent-text: #8ef3cf;
-  --color-accent-soft: #0e2a22;
-  --color-accent-soft-text: #bdf9e2;
-  --color-accent-border: #2fd09f;
-  --color-on-accent: #04110c;
+  --color-line: #282e2e;
+  --color-border: #777b7b;
+  --color-accent: #34dfdc;
+  --color-accent-strong: #71e9e6;
+  --color-accent-text: #34dfdc;
+  --color-accent-soft: #0f3232;
+  --color-accent-soft-text: #aef2f1;
+  --color-accent-border: #34dfdc;
+  --color-on-accent: #0b1116;
+  --color-detail: #2db4b1;
+  --color-detail-soft: #0f302f;
+  --color-detail-soft-text: #68c9c7;
+  --color-on-detail: #0b1116;
   --color-success: #4ac98a;
   --color-success-text: #bbf7d0;
   --color-success-soft: #052e16;
@@ -161,13 +172,13 @@
   --color-danger-text: #fecaca;
   --color-danger-soft: #450a0a;
   --color-danger-border: #f87171;
-  --color-nav-bg: #030406;
-  --color-nav-active: #10231f;
+  --color-nav-bg: #050a0a;
+  --color-nav-active: #232929;
   --color-nav-text: #b5babd;
   --color-nav-text-active: #ffffff;
-  --color-mark: #5ee6b8;
+  --color-mark: #34dfdc;
   --color-overlay: rgb(0 0 0 / 0.75);
-  --color-focus: #5ee6b8;
+  --color-focus: #34dfdc;
   --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.5);
   --shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.6);
 }
@@ -175,23 +186,27 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --color-bg: #05070a;
-    --color-surface: #0c1017;
-    --color-surface-muted: #11161f;
-    --color-surface-sunken: #19202c;
+    --color-bg: #080f0f;
+    --color-surface: #161c1c;
+    --color-surface-muted: #1d2323;
+    --color-surface-sunken: #262c2c;
     --color-text: #eef3f6;
     --color-text-soft: #dbe4e8;
     --color-text-muted: #a3b2ba;
     --color-text-placeholder: #75848c;
-    --color-line: #1f2833;
-    --color-border: #7d8f99;
-    --color-accent: #2fd09f;
-    --color-accent-strong: #8ef3cf;
-    --color-accent-text: #8ef3cf;
-    --color-accent-soft: #0e2a22;
-    --color-accent-soft-text: #bdf9e2;
-    --color-accent-border: #2fd09f;
-    --color-on-accent: #04110c;
+    --color-line: #282e2e;
+    --color-border: #777b7b;
+    --color-accent: #34dfdc;
+    --color-accent-strong: #71e9e6;
+    --color-accent-text: #34dfdc;
+    --color-accent-soft: #0f3232;
+    --color-accent-soft-text: #aef2f1;
+    --color-accent-border: #34dfdc;
+    --color-on-accent: #0b1116;
+    --color-detail: #2db4b1;
+    --color-detail-soft: #0f302f;
+    --color-detail-soft-text: #68c9c7;
+    --color-on-detail: #0b1116;
     --color-success: #4ac98a;
     --color-success-text: #bbf7d0;
     --color-success-soft: #052e16;
@@ -204,13 +219,13 @@
     --color-danger-text: #fecaca;
     --color-danger-soft: #450a0a;
     --color-danger-border: #f87171;
-    --color-nav-bg: #030406;
-    --color-nav-active: #10231f;
+    --color-nav-bg: #050a0a;
+    --color-nav-active: #232929;
     --color-nav-text: #b5babd;
     --color-nav-text-active: #ffffff;
-    --color-mark: #5ee6b8;
+    --color-mark: #34dfdc;
     --color-overlay: rgb(0 0 0 / 0.75);
-    --color-focus: #5ee6b8;
+    --color-focus: #34dfdc;
     --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.5);
     --shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.6);
   }

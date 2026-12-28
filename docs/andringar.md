@@ -82,6 +82,7 @@ varje pull request och i [`PROJECT_GUIDE.md`](../PROJECT_GUIDE.md).
 | [#71](https://github.com/ali198ap198-ops/platform.v2/pull/71) | **Granskning före faktura, dolda priser och nytt utseende.** Kontoret godkänner ordern eller begär komplettering med en kommentar, och utan godkännande går den inte att fakturera. Teknikern ser en sammanfattning innan ordern skickas och ser inga priser, varken i appen eller från servern. Reserverat, tillgängligt och beställt per artikel, orsak vid varje rättad tid, lista över väntande leverantörsfakturor med belopp, datum och ansvarig, Pyramid-import som tar de rätta raderna och lämnar tillbaka resten som fil, Meddelanden mellan personalen, ett namn (Havra) och ett utseende som är gemensamt med webbplatsen. Tabeller blir kort på telefonen. |
 | Havras färger tillbaka | **De tidigare färgerna och loggan** i stället för orange och stålblått: Havras gröna, svart meny med mintgrönt för sidan man är på, och samma mörka inloggning som på webbplatsen. Layout och funktioner är oförändrade. Bara frontend. |
 | Ny logga | **Ett H som är en lagerhylla med paket**, ritat efter Alis egen skiss: i menyn, vid inloggningen, i webbläsarens flik och som ikon på telefonen. Namnet skrivs Havra med samma typsnitt som rubrikerna. Bara frontend. |
+| Nya färger | **Turkos i stället för grönt**, samma färgton som Ali valde för webbplatsen: mörk meny, turkos kant på korten och turkosa knappar, i ljust och mörkt läge. "Klar för granskning" är nu ett ljust märke. Bara frontend. |
 
 ## Databasen
 
