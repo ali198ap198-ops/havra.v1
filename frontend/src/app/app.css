@@ -36,14 +36,16 @@
   margin-bottom: var(--space-6);
   padding-left: var(--space-2);
   color: var(--color-nav-text-active);
-  font-family: var(--font-display);
+  font-family: var(--font-brand);
   font-size: calc(var(--text-lg) * 1.35);
-  font-weight: 700;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  text-transform: lowercase;
   white-space: nowrap;
 }
 
-.brand-mark-bar {
-  color: var(--color-mark);
+.brand-mark {
+  flex: none;
 }
 
 /* The company's own logo under the app's name. */
@@ -288,16 +290,50 @@
 
 /* Login */
 
+/* The login is the way in from havra.se and looks like it: dark in both
+   themes, with the website's green glow. */
 .login-page {
+  color-scheme: dark;
+  --color-bg: #05070a;
+  --color-surface: #0c1017;
+  --color-surface-muted: #11161f;
+  --color-surface-sunken: #19202c;
+  --color-text: #eef3f6;
+  --color-text-soft: #dbe4e8;
+  --color-text-muted: #a3b2ba;
+  --color-text-placeholder: #75848c;
+  --color-line: #1f2833;
+  --color-border: #7d8f99;
+  --color-accent: #5ee6b8;
+  --color-accent-strong: #8ef3cf;
+  --color-accent-text: #8ef3cf;
+  --color-accent-soft: #0e2a22;
+  --color-accent-soft-text: #bdf9e2;
+  --color-accent-border: #2fd09f;
+  --color-on-accent: #04110c;
+  --color-success-text: #bbf7d0;
+  --color-success-soft: #052e16;
+  --color-success-border: #22c55e;
+  --color-danger-text: #fecaca;
+  --color-danger-soft: #450a0a;
+  --color-danger-border: #f87171;
+  --color-focus: #5ee6b8;
+  --shadow-overlay: 0 30px 80px rgb(0 0 0 / 0.55);
+
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: var(--space-5);
-  background: var(--color-bg);
+  color: var(--color-text);
+  background:
+    radial-gradient(900px 520px at 78% 30%, rgb(47 208 159 / 0.16), transparent 65%),
+    radial-gradient(700px 500px at 10% 0%, rgb(99 188 255 / 0.08), transparent 60%),
+    var(--color-bg);
 }
 
 .login-card {
+  position: relative;
   width: 100%;
   max-width: 420px;
   display: flex;
@@ -308,10 +344,6 @@
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   box-shadow: var(--shadow-overlay);
-}
-
-.login-card > svg {
-  color: var(--color-accent-text);
 }
 
 .login-card > p {
