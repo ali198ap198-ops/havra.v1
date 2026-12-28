@@ -127,6 +127,13 @@ tas, och svar på "finns den, eller ska någon använda den?". Den föreslår
 bara, fungerar utan språkmodell och visar inga priser. Ingen ändring i
 databasen.
 
+Assistenten svarar också på frågor om hela lagret: vad som behöver
+beställas, vad som går åt mest och hur länge det räcker, vad som står
+still och vad som binder mest pengar. Siffrorna räknas direkt ur systemet
+och svaret är detsamma utan språkmodell; värden visas bara för roller som
+ser priser. Lagervärdeslistan har fått kolumnen Miniminivå, och Excel-filer
+med många rader skapas nu på sekunder i stället för minuter.
+
 ## Beslut som Ali har tagit
 
 - Ingen frysning inför demon; onsdagen är en presentation.

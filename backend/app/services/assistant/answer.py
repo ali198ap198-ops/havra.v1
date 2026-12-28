@@ -16,7 +16,7 @@ from app.core.config import settings
 from app.services.ai_router.router import AIUnavailable, ai_router
 from app.services.assistant import briefing as briefing_service
 from app.services import assistant_ops
-from app.services.assistant import foresee, proposals, tools
+from app.services.assistant import foresee, proposals, stock_questions, tools
 from app.services.assistant.facts import ToolResult
 from app.workshop.dependencies import WorkshopActor
 
@@ -115,16 +115,28 @@ async def run_tools(db: Session, actor: WorkshopActor, question: str) -> tuple[l
     # "Finns den, eller ska någon använda den?" gets that part's answer, not
     # the state of the whole stock.
     outlook = None if asks_for_action else foresee.part_outlook(db, actor, question)
-    coming = outlook is None and not asks_for_action and bool(re.search(WHAT_IS_COMING, question, re.I))
+    # What to order, what is used the most, what stands still, what it is worth.
+    whole_stock, hidden = ([], []) if outlook is not None or asks_for_action else stock_questions.answers(db, actor, question)
+    refused += hidden
+    about_stock = bool(whole_stock or hidden)
+    coming = (outlook is None and not asks_for_action and not about_stock
+              and bool(re.search(WHAT_IS_COMING, question, re.I)))
     if outlook is not None:
         results.append(outlook)
     elif coming:
         results.append(foresee.suggestions_result(db, actor))
-    answered = outlook is not None or coming
+    results += whole_stock
+    answered = outlook is not None or coming or about_stock
     live = not answered and bool(re.search(LIVE_STATE, question, re.I))
     if live:
         results += assistant_ops.live_results(db, actor, question)
     for topic in topics_of(question):
+        if about_stock and topic == "stock" and re.search(stock_questions.ALSO_STATE, question, re.I):
+            results.append(tools.stock(db, actor))
+            continue
+        # "Hur många kronor är lagret värt?" is not about invoices.
+        if about_stock and topic == "billing" and not re.search(r"faktur", question, re.I):
+            continue
         if answered and (topic in ("stock", "work_orders")
                          or (topic == "machine_history" and not tools.find_machines(db, actor.tenant_id, question))):
             continue

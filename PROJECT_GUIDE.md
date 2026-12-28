@@ -1029,6 +1029,11 @@ news every 15 seconds while it is open; there are no push notices.
   plan (office), and what will not be enough or runs out before a delivery
   (warehouse). Each has its reason and a link; `area` says on which page.
 - "Finns den, eller ska någon använda den?" is answered by `part_outlook`.
+- Questions about the whole stock (what to order, what is used the most,
+  what stands still, what ties up money) are answered by
+  `stock_questions.py`, with the same rules as the purchase suggestions,
+  `running_out`, the list without withdrawals and the stock value list.
+  Values only for roles with `VIEW_PRICES`.
 - Rules, not a language model, and nothing is done without a person. It
   reads orders, stock and the schedule, never the attendance or how
   anybody works. No prices.

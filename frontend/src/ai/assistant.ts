@@ -77,15 +77,25 @@ export const LIVE_QUESTIONS = [
 /** Answered with the same suggestions as on the pages (needs.ts). */
 export const COMING_QUESTION = "Vad behövs till jobben framöver?";
 
+/** Counted on the whole stock (backend stock_questions.py). */
+export const STOCK_QUESTIONS = {
+  order: "Vad behöver beställas?",
+  used: "Vilka artiklar går åt mest?",
+  idle: "Vilka varor står still i lagret?",
+  value: "Vad binder mest pengar i lagret?",
+} as const;
+
 /** The live questions for the role, most useful first: the office and the
  * manager get money and machines, the warehouse stock, the technician the
  * day's jobs and the van. Never a question about prices to a technician. */
 export function liveQuestions(role: UserRole): string[] {
   if (can(role, "invoice")) {
-    return [LIVE_QUESTIONS[0], "Vilka jobb väntar på fakturering?", LIVE_QUESTIONS[1], LIVE_QUESTIONS[2], LIVE_QUESTIONS[3], COMING_QUESTION];
+    return [LIVE_QUESTIONS[0], "Vilka jobb väntar på fakturering?", LIVE_QUESTIONS[1], LIVE_QUESTIONS[2], LIVE_QUESTIONS[3], COMING_QUESTION,
+      STOCK_QUESTIONS.order, STOCK_QUESTIONS.value];
   }
   if (can(role, "manage_parts")) {
-    return [LIVE_QUESTIONS[0], LIVE_QUESTIONS[1], "Vad behöver beställas?", "Vilka artiklar har ovanligt högt uttag eller svinn?", COMING_QUESTION];
+    return [LIVE_QUESTIONS[0], LIVE_QUESTIONS[1], STOCK_QUESTIONS.order, STOCK_QUESTIONS.used, STOCK_QUESTIONS.idle,
+      "Vilka artiklar har ovanligt högt uttag eller svinn?", COMING_QUESTION];
   }
   return [LIVE_QUESTIONS[0], "Vad saknas i min servicebil?", COMING_QUESTION, LIVE_QUESTIONS[2], LIVE_QUESTIONS[3]];
 }

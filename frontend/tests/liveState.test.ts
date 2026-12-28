@@ -71,13 +71,14 @@ describe("live questions per role", () => {
   it("give the warehouse stock, ordering and shrinkage", () => {
     const warehouse = liveQuestions("warehouse");
     assert.ok(warehouse.includes("Vad behöver beställas?"));
+    assert.ok(warehouse.includes("Vilka artiklar går åt mest?"));
     assert.ok(!warehouse.includes("Vilka jobb väntar på fakturering?"));
   });
 
   it("give a technician the van and never billing", () => {
     const tech = liveQuestions("technician");
     assert.ok(tech.includes("Vad saknas i min servicebil?"));
-    assert.ok(tech.every((question) => !/faktur|pris|marginal/i.test(question)));
+    assert.ok(tech.every((question) => !/faktur|pris|marginal|pengar/i.test(question)));
   });
 
   it("count unusual withdrawals and shrinkage as an alert", () => {

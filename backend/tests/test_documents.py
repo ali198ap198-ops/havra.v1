@@ -274,7 +274,7 @@ def test_the_stock_value_list_values_every_balance_at_the_purchase_price(shop):
     _, users, as_ = shop
     a1 = shelf(as_, "A1")
     oil = new_part(as_, stock=0, default_location=a1, name="Motorolja lös", unit="l", whole_units=False,
-                   unit_price="79.00", purchase_price="41.50")
+                   unit_price="79.00", purchase_price="41.50", min_level=20)
     ok(as_("lager").post("/workshop/receipts", json={"part_id": oil["id"], "quantity": "12.5", "location_id": a1["id"]},
                          headers={"Idempotency-Key": "4d6c6b0e-5a7e-4b55-8d0a-1f1b6cf1a001"}), 201)
     car = van(as_, users)
@@ -310,6 +310,7 @@ def test_the_stock_value_list_values_every_balance_at_the_purchase_price(shop):
     per_part = list(workbook["Per artikel"].iter_rows(values_only=True))
     oil_row = next(row for row in per_part if row[1] == "Motorolja lös")
     assert (oil_row[3], oil_row[4], oil_row[6]) == (10.5, 2, pytest.approx(435.75))
+    assert (per_part[0][-1], oil_row[-1]) == ("Miniminivå", 20)
     sheet = workbook["Per plats"]
     assert sheet.freeze_panes == "A2"
     total = [row for row in sheet.iter_rows() if row[0].value == "Summa"][0]
