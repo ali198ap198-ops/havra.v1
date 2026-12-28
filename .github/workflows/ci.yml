@@ -226,7 +226,10 @@ jobs:
 
       - name: Show the logs
         if: failure()
-        run: docker compose logs --no-color --tail 200
+        run: |
+          # Port 443 has been taken on the runner now and then: say by whom.
+          sudo ss --listening --tcp --udp --numeric --processes '( sport = :443 or sport = :80 )'
+          docker compose logs --no-color --tail 200
 
       - name: Remove the stack
         if: always()
