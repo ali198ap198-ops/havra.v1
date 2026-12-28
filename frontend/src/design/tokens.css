@@ -79,8 +79,6 @@
      in; larger on phones (below). */
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-display: "Barlow Semi Condensed", "Inter", system-ui, sans-serif;
-  /* The name beside the mark, as on havra.se. */
-  --font-brand: "Inter Tight", "Inter", system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
   --text-xs: calc(0.6875rem * var(--scale));
   --text-sm: calc(0.75rem * var(--scale));

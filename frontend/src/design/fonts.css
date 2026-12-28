@@ -1,15 +1,6 @@
 /* The typefaces, served by the app itself (SIL Open Font License, see
    fonts/LICENSE.txt): Barlow Semi Condensed for headings and the clock,
-   Inter Tight for the name beside the mark (letters A-Z only), Inter for
-   everything else. */
-
-@font-face {
-  font-family: "Inter Tight";
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url("./fonts/inter-tight-wordmark-600-normal.woff2") format("woff2");
-}
+   Inter for everything else. */
 
 @font-face {
   font-family: "Inter";
