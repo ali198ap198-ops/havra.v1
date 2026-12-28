@@ -57,6 +57,7 @@ import ReconciliationsTab from "./ReconciliationsTab";
 import ReceiptsTab from "./ReceiptsTab";
 import OverviewTab from "./OverviewTab";
 import BriefingPanel from "../ai/BriefingPanel";
+import Suggestions from "../ai/Suggestions";
 import { hasAssistant } from "../ai/assistant";
 import { warehousePath, type WarehouseTab } from "../app/navigation";
 import { useNavigate } from "react-router";
@@ -595,7 +596,12 @@ function WarehousePage({ apiRequest, currentUser, tab, onTab: setTab }: Warehous
         <LotLoaderContext.Provider value={loadLots}>
         <UserDirectoryContext.Provider value={userDirectory}>
           <div hidden={tab !== "overview"}>
-            {tab === "overview" && hasAssistant(currentUser.role) && <BriefingPanel />}
+            {tab === "overview" && hasAssistant(currentUser.role) && (
+              <>
+                <BriefingPanel />
+                <Suggestions area="warehouse" />
+              </>
+            )}
             <OverviewTab
               workOrders={data.workOrders}
               parts={data.parts}

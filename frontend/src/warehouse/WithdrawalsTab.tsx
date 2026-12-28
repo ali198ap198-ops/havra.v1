@@ -33,6 +33,9 @@ import type { DocumentLot } from "../shared/types";
 import type { Gs1 } from "../shared/gs1";
 import type { WorkOrderStatus } from "../shared/jobTypes";
 import DataTable from "../shared/DataTable";
+import { useApiQuery } from "../api/query";
+import { hasAssistant } from "../ai/assistant";
+import { takingWarning, type PartNeed } from "../ai/needs";
 
 type Confirmation = {
   partId: string;
@@ -106,6 +109,13 @@ function WithdrawalsTab({
   const today = todayIso();
   const source = locationsById.get(locationId);
   const available = selectedPart ? balanceAt(selectedPart, locationId) : 0;
+  // What the other coming jobs need, so nobody takes it by mistake.
+  const needs = useApiQuery<PartNeed[]>(hasAssistant(currentUser.role) ? "/assistant/needs" : null).data;
+  const neededElsewhere =
+    selectedPart && quantityValue !== null
+      ? takingWarning(selectedPart, needs?.find((need) => need.part_id === selectedPart.id), quantityValue, today,
+          purpose === "work_order" ? workOrderId : undefined)
+      : "";
   const exceedsStock = selectedPart !== null && quantityValue !== null && quantityValue > available;
 
   // Focus moves in layout effects, i.e. synchronously right after React
@@ -336,6 +346,7 @@ function WithdrawalsTab({
               flaggas för inventering.
             </div>
           )}
+          {neededElsewhere && <div className="workshop-warning workshop-form-message">{neededElsewhere}</div>}
           {error && <div className="document-error workshop-form-message">{error}</div>}
           {confirmation && (
             <div className="workshop-success workshop-form-message">

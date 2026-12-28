@@ -22,6 +22,7 @@ import { todayIso } from "../shared/lots";
 import type { Campaign, Customer, Job, Machine, Person, Priority, StockPart } from "../shared/jobTypes";
 import { personName } from "../shared/utils";
 import BriefingPanel from "../ai/BriefingPanel";
+import Suggestions from "../ai/Suggestions";
 import { hasAssistant } from "../ai/assistant";
 
 type Props = {
@@ -208,6 +209,7 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
       ) : view === "orders" ? (
         <>
           {hasAssistant(currentUser.role) && <BriefingPanel />}
+          {hasAssistant(currentUser.role) && <Suggestions area="office" />}
           {can(currentUser.role, "view_staff_report") && <FollowUpNotice />}
           <input
             className="job-search"

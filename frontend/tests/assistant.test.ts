@@ -63,6 +63,7 @@ describe("quick questions per role", () => {
       "Vilka jobb väntar på fakturering?",
       "Vilka ordrar är försenade eller otilldelade?",
       "Vad behöver inventeras eller beställas?",
+      "Vad behövs till jobben framöver?",
     ]);
   });
 

@@ -12,6 +12,9 @@ import type { Gs1 } from "../shared/gs1";
 import LotPrompt, { type LotQuestion } from "./LotPrompt";
 import { KIND_LABELS, balanceAt, locationForTaking, locationLabel, vehicleOf } from "../shared/locations";
 import { can } from "../shared/roles";
+import { useApiQuery } from "../api/query";
+import { hasAssistant } from "../ai/assistant";
+import { neededText, takingWarning, type PartNeed } from "../ai/needs";
 import { buildUserDirectory, EMPTY_USER_DIRECTORY, formatDateTime, personName, userLabel, type UserDirectory } from "../shared/utils";
 import JobClock from "./JobClock";
 import JobCharges from "./JobCharges";
@@ -152,6 +155,9 @@ function JobView({
   // else the part's shelf).
   const [takeFrom, setTakeFrom] = useState("");
   const [changingSource, setChangingSource] = useState(false);
+  // What the other coming jobs need, so nobody takes it by mistake.
+  const needs = useApiQuery<PartNeed[]>(hasAssistant(currentUser.role) ? "/assistant/needs" : null).data;
+  const needOf = (partId: string) => needs?.find((need) => need.part_id === partId);
   const [directory, setDirectory] = useState<UserDirectory>(EMPTY_USER_DIRECTORY);
   const recognition = useRef<SpeechRecognitionLike | null>(null);
   const saveTimer = useRef<number | undefined>(undefined);
@@ -393,8 +399,9 @@ function JobView({
   // the backend takes it from the van or the shelf. Batches go first
   // expired first. Serial numbers are asked for (unless a GS1 code named
   // one); a batch only when none can be picked there.
-  const takeLots = (part: StockPart, quantity: number, lots: LotLine[] | null) =>
-    act(
+  const takeLots = (part: StockPart, quantity: number, lots: LotLine[] | null) => {
+    const warning = takingWarning(part, needOf(part.id), quantity, todayIso(), job.id);
+    return act(
       async () => {
         try {
           return await apiRequest("/workshop/withdrawals", {
@@ -428,10 +435,12 @@ function JobView({
         setLotQuestion(null);
         return (
           `${formatQuantity(quantity, part.unit)} ${part.name}${named} tillagd från ${placeName(taken.location_id)}` +
-          (short ? ". Saldot där räckte inte, platsen är flaggad för inventering." : ".")
+          (short ? ". Saldot där räckte inte, platsen är flaggad för inventering." : ".") +
+          (warning ? ` ${warning}` : "")
         );
       },
     );
+  };
 
   const withdraw = (part: StockPart, quantity = 1, gs1?: Gs1) => {
     const tracking = trackingOf(part);
@@ -835,7 +844,8 @@ function JobView({
                   </button>
                 </p>
               )}
-              <PartAdder parts={parts} onPick={withdraw} busy={busy} where={takenFrom} />
+              <PartAdder parts={parts} onPick={withdraw} busy={busy} where={takenFrom}
+                neededBy={(part) => neededText(part, needOf(part.id), todayIso(), job.id)} />
               {lotQuestion && (
                 <LotPrompt
                   key={`${lotQuestion.part.id}-${lotQuestion.kind}`}

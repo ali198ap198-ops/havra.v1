@@ -8,6 +8,8 @@ import { PATHS, warehousePath } from "../app/navigation";
 import { workshopErrorMessage } from "../shared/messages";
 import type { ApiRequest, StockLocation, WorkshopUser } from "../shared/types";
 import AttendanceCard from "./AttendanceCard";
+import Suggestions from "../ai/Suggestions";
+import { hasAssistant } from "../ai/assistant";
 import JobView from "./JobView";
 import { PRIORITY_LABELS, flagsPriority, STAGE_LABELS, isClosed, jobStage, jobDay, myJobs, plannedDayText } from "../shared/jobLogic";
 import { todayIso } from "../shared/lots";
@@ -188,6 +190,7 @@ function MyJobsPage({ apiRequest, currentUser, openJobId: selected, onOpenJob: o
           <PackageMinus size={18} aria-hidden="true" /> Ta material
         </Link>
       </div>
+      {hasAssistant(currentUser.role) && <Suggestions area="field" />}
       <input
         className="job-search"
         type="search"

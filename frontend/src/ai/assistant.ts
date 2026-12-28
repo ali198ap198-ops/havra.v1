@@ -3,6 +3,7 @@
 // tests/assistant.test.ts can check it.
 
 import { WORKSHOP_ROLES, can, worksInTheField, type UserRole } from "../shared/roles.ts";
+import type { Suggestion } from "./needs.ts";
 
 export type SourceKind = "work_order" | "part" | "stock_count" | "reconciliation" | "machine" | "customer" | "document";
 
@@ -62,7 +63,7 @@ export type LiveState = {
   sees_prices: boolean;
 };
 
-export type Briefing = { generated_at: string; items: BriefingItem[]; live?: LiveState };
+export type Briefing = { generated_at: string; items: BriefingItem[]; live?: LiveState; suggestions?: Suggestion[] };
 
 /** The four live questions on the assistant page for an office or
  * manager role. */
@@ -73,17 +74,20 @@ export const LIVE_QUESTIONS = [
   "Hur lång tid tar det att hämta in och åtgärda mest kritiska maskinen?",
 ] as const;
 
+/** Answered with the same suggestions as on the pages (needs.ts). */
+export const COMING_QUESTION = "Vad behövs till jobben framöver?";
+
 /** The live questions for the role, most useful first: the office and the
  * manager get money and machines, the warehouse stock, the technician the
  * day's jobs and the van. Never a question about prices to a technician. */
 export function liveQuestions(role: UserRole): string[] {
   if (can(role, "invoice")) {
-    return [LIVE_QUESTIONS[0], "Vilka jobb väntar på fakturering?", LIVE_QUESTIONS[1], LIVE_QUESTIONS[2], LIVE_QUESTIONS[3]];
+    return [LIVE_QUESTIONS[0], "Vilka jobb väntar på fakturering?", LIVE_QUESTIONS[1], LIVE_QUESTIONS[2], LIVE_QUESTIONS[3], COMING_QUESTION];
   }
   if (can(role, "manage_parts")) {
-    return [LIVE_QUESTIONS[0], LIVE_QUESTIONS[1], "Vad behöver beställas?", "Vilka artiklar har ovanligt högt uttag eller svinn?"];
+    return [LIVE_QUESTIONS[0], LIVE_QUESTIONS[1], "Vad behöver beställas?", "Vilka artiklar har ovanligt högt uttag eller svinn?", COMING_QUESTION];
   }
-  return [LIVE_QUESTIONS[0], "Vad saknas i min servicebil?", LIVE_QUESTIONS[2], LIVE_QUESTIONS[3]];
+  return [LIVE_QUESTIONS[0], "Vad saknas i min servicebil?", COMING_QUESTION, LIVE_QUESTIONS[2], LIVE_QUESTIONS[3]];
 }
 
 export type LiveFigure = { key: string; label: string; value: number; alert: boolean };
@@ -152,6 +156,7 @@ export function quickQuestions(role: UserRole): string[] {
     questions.push("Vad behöver inventeras eller beställas?");
   }
   if (worksInTheField(role)) questions.push("Vad saknas i min servicebil?");
+  questions.push(COMING_QUESTION);
   if (can(role, "count_stock")) questions.push("Skapa kontrollinventering för negativa saldon");
     return questions;
 }

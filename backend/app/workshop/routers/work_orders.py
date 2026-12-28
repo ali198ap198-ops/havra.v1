@@ -16,7 +16,8 @@ from app.workshop.dependencies import (
     viewer,
     work_order_manager,
 )
-from app.workshop.field_service import field_service, service_kit
+from app.workshop.field_service import field_service
+from app.workshop.foresight import service_kit
 from app.workshop.price_access import WorkshopRoute
 from app.workshop.work_order_service import billing_check, work_order_service
 
@@ -439,5 +440,6 @@ def get_service_kit(
     actor: WorkshopActor = Depends(viewer),
 ):
     """The parts the last service of the same kind used on the machine, else
-    on one of the same model; null when there is none."""
+    on one of the same model; for other jobs the parts similar jobs on the
+    model usually used. Null when there is nothing to go by."""
     return service_kit(db, actor.tenant_id, work_order_id)
