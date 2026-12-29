@@ -190,3 +190,16 @@
     display: none;
   }
 }
+
+/* Why a part should be ordered, below its name. */
+.purchase-why {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.purchase-why .warning {
+  color: var(--color-warning-text, inherit);
+}

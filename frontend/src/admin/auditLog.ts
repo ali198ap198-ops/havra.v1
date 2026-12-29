@@ -7,6 +7,7 @@
 import { CHARGE_LABELS, formatCharge, PHOTO_KIND_LABELS } from "../shared/jobLogic.ts";
 import type { ChargeKind, PhotoKind } from "../shared/jobTypes";
 import { roleLabel, type UserRole } from "../shared/roles.ts";
+import { TEMPLATE_BILLING_LABELS, type TemplateBilling } from "../shared/serviceTemplates.ts";
 
 export type AuditEntry = {
   id: string;
@@ -57,6 +58,7 @@ export const AUDIT_FILTERS: ReadonlyArray<{ label: string; actions: readonly str
       "work_order.released",
       "work_order.emailed",
       "work_order.charge_removed",
+      "work_order.material_added",
       "work_order.campaign_changed",
       "work_order.hold_added",
       "work_order.hold_changed",
@@ -92,7 +94,10 @@ export const AUDIT_FILTERS: ReadonlyArray<{ label: string; actions: readonly str
     label: "Pyramid",
     actions: ["integration.settings_changed", "integration.imported", "integration.exported"],
   },
-  { label: "Importera lagerdata", actions: ["setup_import.saved"] },
+  { label: "Servicemallar", actions: ["service_template.created", "service_template.changed", "service_template.archived"] },
+  { label: "Kemikalier", actions: ["chemical.added", "chemical.changed", "chemical.archived", "chemical.sheet_added", "chemical.verified"] },
+  { label: "Import från fil", actions: ["setup_import.saved", "setup_import.undone"] },
+  { label: "Fortnox", actions: ["economy.connected", "economy.disconnected", "economy.invoice_sent"] },
   {
     label: "Inköp",
     actions: ["purchase_order.ordered", "purchase_order.cancelled", "purchase_order.closed"],
@@ -107,7 +112,7 @@ const INTEGRATION_ENTITY_TEXT: Record<string, string> = {
   invoices: "fakturaunderlag",
 };
 
-const SETUP_ENTITY_TEXT: Record<string, string> = { parts: "artiklar", customers: "kunder", machines: "maskiner" };
+const SETUP_ENTITY_TEXT: Record<string, string> = { parts: "artiklar", customers: "kunder", machines: "maskiner", prices: "leverantörens priser" };
 
 function integrationEntity(value: unknown): string {
   return typeof value === "string" ? INTEGRATION_ENTITY_TEXT[value] ?? value : "–";
@@ -116,6 +121,8 @@ function integrationEntity(value: unknown): string {
 // Who changed a customer or a part's price: "(import från Pyramid)".
 function viaImport(entry: AuditEntry): string {
   if (entry.details.setup_import === true) return " (inläst från fil)";
+  if (typeof entry.details.price_file === "string") return ` (prisfil från ${entry.details.price_file})`;
+  if (entry.details.setup_import_undone === true) return " (en import ångrades)";
   return typeof entry.details.import_run_id === "string" ? " (import från Pyramid)" : "";
 }
 
@@ -185,6 +192,10 @@ const FIELD_LABELS: Record<string, string> = {
   year: "årsmodell",
   notes: "anteckningar",
   customer_id: "ägare",
+  billing: "debitering",
+  interval_hours: "intervall",
+  expected_hours: "beräknad tid",
+  material: "material",
   quantity: "antal",
   unit_price: "pris",
   note: "notering",
@@ -204,6 +215,8 @@ function fieldValue(field: string, value: unknown): string {
   if (PERCENT_FIELDS.has(field)) return `${swedishNumber(Number(value))} %`;
   if (MONEY_FIELDS.has(field)) return kronor(value);
   if (KM_FIELDS.has(field)) return `${swedishNumber(Number(value))} km`;
+  if (field === "billing") return `"${TEMPLATE_BILLING_LABELS[value as TemplateBilling] ?? text(value)}"`;
+  if (field === "interval_hours" || field === "expected_hours") return `${swedishNumber(Number(value))} h`;
   if (field === "free_support_minutes") return `${text(value)} min`;
   if (typeof value === "boolean") return value ? "ja" : "nej";
   if (field === "quantity") return swedishNumber(Number(value));
@@ -299,6 +312,11 @@ export function describeEntry(entry: AuditEntry): string {
         `Ändrade priset på ${text(d.article_number)} på order ${text(d.order_number)} från ${kronor(d.from)} till ${kronor(d.to)}` +
         (d.own_price ? "" : " (listpriset)")
       );
+    case "work_order.material_added":
+      return (
+        `Lade till glömt material på order ${text(d.order_number)}: ${text(d.quantity)} av ${text(d.article_number)}, ` +
+        (d.charged === false ? "utan debitering" : `debiteras ${kronor(d.amount)}`)
+      );
     case "work_order.text_adjusted":
       return `Ändrade texten till kunden på order ${text(d.order_number)}`;
     case "prices.changed":
@@ -307,6 +325,12 @@ export function describeEntry(entry: AuditEntry): string {
       return `Ändrade företagsuppgifterna på underlagen: ${describeChanges(d.changes)}`;
     case "company_logo.changed":
       return d.logo === "removed" ? "Tog bort företagets logga" : d.logo === "replaced" ? "Bytte företagets logga" : "Lade till företagets logga";
+    case "service_template.created":
+      return `Lade till servicemallen ${text(d.name)}`;
+    case "service_template.changed":
+      return `Ändrade servicemallen ${text(d.name)}: ${describeChanges(d.changes)}`;
+    case "service_template.archived":
+      return `Arkiverade servicemallen ${text(d.name)}`;
     case "customer.updated":
       return `Ändrade kunden ${text(d.name)}: ${describeChanges(d.changes)}${viaImport(entry)}`;
     case "customer.archived":
@@ -421,6 +445,27 @@ export function describeEntry(entry: AuditEntry): string {
         (Number(d.opening_balances) ? `, ${swedishNumber(d.opening_balances)} med startsaldo` : "") +
         (Number(d.new_customers) ? `, ${swedishNumber(d.new_customers)} nya kunder` : "")
       );
+    case "chemical.added":
+      return `Lade till ${text(d.article_number)} ${text(d.name)} i kemikalieregistret`;
+    case "chemical.changed":
+      return `Ändrade kemikalien ${text(d.article_number)} ${text(d.name)}`;
+    case "chemical.archived":
+      return `Tog bort ${text(d.article_number)} ${text(d.name)} ur kemikalieregistret`;
+    case "chemical.sheet_added":
+      return `Laddade upp säkerhetsdatablad ${text(d.version_date)} för ${text(d.article_number)} ${text(d.name)}, hämtat från ${text(d.source)}`;
+    case "chemical.verified":
+      return `Skrev in faror och skydd från säkerhetsdatabladet för ${text(d.article_number)} ${text(d.name)}`;
+    case "setup_import.undone":
+      return (
+        `Ångrade importen av ${SETUP_ENTITY_TEXT[String(d.entity)] ?? text(d.entity)} från fil (${text(d.file_name)})` +
+        (Number(d.kept) ? `, ${swedishNumber(d.kept)} behölls` : "")
+      );
+    case "economy.connected":
+      return `Anslöt Fortnox (${text(d.company)})`;
+    case "economy.disconnected":
+      return "Kopplade från Fortnox";
+    case "economy.invoice_sent":
+      return `Lämnade arbetsorder ${text(d.order_number)} till Fortnox som fakturautkast ${text(d.number)}`;
     case "integration.exported":
       return d.entity === "invoices"
         ? `Exporterade ${swedishNumber(d.orders)} fakturaunderlag till Pyramid (${text(d.file_name)})`

@@ -116,6 +116,15 @@ class Settings(BaseSettings):
     # whether a batch is past its best-before date.
     WORKSHOP_TIMEZONE: str = "Europe/Stockholm"
 
+    # The connection to Fortnox (workshop/economy): the app's id and secret
+    # from Fortnox's developer portal, the address Fortnox sends the user
+    # back to (<site>/lagg-upp/fortnox) and the key the tokens are encrypted
+    # with. While any of them is empty the connection is off.
+    FORTNOX_CLIENT_ID: str = ""
+    FORTNOX_CLIENT_SECRET: str = ""
+    FORTNOX_REDIRECT_URL: str = ""
+    INTEGRATION_SECRET_KEY: str = ""
+
     # TrueType fonts for the PDFs (PDF_FONTS: DejaVu Sans, which covers
     # most European languages; Debian's fonts-dejavu-core). Without them
     # the PDFs use a built-in font that prints characters outside Western
@@ -191,6 +200,8 @@ class Settings(BaseSettings):
             )
         if self.DATABASE_URL == DEVELOPMENT_DATABASE_URL:
             problems.append("DATABASE_URL must be set")
+        if self.INTEGRATION_SECRET_KEY and len(self.INTEGRATION_SECRET_KEY) < MIN_SECRET_LENGTH:
+            problems.append(f"INTEGRATION_SECRET_KEY must be at least {MIN_SECRET_LENGTH} characters")
         if not self.COOKIE_SECURE:
             problems.append("COOKIE_SECURE must be true (the site runs on HTTPS)")
         if not self.CORS_ORIGINS or any(

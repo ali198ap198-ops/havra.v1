@@ -154,6 +154,12 @@ docker compose exec backup sh /usr/local/bin/faltkoll-backup once   # en kopia n
 
 `backup` är "starting" tills första kopian är gjord.
 
+`faltkoll-files` innehåller också säkerhetsdatabladen i kemikalieregistret
+(`chemical-sheets/`). Kopplingen till Fortnox ligger krypterad i databasen
+med `INTEGRATION_SECRET_KEY` från `.env`. Nyckeln finns inte i kopian: spara
+`.env` på ett säkert ställe. Utan nyckeln fungerar allt annat, men kopplingen
+till Fortnox måste göras om.
+
 ## 7. Återställa en säkerhetskopia
 
 Allt som sparats efter kopian försvinner. Stoppa allt som skriver, återställ

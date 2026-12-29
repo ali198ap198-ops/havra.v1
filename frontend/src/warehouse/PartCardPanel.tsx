@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState, type FormEven
 import { ArrowLeft, ImageOff, ScanBarcode, Trash2, Upload } from "lucide-react";
 import PartNumbersPanel, { type PartNumberActions } from "./PartNumbersPanel";
 import StockTerms from "./StockTerms";
+import { PartHistorySection, ReplacementText } from "./PartHistorySection";
 import { CARD_TABS, partStates, takenBy, takenText, type CardTab } from "./partList";
 import { available } from "./availability";
 import type { Part, PartAvailability, PartBarcodeCreate, PartUpdate, ReconciliationCreate, StockLocation, Supplier, WorkshopUser } from "../shared/types";
@@ -335,7 +336,16 @@ function PartCardPanel({
             {supplier ? supplier.name : part.supplier_id ? "Arkiverad leverantör" : "Ingen vald"}
             {part.supplier_article_number ? ` · art.nr ${part.supplier_article_number}` : ""}
             {part.lead_time_days != null ? ` · ${part.lead_time_days} dagars leveranstid` : ""}
+            {part.min_order_quantity != null ? ` · minst ${formatQuantity(part.min_order_quantity, part.unit)} per beställning` : ""}
           </dd>
+          {(part.discontinued || part.replacement_number) && (
+            <>
+              <dt>Ersättning</dt>
+              <dd>
+                <ReplacementText part={part} parts={[...partsById.values()]} />
+              </dd>
+            </>
+          )}
           {part.unit_price !== null && (
             <>
               <dt>Försäljningspris</dt>
@@ -686,6 +696,33 @@ function PartCardPanel({
                 onChange={(event) => setDraft({ ...draft, leadTimeDays: event.target.value })}
               />
             </label>
+            <label>
+              Minsta beställning
+              <input
+                className="panel-select"
+                inputMode="decimal"
+                value={draft.minOrder}
+                placeholder="Inte angivet"
+                onChange={(event) => setDraft({ ...draft, minOrder: event.target.value })}
+              />
+            </label>
+            <label>
+              Ersätts av (leverantörens uppgift)
+              <input
+                className="panel-select"
+                value={draft.replacementNumber}
+                placeholder="Inte angivet"
+                onChange={(event) => setDraft({ ...draft, replacementNumber: event.target.value })}
+              />
+            </label>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={draft.discontinued}
+                onChange={(event) => setDraft({ ...draft, discontinued: event.target.checked })}
+              />
+              Utgången hos leverantören
+            </label>
           </div>
           <datalist id="part-units">
             {COMMON_UNITS.map((unit) => (
@@ -711,6 +748,7 @@ function PartCardPanel({
         currentUser={currentUser}
         version={part}
       />
+      <PartHistorySection partId={part.id} unit={part.unit} />
         </div>
       )}
     </section>

@@ -291,9 +291,9 @@ function PartsTab({
                           <strong>{part.article_number}</strong> {part.name}
                         </Link>
                         {part.description && <small className="part-row-description">{part.description}</small>}
-                        {(via === "alias" || via === "barcode") && (
+                        {(via === "alias" || via === "barcode" || via === "supplier") && (
                           <small className="part-row-description">
-                            Träff på {via === "alias" ? "alias" : "streckkod"} {alias}
+                            Träff på {via === "alias" ? "alias" : via === "supplier" ? "leverantörens nummer" : "streckkod"} {alias}
                           </small>
                         )}
                         {via !== "alias" && (part.aliases ?? []).length > 0 && (

@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import { useApiClient, useApiQuery } from "../api/query";
+import { locationPath } from "../app/navigation";
 import { newIdempotencyKey } from "../api/idempotency";
 import type {
   LocationLevel,
@@ -7,6 +9,7 @@ import type {
   PickListJob,
   StockLocation,
   StockTransferCreate,
+  UnusedPart,
   WorkshopUser,
 } from "../shared/types";
 import { workshopErrorMessage } from "../shared/messages";
@@ -16,6 +19,7 @@ import { todayIso, trackingOf } from "../shared/lots";
 import { userLabel } from "../shared/utils";
 import { useUserDirectory } from "../shared/userDirectory";
 import PartPicker from "./PartPicker";
+import { PICK_RANGES, jobsShort, nextWorkday, pickTotals } from "./pickList";
 import DataTable from "../shared/DataTable";
 
 type Props = {
@@ -30,13 +34,6 @@ type Props = {
   onTransfer: (payload: StockTransferCreate, idempotencyKey: string) => Promise<unknown>;
 };
 
-/** The day after `day` (ISO), the usual day to pick for. */
-function nextDay(day: string): string {
-  const date = new Date(`${day}T12:00:00`);
-  date.setDate(date.getDate() + 1);
-  return date.toISOString().slice(0, 10);
-}
-
 /**
  * Fyll på bilar: the pick list (parts planned on tomorrow's jobs, into the
  * technician's van) and refilling a van up to its levels. Both are
@@ -46,7 +43,7 @@ function nextDay(day: string): string {
 function RefillTab({ parts, partsById, locations, currentUser, canManage, canMove, onTransfer }: Props) {
   const vans = locations.filter((location) => location.kind === "vehicle" && isActive(location));
   const [vanId, setVanId] = useState(() => vehicleOf(locations, currentUser.id)?.id ?? vans[0]?.id ?? "");
-  const [day, setDay] = useState(() => nextDay(todayIso()));
+  const [day, setDay] = useState(() => nextWorkday(todayIso()));
   const placeName = (id: string | null) => {
     const location = locations.find((item) => item.id === id);
     return location ? locationLabel(location) : "–";
@@ -80,16 +77,29 @@ function RefillTab({ parts, partsById, locations, currentUser, canManage, canMov
           <p className="part-picker-hint">Det finns inga servicebilar. Lägg till dem under Platser.</p>
         ) : (
           vanId && (
-            <VanLevels
-              key={vanId}
-              vanId={vanId}
-              parts={parts}
-              partsById={partsById}
-              canManage={canManage}
-              canMove={canMove}
-              placeName={placeName}
-              onTransfer={onTransfer}
-            />
+            <>
+              <VanLevels
+                key={vanId}
+                vanId={vanId}
+                parts={parts}
+                partsById={partsById}
+                canManage={canManage}
+                canMove={canMove}
+                placeName={placeName}
+                onTransfer={onTransfer}
+              />
+              <Unused
+                key={`unused ${vanId}`}
+                vanId={vanId}
+                partsById={partsById}
+                canMove={canMove}
+                placeName={placeName}
+                onTransfer={onTransfer}
+              />
+              <p>
+                <Link to={locationPath(vanId)}>Bilens innehåll och historik</Link>
+              </p>
+            </>
           )
         )}
       </section>
@@ -139,7 +149,8 @@ function PickList({
   onTransfer: Props["onTransfer"];
 }) {
   const userDirectory = useUserDirectory();
-  const query = useApiQuery<PickListJob[]>(day ? `/workshop/pick-list?date=${day}` : null);
+  const [days, setDays] = useState(1);
+  const query = useApiQuery<PickListJob[]>(day ? `/workshop/pick-list?date=${day}&days=${days}` : null);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const [keys] = useState(() => new Map<string, string>());
@@ -147,14 +158,18 @@ function PickList({
   async function pick(job: PickListJob) {
     if (!job.van_location_id) return;
     const moves = job.lines
-      .filter((line) => line.to_pick > 0 && line.source_stock > 0 && trackingOf(partsById.get(line.part_id)) === "none")
+      .filter((line) => line.to_pick > 0 && line.available > 0 && trackingOf(partsById.get(line.part_id)) === "none")
       .map((line) => ({
         partId: line.part_id,
         from: line.source_location_id,
         to: job.van_location_id as string,
-        // Never more than the shelf has: the rest is ordered, not moved.
-        quantity: Math.min(line.to_pick, line.source_stock),
+        // Never more than the shelf has left for this job.
+        quantity: Math.min(line.to_pick, line.available),
       }));
+    await move(job, moves);
+  }
+
+  async function move(job: PickListJob, moves: Move[]) {
     setBusy(job.work_order_id);
     setMessage(null);
     try {
@@ -168,6 +183,8 @@ function PickList({
   }
 
   const jobs = query.data ?? [];
+  const totals = pickTotals(jobs);
+  const short = jobsShort(jobs);
   return (
     <section className="panel-card">
       <div className="workshop-list-heading">
@@ -175,18 +192,63 @@ function PickList({
         <label className="pick-day">
           Jobb planerade
           <input type="date" className="panel-select" value={day} onChange={(event) => onDay(event.target.value)} />
+          <select className="panel-select" aria-label="Hur många dagar" value={days} onChange={(event) => setDays(Number(event.target.value))}>
+            {PICK_RANGES.map((range) => (
+              <option key={range.days} value={range.days}>
+                {range.label}
+              </option>
+            ))}
+          </select>
         </label>
       </div>
       <p className="part-picker-hint">
         Material som är planerat på jobben men saknas i teknikerns bil. Plocka det och tryck "Lägg i bilen", så flyttas
-        saldot dit.
+        saldot dit. Samma vara räknas aldrig till två jobb: det jobb som är planerat först får den.
       </p>
+      {short.length > 0 && (
+        <div className="notice error" role="status">
+          Material saknas till {short.length === 1 ? "ett jobb" : `${short.length} jobb`}: order{" "}
+          {short.map((job) => job.order_number).join(", ")}. Lös det innan bilen åker.
+        </div>
+      )}
+      {jobs.length > 1 && totals.length > 0 && (
+        <details className="pick-totals">
+          <summary>Allt som ska plockas till de {jobs.length} jobben ({totals.length} artiklar)</summary>
+          <div className="data-table-wrap">
+            <DataTable className="data-table">
+              <thead>
+                <tr>
+                  <th>Artikel</th>
+                  <th>Att plocka</th>
+                  <th>Från</th>
+                  <th>Jobb</th>
+                </tr>
+              </thead>
+              <tbody>
+                {totals.map((total) => (
+                  <tr key={total.part_id}>
+                    <td>
+                      {total.article_number} {total.name}
+                    </td>
+                    <td>
+                      {formatQuantity(total.to_pick, total.unit)}
+                      {total.missing > 0 && <span className="workshop-warning-text"> {formatQuantity(total.missing, total.unit)} saknas</span>}
+                    </td>
+                    <td>{placeName(total.source_location_id)}</td>
+                    <td>{total.jobs}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </DataTable>
+          </div>
+        </details>
+      )}
       {query.error ? (
         <div className="notice error">{workshopErrorMessage(query.error, "Kunde inte hämta plocklistan.")}</div>
       ) : !query.data ? (
         <p className="part-picker-hint">Hämtar plocklistan...</p>
       ) : jobs.length === 0 ? (
-        <p>Inget planerat material för den dagen.</p>
+        <p>{days === 1 ? "Inget planerat material för den dagen." : "Inget planerat material för de dagarna."}</p>
       ) : (
         jobs.map((job) => {
           const left = job.lines.filter((line) => line.to_pick > 0);
@@ -198,7 +260,7 @@ function PickList({
                 {job.customer_name ? ` · ${job.customer_name}` : ""}
                 <span className="part-picker-hint">
                   {" "}
-                  · {job.assigned_to ? userLabel(job.assigned_to, currentUser, userDirectory) : "ingen tekniker"}
+                  {days > 1 && `· ${job.planned_date} `}· {job.assigned_to ? userLabel(job.assigned_to, currentUser, userDirectory) : "ingen tekniker"}
                   {job.van_location_id ? ` · ${placeName(job.van_location_id)}` : " · ingen servicebil"}
                 </span>
               </h3>
@@ -221,7 +283,32 @@ function PickList({
                           {line.article_number} {line.name}
                         </td>
                         <td>{formatQuantity(line.planned, line.unit)}</td>
-                        <td>{line.to_pick === 0 ? "Klart" : formatQuantity(line.to_pick, line.unit)}{line.to_pick > line.source_stock && line.to_pick > 0 && <span className="workshop-warning-text"> Räcker inte i lagret.</span>}</td>
+                        <td>
+                          {line.to_pick === 0 ? "Klart" : formatQuantity(line.to_pick, line.unit)}
+                          {line.missing > 0 && (
+                            <span className="workshop-warning-text"> {formatQuantity(line.missing, line.unit)} saknas.</span>
+                          )}
+                          {line.elsewhere.map((place) => (
+                            <span key={place.location_id} className="pick-elsewhere">
+                              {formatQuantity(place.quantity, line.unit)} finns i {placeName(place.location_id)}
+                              {canMove && job.van_location_id && trackingOf(partsById.get(line.part_id)) === "none" && (
+                                <button
+                                  type="button"
+                                  className="link-button"
+                                  disabled={busy !== ""}
+                                  onClick={() =>
+                                    void move(job, [
+                                      { partId: line.part_id, from: place.location_id, to: job.van_location_id as string, quantity: place.quantity },
+                                    ])
+                                  }
+                                >
+                                  Flytta till bilen
+                                </button>
+                              )}
+                            </span>
+                          ))}
+                          {line.missing > 0 && line.elsewhere.length === 0 && <span className="pick-elsewhere">Finns ingen annanstans. Beställ.</span>}
+                        </td>
                         <td>
                           {placeName(line.source_location_id)} ({formatQuantity(line.source_stock, line.unit)})
                         </td>
@@ -237,7 +324,7 @@ function PickList({
                   varor".
                 </p>
               )}
-              {canMove && job.van_location_id && left.length > tracked.length && (
+              {canMove && job.van_location_id && left.some((line) => line.available > 0 && !tracked.includes(line)) && (
                 <button type="button" className="button primary" disabled={busy !== ""} onClick={() => void pick(job)}>
                   {busy === job.work_order_id ? "Flyttar..." : "Lägg i bilen"}
                 </button>
@@ -248,6 +335,63 @@ function PickList({
       )}
       {message && <div className={`notice ${message.ok ? "success" : "error"}`}>{message.text}</div>}
     </section>
+  );
+}
+
+/** What lies in the van without being needed there, with a way back. */
+function Unused({
+  vanId,
+  partsById,
+  canMove,
+  placeName,
+  onTransfer,
+}: Pick<Props, "partsById" | "canMove" | "onTransfer"> & { vanId: string; placeName: (id: string | null) => string }) {
+  const query = useApiQuery<UnusedPart[]>(`/workshop/locations/${vanId}/unused`);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+  const [keys] = useState(() => new Map<string, string>());
+  const rows = query.data ?? [];
+
+  async function putBack(row: UnusedPart) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await moveAll([{ partId: row.part_id, from: vanId, to: row.target_location_id, quantity: row.surplus }], keys, onTransfer);
+      setMessage({ text: `${row.article_number} är tillbaka i ${placeName(row.target_location_id)}.`, ok: true });
+    } catch (err) {
+      setMessage({ text: workshopErrorMessage(err, "Kunde inte flytta tillbaka. Försök igen."), ok: false });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (query.error) return <div className="notice error">{workshopErrorMessage(query.error, "Kunde inte hämta oanvänt material.")}</div>;
+  if (rows.length === 0 && !message) return null;
+  return (
+    <details className="van-unused">
+      <summary>Oanvänt material i bilen ({rows.length})</summary>
+      <p className="part-picker-hint">
+        Mer än bilens nivå och mer än teknikerns öppna jobb behöver. Kolla att det verkligen ligger där innan du flyttar tillbaka.
+      </p>
+      <ul className="van-unused-list">
+        {rows.map((row) => (
+          <li key={row.part_id}>
+            <span>
+              {row.article_number} {row.name}: {formatQuantity(row.surplus, row.unit)} av {formatQuantity(row.stock, row.unit)}
+            </span>
+            {canMove &&
+              (trackingOf(partsById.get(row.part_id)) === "none" ? (
+                <button type="button" className="link-button" disabled={busy} onClick={() => void putBack(row)}>
+                  Lägg tillbaka i {placeName(row.target_location_id)}
+                </button>
+              ) : (
+                <span className="part-picker-hint">Flytta under ”Flytta varor”</span>
+              ))}
+          </li>
+        ))}
+      </ul>
+      {message && <div className={`notice ${message.ok ? "success" : "error"}`}>{message.text}</div>}
+    </details>
   );
 }
 

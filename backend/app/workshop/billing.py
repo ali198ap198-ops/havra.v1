@@ -217,6 +217,29 @@ def discounted(amount: Decimal, percent: Decimal) -> Decimal:
     return money(amount * (HUNDRED - percent) / HUNDRED)
 
 
+def with_discounts(basis: dict, campaign: CampaignDB | None) -> dict:
+    """The basis with what each row costs before its discount, the discount
+    in kronor and who gave it, and the same for the whole basis. Worked out
+    from the rows, so a frozen basis says the same as when it was made: the
+    amount after the discount is what was rounded, and the discount is what
+    is left of the ordinary price."""
+    lines = []
+    for line in basis["lines"]:
+        percent = line["discount_percent"]
+        gross = None if line["unit_price"] is None else money(line["unit_price"] * line["quantity"])
+        source = None
+        if percent > 0:
+            on_row = campaign is not None and (campaign.on_labor if line["kind"] == "labor" else campaign.on_parts)
+            source = "campaign" if on_row and campaign.percent == percent else "customer"
+        lines.append({**line, "gross_amount": gross, "discount_source": source,
+                      "discount_amount": None if gross is None else gross - line["amount"]})
+    return {
+        **basis, "lines": lines,
+        **{field: sum((line[field] for line in lines if line[field] is not None), Decimal("0.00"))
+           for field in ("gross_amount", "discount_amount")},
+    }
+
+
 def compute_basis(
     *,
     prices: Prices,
@@ -282,6 +305,7 @@ def compute_basis(
 _BASIS_AMOUNTS = ("hourly_rate", "parts_discount_percent", "labor_discount_percent", "vat_percent", "net_amount",
                   "vat_amount", "total_amount")
 _LINE_AMOUNTS = ("quantity", "unit_price", "discount_percent", "amount")
+_LINE_TEXTS = ("kind", "article_number", "description", "unit", "price_adjusted")
 
 
 def basis_to_json(basis: dict) -> dict:
@@ -292,7 +316,8 @@ def basis_to_json(basis: dict) -> dict:
     return {
         **{field: text(basis[field]) for field in _BASIS_AMOUNTS},
         "rate_source": basis["rate_source"], "unpriced": basis["unpriced"],
-        "lines": [{**line, **{field: text(line[field]) for field in (*_LINE_AMOUNTS, "ref_id")}}
+        "lines": [{**{field: line[field] for field in _LINE_TEXTS},
+                   **{field: text(line[field]) for field in (*_LINE_AMOUNTS, "ref_id")}}
                   for line in basis["lines"]],
     }
 

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.workshop import part_images, schemas
 from app.workshop.dependencies import WorkshopActor, parts_manager, viewer
+from app.workshop.part_history import part_history
 from app.workshop.parts_service import parts_service
 from app.workshop.price_access import WorkshopRoute
 
@@ -46,6 +47,17 @@ def update_part(
 ):
     """Name, description, unit, prices, minimum level and shelf."""
     return parts_service.update_part(db, actor.tenant_id, part_id, data, actor.user_id)
+
+
+@router.get("/{part_id}/history", response_model=schemas.PartHistory)
+def get_part_history(
+    part_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(viewer),
+):
+    """How the article's prices have changed, and which machines it has
+    been used on."""
+    return part_history(db, actor.tenant_id, part_id)
 
 
 @router.post("/{part_id}/tracking", response_model=schemas.PartResponse)

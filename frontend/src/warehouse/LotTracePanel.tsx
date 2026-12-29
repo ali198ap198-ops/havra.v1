@@ -1,7 +1,7 @@
 import { useApiQuery } from "../api/query";
 import type { LotTrace } from "../shared/types";
 import { workshopErrorMessage } from "../shared/messages";
-import { MOVEMENT_LABELS } from "../shared/locations";
+import { statusText } from "../shared/statusText";
 import { formatQuantity, formatSigned } from "../shared/quantities";
 import { formatDateTime, userLabel } from "../shared/utils";
 import { useUserDirectory } from "../shared/userDirectory";
@@ -73,7 +73,7 @@ function LotTracePanel({ lotId, unit, currentUser, onClose }: Props) {
                   <tr key={event.id}>
                     <td>{formatDateTime(event.created_at)}</td>
                     <td>
-                      {MOVEMENT_LABELS[event.kind as keyof typeof MOVEMENT_LABELS] ?? event.kind}
+                      {statusText("movement", event.kind)}
                       {event.reference && <div className="part-picker-hint">Ref. {event.reference}</div>}
                     </td>
                     <td>{event.location_code}</td>

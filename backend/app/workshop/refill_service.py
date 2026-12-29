@@ -14,15 +14,16 @@ withdrawal.
 
 import uuid
 
+from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.workshop.common import CLOSED_STATUSES, check_quantity, commit, not_found, now
-from app.workshop.locations_service import ensure_default_location, vehicle_of
+from app.workshop.locations_service import ensure_default_location
 from app.workshop.models import (
     CustomerDB,
     LocationPartLevelDB,
@@ -41,7 +42,9 @@ MAX_ZERO = "The maximum level must be above zero"
 LOCATION_ARCHIVED = "The location is archived"
 DUPLICATE_PART = "A part can only be planned once per job"
 ORDER_CLOSED = "The work order is completed"
+NOT_A_VAN = "The location is not a service van"
 MAX_PLANNED = 100
+ZERO = Decimal("0")
 
 
 def _invalid(detail: str) -> HTTPException:
@@ -203,64 +206,138 @@ def replace_planned_parts(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID,
     return planned_parts(db, tenant_id, order.id)
 
 
-def pick_list(db: Session, tenant_id: uuid.UUID, day: date) -> list[dict]:
-    """Open jobs planned on `day` that have planned parts: per job, what is
-    planned, what is already on the job, what the technician's van lacks
-    for the rest (to pick), and the part's own location with its stock.
-    Each job is counted on its own: two jobs in one van both count the
-    van's stock."""
-    orders = list(db.scalars(
-        select(WorkOrderDB)
-        .where(WorkOrderDB.tenant_id == tenant_id, WorkOrderDB.planned_date == day,
-               WorkOrderDB.status.not_in(CLOSED_STATUSES))
-        .order_by(WorkOrderDB.order_number)
-    ))
-    if not orders:
-        return []
-    planned = db.execute(
-        select(WorkOrderPlannedPartDB, PartDB)
-        .join(PartDB, (PartDB.id == WorkOrderPlannedPartDB.part_id) & (PartDB.tenant_id == WorkOrderPlannedPartDB.tenant_id))
-        .where(WorkOrderPlannedPartDB.tenant_id == tenant_id,
-               WorkOrderPlannedPartDB.work_order_id.in_([order.id for order in orders]))
-    ).all()
-    by_order: dict[uuid.UUID, list] = {}
-    for line, part in planned:
-        by_order.setdefault(line.work_order_id, []).append((line, part))
-    stock = _balances(db, tenant_id, {part.id for _, part in planned})
-    default_id = ensure_default_location(db, tenant_id).id
-    active = set(db.scalars(select(StockLocationDB.id).where(
-        StockLocationDB.tenant_id == tenant_id, StockLocationDB.archived_at.is_(None),
-    )))
-    customers = dict(db.execute(
+def _names(db: Session, tenant_id: uuid.UUID, orders: list[WorkOrderDB]) -> dict[uuid.UUID, str]:
+    """Machine id -> its customer's name."""
+    return dict(db.execute(
         select(MachineDB.id, CustomerDB.name)
         .join(CustomerDB, (CustomerDB.id == MachineDB.customer_id) & (CustomerDB.tenant_id == MachineDB.tenant_id))
         .where(MachineDB.tenant_id == tenant_id,
                MachineDB.id.in_([order.machine_id for order in orders if order.machine_id]))
     ).all())
 
-    result = []
-    for order in orders:
-        lines = by_order.get(order.id)
-        if not lines:
-            continue
-        van = vehicle_of(db, tenant_id, order.assigned_to) if order.assigned_to else None
-        used = net_quantities(db, tenant_id, order.id)
-        rows = []
-        for line, part in sorted(lines, key=lambda item: item[1].article_number.upper()):
-            source_id = _source(part, default_id, active)
-            on_job = used.get(part.id, Decimal("0"))
-            in_van = stock.get((part.id, van.id), Decimal("0")) if van else None
-            rows.append({
-                "part_id": part.id, "article_number": part.article_number, "name": part.name, "unit": part.unit,
-                "planned": line.quantity, "on_job": on_job,
-                # What the van lacks for the job; without a van, all of it.
-                "to_pick": max(Decimal("0"), line.quantity - on_job - max(in_van or Decimal("0"), Decimal("0"))),
-                "van_stock": in_van,
-                "source_location_id": source_id, "source_stock": stock.get((part.id, source_id), Decimal("0")),
-            })
-        result.append({
-            "work_order_id": order.id, "order_number": order.order_number, "description": order.description,
-            "customer_name": customers.get(order.machine_id) if order.machine_id else None,
-            "assigned_to": order.assigned_to, "van_location_id": van.id if van else None, "lines": rows,
+
+def pick_list(db: Session, tenant_id: uuid.UUID, day: date, until: date | None = None) -> list[dict]:
+    """Open jobs planned from `day` to `until` (only `day` when None) that
+    have planned parts: per job, what is planned, what is already on the
+    job, what the technician's van lacks for the rest (to pick), what the
+    part's own location can give, and where else the part lies when that is
+    not enough.
+
+    The same goods are promised once: the jobs share the vans and shelves
+    in the order they are planned, and jobs planned earlier that are still
+    open come first although they are not listed."""
+    until = max(until or day, day)
+    planned = db.execute(
+        select(WorkOrderDB, WorkOrderPlannedPartDB, PartDB)
+        .join(WorkOrderPlannedPartDB, (WorkOrderPlannedPartDB.work_order_id == WorkOrderDB.id)
+              & (WorkOrderPlannedPartDB.tenant_id == WorkOrderDB.tenant_id))
+        .join(PartDB, (PartDB.id == WorkOrderPlannedPartDB.part_id) & (PartDB.tenant_id == WorkOrderPlannedPartDB.tenant_id))
+        .where(WorkOrderDB.tenant_id == tenant_id, WorkOrderDB.planned_date <= until,
+               WorkOrderDB.status.not_in(CLOSED_STATUSES))
+        .order_by(WorkOrderDB.planned_date, WorkOrderDB.order_number, func.upper(PartDB.article_number))
+    ).all()
+    orders = {order.id: order for order, _, _ in planned}
+    listed = [order for order in orders.values() if order.planned_date >= day]
+    if not listed:
+        return []
+    stock = _balances(db, tenant_id, {part.id for _, _, part in planned})
+    # What nobody has been promised yet.
+    free: dict[tuple, Decimal] = defaultdict(Decimal, {key: max(quantity, ZERO) for key, quantity in stock.items()})
+    default_id = ensure_default_location(db, tenant_id).id
+    active = {location.id: location for location in db.scalars(select(StockLocationDB).where(
+        StockLocationDB.tenant_id == tenant_id, StockLocationDB.archived_at.is_(None),
+    ))}
+    vans = {location.technician_id: location.id for location in active.values() if location.technician_id}
+    used = {order_id: net_quantities(db, tenant_id, order_id) for order_id in orders}
+    customers = _names(db, tenant_id, listed)
+
+    def take(part_id: uuid.UUID, location_id: uuid.UUID, wanted: Decimal) -> Decimal:
+        taken = min(free[part_id, location_id], wanted)
+        free[part_id, location_id] -= taken
+        return taken
+
+    lines: dict[uuid.UUID, list[dict]] = defaultdict(list)
+    for order, line, part in planned:
+        source_id = _source(part, default_id, set(active))
+        van_id = vans.get(order.assigned_to) if order.assigned_to else None
+        on_job = used[order.id].get(part.id, ZERO)
+        in_van = free[part.id, van_id] if van_id else None
+        left = max(ZERO, line.quantity - on_job)
+        to_pick = left - (take(part.id, van_id, left) if van_id else ZERO)
+        available = free[part.id, source_id] if source_id != van_id else ZERO
+        lines[order.id].append({
+            "part_id": part.id, "article_number": part.article_number, "name": part.name, "unit": part.unit,
+            "planned": line.quantity, "on_job": on_job, "to_pick": to_pick, "van_stock": in_van,
+            "source_location_id": source_id, "source_stock": stock.get((part.id, source_id), ZERO),
+            "available": available,
+            "missing": to_pick - (take(part.id, source_id, to_pick) if source_id != van_id else ZERO),
+            "elsewhere": [],
         })
-    return result
+    # When every job has got its own, what is short can come from what
+    # is left on other shelves and in other vans.
+    for order in listed:
+        van_id = vans.get(order.assigned_to) if order.assigned_to else None
+        for line in lines[order.id]:
+            short = line["missing"]
+            others = [location_id for (part_id, location_id) in stock
+                      if part_id == line["part_id"] and location_id in active
+                      and location_id not in (van_id, line["source_location_id"])]
+            # Shelves before other technicians' vans.
+            for location_id in sorted(others, key=lambda each: (active[each].kind == "vehicle", active[each].code)):
+                taken = take(line["part_id"], location_id, short) if short > 0 else ZERO
+                if taken > 0:
+                    line["elsewhere"].append({"location_id": location_id, "quantity": taken})
+                    short -= taken
+    return [
+        {
+            "work_order_id": order.id, "order_number": order.order_number, "description": order.description,
+            "planned_date": order.planned_date,
+            "customer_name": customers.get(order.machine_id) if order.machine_id else None,
+            "assigned_to": order.assigned_to,
+            "van_location_id": vans.get(order.assigned_to) if order.assigned_to else None,
+            "lines": lines[order.id],
+        }
+        for order in listed
+    ]
+
+
+def unused(db: Session, tenant_id: uuid.UUID, location_id: uuid.UUID) -> list[dict]:
+    """What lies in a van beyond its levels and what its technician's open
+    jobs need: a proposal to put back, never done by itself."""
+    van = _location(db, tenant_id, location_id)
+    if van.kind != "vehicle":
+        raise _invalid(NOT_A_VAN)
+    rows = db.execute(
+        select(StockBalanceDB.quantity, PartDB)
+        .join(PartDB, (PartDB.id == StockBalanceDB.part_id) & (PartDB.tenant_id == StockBalanceDB.tenant_id))
+        .where(StockBalanceDB.tenant_id == tenant_id, StockBalanceDB.location_id == van.id, StockBalanceDB.quantity > 0)
+    ).all()
+    keep = dict(db.execute(
+        select(LocationPartLevelDB.part_id, LocationPartLevelDB.max_level)
+        .where(LocationPartLevelDB.tenant_id == tenant_id, LocationPartLevelDB.location_id == van.id)
+    ).all())
+    needed: dict[uuid.UUID, Decimal] = defaultdict(Decimal)
+    if van.technician_id is not None:
+        own = set(db.scalars(select(WorkOrderDB.id).where(
+            WorkOrderDB.tenant_id == tenant_id, WorkOrderDB.assigned_to == van.technician_id,
+            WorkOrderDB.status.not_in(CLOSED_STATUSES),
+        )))
+        # Imported here: availability.py is built on services of its own.
+        from app.workshop.availability import reservations
+
+        for part_id, promised in reservations(db, tenant_id).items():
+            needed[part_id] = sum((each["quantity"] for each in promised if each["work_order_id"] in own), ZERO)
+    default_id = ensure_default_location(db, tenant_id).id
+    active = set(db.scalars(select(StockLocationDB.id).where(
+        StockLocationDB.tenant_id == tenant_id, StockLocationDB.archived_at.is_(None),
+    )))
+    result = []
+    for quantity, part in rows:
+        surplus = quantity - max(keep.get(part.id, ZERO), needed[part.id])
+        target_id = _source(part, default_id, active)
+        if surplus > 0 and target_id != van.id:
+            result.append({
+                "part_id": part.id, "article_number": part.article_number, "name": part.name, "unit": part.unit,
+                "stock": quantity, "needed": needed[part.id], "surplus": surplus, "target_location_id": target_id,
+            })
+    return sorted(result, key=lambda row: row["article_number"].upper())

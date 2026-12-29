@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { LIVE_QUESTIONS, LIVE_REFRESH_MS, liveFigures, liveQuestions, type Briefing, type LiveState } from "../src/ai/assistant.ts";
+import { LIVE_QUESTIONS, LIVE_REFRESH_MS, liveFigures, liveQuestions, RISK_QUESTIONS, type Briefing, type LiveState } from "../src/ai/assistant.ts";
 
 const live: LiveState = {
   generated_at: "2026-12-10T08:00:00Z",
@@ -66,6 +66,7 @@ describe("live questions per role", () => {
     const office = liveQuestions("office");
     assert.ok(office.includes("Vilka jobb väntar på fakturering?"));
     assert.ok(office.includes(LIVE_QUESTIONS[2]));
+    assert.ok(office.includes(RISK_QUESTIONS.unbilled));
   });
 
   it("give the warehouse stock, ordering and shrinkage", () => {
@@ -73,12 +74,13 @@ describe("live questions per role", () => {
     assert.ok(warehouse.includes("Vad behöver beställas?"));
     assert.ok(warehouse.includes("Vilka artiklar går åt mest?"));
     assert.ok(!warehouse.includes("Vilka jobb väntar på fakturering?"));
+    assert.ok(!warehouse.includes(RISK_QUESTIONS.unbilled));
   });
 
   it("give a technician the van and never billing", () => {
     const tech = liveQuestions("technician");
     assert.ok(tech.includes("Vad saknas i min servicebil?"));
-    assert.ok(tech.every((question) => !/faktur|pris|marginal|pengar/i.test(question)));
+    assert.ok(tech.every((question) => !/faktur|debiter|pris|marginal|pengar/i.test(question)));
   });
 
   it("count unusual withdrawals and shrinkage as an alert", () => {

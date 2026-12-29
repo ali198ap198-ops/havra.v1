@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.audit.service import AuditAction, record
+from app.audit.service import AuditAction, list_entries, record
 from app.core.config import settings
 from app.security.models import UserDB
 from app.security.permissions import ASSIGNABLE_ROLES, Permission, has_permission
@@ -36,9 +36,12 @@ from app.workshop.common import (
     not_found,
     now,
 )
-from app.workshop import approval, backorders, billing
+from app.workshop import approval, backorders, billing, templates_service
 from app.workshop.campaigns_service import campaign_for
+from app.workshop.deviations import materials, records
+from app.workshop.material_trace import material_events
 from app.workshop.models import (
+    CampaignDB,
     CustomerDB,
     IntegrationRunOrderDB,
     MachineDB,
@@ -440,6 +443,36 @@ def _audit(db: Session, work_order: WorkOrderDB, action: AuditAction,
            details={"order_number": work_order.order_number, **details})
 
 
+def _audit_campaign(db: Session, work_order: WorkOrderDB, user_id: uuid.UUID | None,
+                    before: CampaignDB | None, after: CampaignDB | None) -> None:
+    details = {"from": before.name if before else None, "to": after.name if after else None}
+    for key, campaign in (("from_percent", before), ("to_percent", after)):
+        if campaign is not None:
+            details[key] = f"{campaign.percent:.2f}"
+    _audit(db, work_order, AuditAction.WORK_ORDER_CAMPAIGN_CHANGED, user_id, details)
+
+
+# What changes the price of an order, for its history.
+PRICE_ACTIONS = tuple(action.value for action in (
+    AuditAction.WORK_ORDER_CAMPAIGN_CHANGED, AuditAction.WORK_ORDER_RATE_ADJUSTED,
+    AuditAction.WORK_ORDER_PRICE_ADJUSTED, AuditAction.WORK_ORDER_CHARGE_ADJUSTED,
+    AuditAction.WORK_ORDER_CHARGE_REMOVED, AuditAction.WORK_ORDER_HOURS_ADJUSTED,
+))
+
+
+def price_history(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -> list[dict]:
+    """Who changed the order's discount, prices and hours, and from what,
+    newest first. Read from the audit log, for whoever invoices."""
+    get_work_order(db, tenant_id, work_order_id)
+    return [
+        {"id": entry.id, "created_at": entry.created_at, "actor_id": entry.actor_id, "actor_email": email,
+         "action": entry.action, "details": entry.details}
+        for entry, email in list_entries(db, tenant_id=tenant_id, all_tenants=False, limit=100,
+                                         actions=list(PRICE_ACTIONS), entity_type="work_order",
+                                         entity_id=work_order_id)
+    ]
+
+
 def _review(db: Session, work_order: WorkOrderDB, kind: str, user_id: uuid.UUID, comment: str | None = None) -> None:
     db.add(WorkOrderReviewDB(tenant_id=work_order.tenant_id, work_order_id=work_order.id, kind=kind,
                              comment=comment, user_id=user_id))
@@ -485,7 +518,7 @@ class WorkOrderService:
         ).all()
 
     @staticmethod
-    def create_work_order(db: Session, tenant_id: uuid.UUID, data) -> WorkOrderDB:
+    def create_work_order(db: Session, tenant_id: uuid.UUID, data, user_id: uuid.UUID | None = None) -> WorkOrderDB:
         """A new order for a machine, or for a customer without one (loose
         parts). An order that says nothing at all is refused."""
         description = (data.description or "").strip() or None
@@ -517,8 +550,14 @@ class WorkOrderService:
             customer_reference=_reference(data.customer_reference),
         )
         if data.campaign_id is not None:
-            work_order.campaign_id = campaign_for(db, tenant_id, data.campaign_id, work_order).id
+            campaign = campaign_for(db, tenant_id, data.campaign_id, work_order)
+            work_order.campaign_id = campaign.id
+            # The log names the order by its id.
+            work_order.id = uuid.uuid4()
+            _audit_campaign(db, work_order, user_id, None, campaign)
         db.add(work_order)
+        if data.template_id is not None:
+            templates_service.apply(db, work_order, templates_service.usable(db, tenant_id, data.template_id), user_id)
         # The pre-check above gives a friendly error in the common case;
         # the unique constraint is the real guard against concurrent inserts.
         commit(
@@ -582,8 +621,7 @@ class WorkOrderService:
                 before = billing.order_campaign(db, tenant_id, work_order)
                 after = (campaign_for(db, tenant_id, data.campaign_id, work_order)
                          if data.campaign_id is not None else None)
-                _audit(db, work_order, AuditAction.WORK_ORDER_CAMPAIGN_CHANGED, user_id,
-                       {"from": before.name if before else None, "to": after.name if after else None})
+                _audit_campaign(db, work_order, user_id, before, after)
                 work_order.campaign_id = data.campaign_id
             if "hourly_rate" in fields and data.hourly_rate != work_order.hourly_rate:
                 _audit(db, work_order, AuditAction.WORK_ORDER_RATE_ADJUSTED, user_id,
@@ -1094,6 +1132,7 @@ class WorkOrderService:
             "machine": machine,
             "machine_history": history,
             "lines": priced["lines"],
+            "material_events": material_events(db, tenant_id, work_order.id),
             "sessions": sessions,
             "charges": priced["charges"],
             "photos": photos,
@@ -1111,6 +1150,7 @@ class WorkOrderService:
             "campaign": priced["campaign"],
             "invoice_holds": work_order.invoice_holds,
             "backorders": backorders.listed(db, tenant_id, work_order),
+            **templates_service.of_order(db, work_order),
             "reviews": _reviews(db, work_order),
         }
 
@@ -1224,8 +1264,8 @@ def _priced_order(db: Session, tenant_id: uuid.UUID, work_order: WorkOrderDB) ->
             prices=prices, hours=hours, hourly_rate=rate, rate_source=source, customer=customer,
             charges=charges, lines=lines, campaign=campaign,
         )
-    return {"machine": machine, "customer": customer, "lines": lines, "charges": charges, "basis": basis,
-            "campaign": campaign}
+    return {"machine": machine, "customer": customer, "lines": lines, "charges": charges,
+            "basis": billing.with_discounts(basis, campaign), "campaign": campaign}
 
 
 work_order_service = WorkOrderService()
@@ -1241,14 +1281,8 @@ def priced_basis(db: Session, tenant_id: uuid.UUID, work_order: WorkOrderDB) -> 
 # Billing check: suspected leakage before invoicing
 # -------------------------
 
-# Many hours with no parts usually means parts were taken but not booked.
-MANY_HOURS = Decimal("3")
 # Parts sold for less than purchase price × this are flagged.
 LOW_MARGIN = Decimal("1.15")
-# Billed hours this much under the clock are flagged.
-HOURS_SHORTFALL = Decimal("0.75")
-# Billed hours this many above the clock are probably a slip of the keyboard.
-HOURS_ABOVE_CLOCK = Decimal("8")
 # A clock that ran longer without a pause, or a person's day on one order
 # with more hours, was probably forgotten. Beyond MAX_SESSION it is certain.
 LONG_SESSION = timedelta(hours=12)
@@ -1300,6 +1334,19 @@ def _long_times(db: Session, work_order: WorkOrderDB) -> list[dict]:
     return found
 
 
+def _material_gaps(db: Session, work_order: WorkOrderDB) -> list[dict]:
+    """Material that seems to be missing, and notes that say another
+    amount than what is booked, unless somebody has decided about it."""
+    known = records.of_order(db, work_order.tenant_id, work_order.id)
+    found = []
+    for each in materials.missing(db, work_order.tenant_id, [work_order])[work_order.id]:
+        row = known.get(each.key)
+        if not records.is_settled(row, each):
+            found.append({"code": each.kind, "level": "confirm" if materials.needs_confirming(each) else "info",
+                          "text": each.description, "deviation_id": row.id if row else None})
+    return found
+
+
 def billing_check(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -> list[dict]:
     """What may make the invoice wrong, for the office before it approves:
     times that cannot be right, an order without time or customer, many
@@ -1326,14 +1373,24 @@ def billing_check(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -
         if hours == 0:
             warn("no_time", "Ingen arbetstid är registrerad, så inget arbete debiteras. Har teknikern glömt klockan?",
                  "info" if len(lines) > 1 else "confirm")
-    if work_order.billed_hours is not None and hours - clock > HOURS_ABOVE_CLOCK:
+    differ = materials.hours_differ(hours, clock) if work_order.billed_hours is not None else None
+    if differ == "above":
         warn("hours_above_clock", f"Debiterade timmar ({_comma(hours)}) är betydligt fler än klockan visade "
                                   f"({_comma(clock, 1)} h).", "confirm")
-    if hours >= MANY_HOURS and not parts:
+    gaps = _material_gaps(db, work_order) if work_order.status != "invoiced" else []
+    warnings += gaps
+    if hours >= materials.MANY_HOURS and not parts and not gaps:
         warn("hours_without_parts",
              f"{_comma(hours)} h arbete men inget material. Har delar tagits utan att registreras?")
+    template = templates_service.of_order(db, work_order)["template"]
+    included = {row.part_id for row in template.parts} if template and template.billing != "normal" else set()
     for line in lines:
-        if line["unit_price"] is not None and Decimal(line["unit_price"]) == 0:
+        if line["ref_id"] in included and line["kind"] == "part":
+            # Material of an agreed price is to be at 0 kr, and nothing else.
+            if line["amount"]:
+                warn("included_charged", f"{line['description']} {materials.BILLING_TEXT[template.billing]} enligt mallen "
+                                         f"{template.name} men debiteras. Sätt 0 kr på raden om det inte ska med.", "confirm")
+        elif line["unit_price"] is not None and Decimal(line["unit_price"]) == 0:
             warn("zero_price", f"{line['description']} står på 0 kr.")
     if parts:
         purchase = dict(db.execute(
@@ -1348,7 +1405,7 @@ def billing_check(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -
             if sold < Decimal(cost) * LOW_MARGIN:
                 warn("low_margin", f"Låg marginal på {line['description']}: säljs för {_comma(sold, 2)} "
                                    f"kr/{line['unit']}, inköp {_comma(Decimal(cost), 2)} kr.")
-    if work_order.billed_hours is not None and clock >= 1 and hours < clock * HOURS_SHORTFALL:
+    if differ == "below":
         warn("hours_below_clock", f"Debiterade timmar ({_comma(hours)}) är betydligt färre än klockan visade "
                                   f"({_comma(clock, 1)} h).")
     return warnings

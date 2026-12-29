@@ -44,6 +44,7 @@ import WithdrawalsTab from "./WithdrawalsTab";
 import ReconciliationsTab from "./ReconciliationsTab";
 import ReceiptsTab from "./ReceiptsTab";
 import OverviewTab from "./OverviewTab";
+import ChemicalsTab from "./ChemicalsTab";
 import WarehouseReports from "./WarehouseReports";
 import StockHistory from "./StockHistory";
 import { WAREHOUSE_MENU, partPath, warehouseMenuItem, warehousePath, type WarehouseTab } from "../app/navigation";
@@ -730,11 +731,13 @@ function WarehousePage({ apiRequest, currentUser, tab, onTab: setTab }: Warehous
             />
           </div>
 
+          {tab === "chemicals" && <ChemicalsTab parts={data.parts} currentUser={currentUser} canManage={canManageParts} />}
+
           <div hidden={tab !== "reports"}>
             {tab === "reports" && (
               <>
                 {/* The files hold prices; the server refuses them to the others. */}
-                {can(currentUser.role, "view_prices") && <WarehouseReports />}
+                {can(currentUser.role, "view_prices") && <WarehouseReports role={currentUser.role} />}
                 <section className="list-section">
                   <h2>Alla lagerhändelser</h2>
                   <p className="part-picker-hint">

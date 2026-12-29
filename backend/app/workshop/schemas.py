@@ -18,6 +18,8 @@ from pydantic import (
 )
 
 from app.workshop.barcodes import barcode_problem
+from app.workshop.deviations.kinds import KINDS
+from app.workshop.models import COUNT_REASONS, DEVIATION_SEVERITIES, DEVIATION_STATUSES, MATERIAL_DECISIONS, TEMPLATE_BILLING
 from app.workshop.part_number_rules import find_forbidden_character
 
 
@@ -167,6 +169,8 @@ class WorkOrderCreate(BaseModel):
     # The customer of an order without a machine, e.g. for loose parts.
     # With a machine, its owner is the customer.
     customer_id: uuid.UUID | None = None
+    # Its material is planned on the order and its check points added.
+    template_id: uuid.UUID | None = None
 
 
 class WorkOrderResponse(BaseModel):
@@ -612,6 +616,96 @@ class ShrinkageReport(BaseModel):
     missing_value: Decimal
 
 
+class UnusedStock(BaseModel):
+    months: int
+    parts: int
+    stock_value: Decimal
+    # Parts without a purchase price; they are not in the value.
+    without_price: int
+
+
+class BillingMoney(BaseModel):
+    """Three amounts that are never added together."""
+    possible_amount: Decimal
+    added_amount: Decimal
+    invoiced_amount: Decimal
+
+
+class KeyFigures(BaseModel):
+    created_at: datetime
+    # The first stock movement: nothing is known before it.
+    history_from: datetime | None
+    stock_value: Decimal
+    without_purchase_price: int
+    accuracy_percent: Decimal | None
+    accuracy_lines: int
+    unused: list[UnusedStock]
+    open_deviations: int
+    deviation_value: Decimal
+    deviations_without_value: int
+    # None for a role that does not invoice.
+    billing: BillingMoney | None
+    late_risks: int
+    open_jobs: int
+    short_parts: int
+    short_jobs: int
+    approval_hours: Decimal | None
+    approvals: int
+    waiting_approval: int
+    expired_batches: int
+    expired_value: Decimal
+    expiring_batches: int
+    expiring_value: Decimal
+    expiry_days: int
+
+
+class FoundCounts(BaseModel):
+    identified: int
+    open: int
+    # A person has named the cause, but it is not settled yet.
+    confirmed: int
+    # Settled by a person as a fault that is put right.
+    fixed: int
+    # What it was about is no longer so; nobody said why.
+    gone: int
+    dismissed: int
+
+
+class FoundGroup(FoundCounts):
+    group: str
+    title: str
+
+
+class WorkDone(BaseModel):
+    task: Literal["invoice_bases", "material_checks", "purchase_lines", "imported_rows"]
+    count: int
+
+
+class AccuracyMonth(BaseModel):
+    month: str
+    accuracy_percent: Decimal | None
+    lines: int
+
+
+class ValueReport(FoundCounts):
+    created_at: datetime
+    company: str
+    months: int
+    date_from: date
+    groups: list[FoundGroup]
+    material_warnings: int
+    material_added: int
+    # Never added together; paid is None when no economy system tells it.
+    potential_amount: Decimal
+    confirmed_amount: Decimal
+    invoiced_amount: Decimal
+    paid_amount: Decimal | None
+    work_done: list[WorkDone]
+    accuracy_percent: Decimal | None
+    accuracy_lines: int
+    accuracy_months: list[AccuracyMonth]
+
+
 class WorkOrderTextVersionResponse(BaseModel):
     """A work text that lost to a concurrent one; see WorkOrderTextVersionDB."""
 
@@ -805,6 +899,8 @@ class WorkOrderLine(BaseModel):
     part_id: uuid.UUID
     article_number: str
     name: str
+    # The article's ordinary shelf. Where it was taken from is in
+    # WorkOrderDetail.material_events.
     location: str | None
     unit: str
     quantity: QuantityOut
@@ -816,6 +912,35 @@ class WorkOrderLine(BaseModel):
     amount: Decimal
     # Batches and serial numbers on the order, net of returns.
     lots: list[DocumentLot] = []
+
+
+class MaterialEvent(BaseModel):
+    """One withdrawal to the order or return from it, as it was booked."""
+
+    id: uuid.UUID
+    kind: Literal["withdrawal", "return"]
+    part_id: uuid.UUID
+    quantity: QuantityOut
+    location_id: uuid.UUID | None
+    location_code: str | None
+    location_name: str | None
+    is_vehicle: bool
+    user_id: uuid.UUID
+    created_at: datetime
+    lots: list[DocumentLot] = []
+    # How much more than the place showed was taken.
+    shortfall: QuantityOut
+
+
+class PriceChange(BaseModel):
+    """One change of an order's discount, price or hours (the audit log)."""
+
+    id: uuid.UUID
+    created_at: datetime
+    actor_id: uuid.UUID | None
+    actor_email: str | None
+    action: str
+    details: dict
 
 
 class MachineHistoryPart(BaseModel):
@@ -853,7 +978,13 @@ class InvoiceBasisLine(BaseModel):
     unit: str
     # None for a travel row without a price.
     unit_price: Decimal | None
+    # At the ordinary price; amount is what is left after the discount.
+    gross_amount: Decimal | None
     discount_percent: Decimal
+    discount_amount: Decimal | None
+    # Who gave the discount: the order's campaign or the customer's terms.
+    # Never both.
+    discount_source: Literal["campaign", "customer"] | None
     amount: Decimal | None
     # The office set this line's price on the order.
     price_adjusted: bool
@@ -903,6 +1034,9 @@ class InvoiceBasis(BaseModel):
     parts_discount_percent: Decimal
     labor_discount_percent: Decimal = Decimal("0")
     vat_percent: Decimal
+    # The rows at ordinary prices, and what the discounts take off.
+    gross_amount: Decimal
+    discount_amount: Decimal
     net_amount: Decimal
     vat_amount: Decimal
     total_amount: Decimal
@@ -910,6 +1044,39 @@ class InvoiceBasis(BaseModel):
     unpriced: int
     # Approved, not invoiced: since when the prices are locked.
     locked_at: datetime | None = None
+
+
+class JobCheck(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    text: str
+    done_at: datetime | None
+    done_by: uuid.UUID | None
+
+
+class JobTemplateName(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    billing: Literal[TEMPLATE_BILLING]
+    expected_hours: Decimal | None
+
+
+class JobTemplate(BaseModel):
+    """The service template a job follows, and its check points."""
+
+    template: JobTemplateName | None
+    checks: list[JobCheck]
+
+
+class JobTemplateChoice(BaseModel):
+    template_id: uuid.UUID | None
+
+
+class CheckTick(BaseModel):
+    done: bool
 
 
 class WorkOrderDetail(BaseModel):
@@ -920,6 +1087,7 @@ class WorkOrderDetail(BaseModel):
     machine: MachineResponse | None
     machine_history: list[MachineHistoryEntry]
     lines: list[WorkOrderLine]
+    material_events: list[MaterialEvent] = []
     sessions: list[WorkSessionResponse]
     charges: list[WorkOrderChargeResponse]
     photos: list[WorkOrderPhotoResponse]
@@ -946,6 +1114,8 @@ class WorkOrderDetail(BaseModel):
     backorders: list[BackorderResponse] = []
     # Every step between the technician and the office, newest first.
     reviews: list[WorkOrderReviewResponse] = []
+    template: JobTemplateName | None = None
+    checks: list[JobCheck] = []
 
 
 class PartPriceSet(BaseModel):
@@ -1002,6 +1172,9 @@ class PartCreate(BaseModel):
     supplier_id: uuid.UUID | None = None
     supplier_article_number: str | None = Field(default=None, max_length=100)
     lead_time_days: int | None = Field(default=None, ge=0, le=365)
+    min_order_quantity: Quantity | None = None
+    discontinued: bool = False
+    replacement_number: str | None = Field(default=None, max_length=100)
     # Where the part is kept and the initial stock is put. Default: the
     # company's default location.
     default_location_id: uuid.UUID | None = None
@@ -1049,6 +1222,9 @@ class PartUpdate(BaseModel):
     supplier_id: uuid.UUID | None = None
     supplier_article_number: str | None = Field(default=None, max_length=100)
     lead_time_days: int | None = Field(default=None, ge=0, le=365)
+    min_order_quantity: Quantity | None = None
+    discontinued: bool | None = None
+    replacement_number: str | None = Field(default=None, max_length=100)
     default_location_id: uuid.UUID | None = None
     # Only for a part with batch or serial numbers.
     tracks_best_before: bool | None = None
@@ -1166,6 +1342,9 @@ class PartResponse(BaseModel):
     supplier_id: uuid.UUID | None = None
     supplier_article_number: str | None = None
     lead_time_days: int | None = None
+    min_order_quantity: QuantityOut | None = None
+    discontinued: bool = False
+    replacement_number: str | None = None
     below_minimum: bool = False
     default_location_id: uuid.UUID | None = None
     # Code of the default location, shown as the part's shelf.
@@ -1187,6 +1366,37 @@ class PartResponse(BaseModel):
     tracks_best_before: bool = False
     # The first best-before date among the part's lots in stock.
     earliest_best_before: date | None = None
+
+
+class PartPriceChange(BaseModel):
+    """One change of an article's price (the audit log)."""
+
+    created_at: datetime
+    actor_email: str | None
+    price: Literal["sales", "purchase"]
+    before: Decimal | None
+    after: Decimal | None
+    # The supplier whose price file it came from; "undone": an import was
+    # taken back; None: changed by hand or by another list.
+    price_file: str | None
+    undone: bool
+
+
+class PartMachine(BaseModel):
+    """A machine the article has been used on: what has happened, not what
+    it is said to fit."""
+
+    machine_id: uuid.UUID
+    machine_number: str
+    name: str
+    orders: int
+    quantity: QuantityOut
+    last_used: datetime
+
+
+class PartHistory(BaseModel):
+    prices: list[PartPriceChange]
+    machines: list[PartMachine]
 
 
 class PartNumberResponse(BaseModel):
@@ -1651,6 +1861,69 @@ class StockCountPreview(BaseModel):
     busy: int
 
 
+class RecommendedPart(BaseModel):
+    """A part that ought to be counted, and why (count_risk.py)."""
+
+    part_id: uuid.UUID
+    article_number: str
+    name: str
+    unit: str
+    stock: QuantityOut
+    locations: list[str]
+    risk: Literal["high", "medium", "low"]
+    reasons: list[str]
+    last_counted: datetime | None
+    # What the stock is worth, at the purchase or the sales price.
+    amount: Decimal | None
+    amount_basis: Literal["purchase", "sales"] | None
+    lines: int
+
+
+class RecommendedCount(BaseModel):
+    rows: list[RecommendedPart]
+    # How many there are; `rows` holds those at most risk.
+    total: int
+    # From the workshop's own counts; None without enough of them.
+    seconds_per_line: int | None
+    estimated_minutes: int | None
+
+
+class CountDifference(BaseModel):
+    """Counted lines and their differences; shortages and surpluses apart."""
+
+    id: str | None
+    label: str
+    lines: int
+    wrong: int
+    accuracy_percent: Decimal | None
+    short_value: Decimal
+    over_value: Decimal
+    net_value: Decimal
+    absolute_value: Decimal
+    # Differences in parts without a price: in no value.
+    without_price: int
+
+
+class CountAnalysis(BaseModel):
+    months_back: int
+    counts: int
+    lines: int
+    wrong: int
+    accuracy_percent: Decimal | None
+    short_value: Decimal
+    over_value: Decimal
+    net_value: Decimal
+    absolute_value: Decimal
+    without_price: int
+    recurring_parts: int
+    median_minutes: int | None
+    parts: list[CountDifference]
+    places: list[CountDifference]
+    sites: list[CountDifference]
+    reasons: list[CountDifference]
+    months: list[CountDifference]
+
+
 class StockCountEntryCreate(BaseModel):
     """What was counted of a line, or of a part found where the count did
     not expect it (part_id and location_id, and the lot for a part with
@@ -1857,6 +2130,20 @@ class SupplierResponse(BaseModel):
     created_at: datetime
 
 
+class PartReservation(BaseModel):
+    work_order_id: uuid.UUID
+    order_number: str
+    planned_date: date | None
+    quantity: QuantityOut
+
+
+class EarlierPurchase(BaseModel):
+    supplier_id: uuid.UUID
+    supplier_name: str
+    unit_price: Decimal | None
+    ordered_at: datetime | None
+
+
 class PurchaseSuggestion(BaseModel):
     part_id: uuid.UUID
     article_number: str
@@ -1878,13 +2165,25 @@ class PurchaseSuggestion(BaseModel):
     supplier_article_number: str | None
     purchase_price: Decimal | None
     lead_time_days: int | None
-
-
-class PartReservation(BaseModel):
-    work_order_id: uuid.UUID
-    order_number: str
-    planned_date: date | None
-    quantity: QuantityOut
+    # Why: work orders wait for it, more is planned on jobs than there is,
+    # it is below its minimum, or it runs out before a delivery would come.
+    reasons: list[Literal["orders_wait", "reserved", "below_minimum", "runs_out"]]
+    # The pace of the last months; None with too little to go by.
+    per_week: QuantityOut | None
+    # How the coming weeks differed from these last year.
+    season_factor: QuantityOut | None
+    out_on: date | None
+    # If ordered today; None without a registered lead time.
+    delivery_on: date | None
+    # When what is already on order is expected.
+    expected_on: date | None
+    amount: Decimal | None
+    jobs: list[PartReservation]
+    min_order_quantity: QuantityOut | None
+    discontinued: bool
+    replacement_number: str | None
+    # Others the part has been bought from, latest first.
+    other_suppliers: list[EarlierPurchase]
 
 
 class PartAvailability(BaseModel):
@@ -1993,6 +2292,11 @@ class PlannedPartResponse(BaseModel):
     on_job: QuantityOut
 
 
+class PickElsewhere(BaseModel):
+    location_id: uuid.UUID
+    quantity: QuantityOut
+
+
 class PickLine(BaseModel):
     part_id: uuid.UUID
     article_number: str
@@ -2005,9 +2309,29 @@ class PickLine(BaseModel):
     van_stock: QuantityOut | None
     source_location_id: uuid.UUID
     source_stock: QuantityOut
+    # What the source has left for this job, once jobs planned before it
+    # have got theirs, and what is short after that.
+    available: QuantityOut
+    missing: QuantityOut
+    # Where the missing quantity lies: other shelves, then other vans.
+    elsewhere: list[PickElsewhere]
+
+
+class UnusedPart(BaseModel):
+    """A part in a van beyond its level and what the open jobs need."""
+
+    part_id: uuid.UUID
+    article_number: str
+    name: str
+    unit: str
+    stock: QuantityOut
+    needed: QuantityOut
+    surplus: QuantityOut
+    target_location_id: uuid.UUID
 
 
 class PickListJob(BaseModel):
+    planned_date: Day
     work_order_id: uuid.UUID
     order_number: str
     description: str | None
@@ -2171,3 +2495,336 @@ class StaffMessageCreate(BaseModel):
 
 class StaffMessagesRead(BaseModel):
     up_to: AwareDatetime | None = None
+
+
+# -------------------------
+# Deviations (avvikelser)
+# -------------------------
+
+DeviationKind = Literal[tuple(KINDS)]
+DeviationSeverity = Literal[DEVIATION_SEVERITIES]
+DeviationStatus = Literal[DEVIATION_STATUSES]
+# "added" is chosen by adding the material.
+MaterialDecision = Literal[tuple(each for each in MATERIAL_DECISIONS if each != "added")]
+DeviationText = Annotated[str, Field(min_length=1, max_length=2000), AfterValidator(_required_text)]
+
+
+class DeviationSource(BaseModel):
+    """A record the deviation was made from: "part", "work_order",
+    "reconciliation", "stock_count", "template", or "note" (the words of the
+    job's text)."""
+
+    kind: str
+    id: uuid.UUID | None
+    label: str
+
+
+class DeviationResponse(BaseModel):
+    id: uuid.UUID
+    kind: str
+    kind_title: str
+    group: str
+    title: str
+    description: str
+    severity: DeviationSeverity
+    # Why it has that severity.
+    reasons: list[str]
+    status: DeviationStatus
+    part_id: uuid.UUID | None
+    article_number: str | None
+    part_name: str | None
+    unit: str | None
+    work_order_id: uuid.UUID | None
+    order_number: str | None
+    order_status: str | None
+    machine_id: uuid.UUID | None
+    machine_label: str | None
+    location_id: uuid.UUID | None
+    location_name: str | None
+    quantity: QuantityOut | None
+    # What it may be worth, at the part's purchase or sales price. Never
+    # money earned; confirmed_amount is what the order's invoice grew by.
+    amount: Decimal | None
+    amount_basis: Literal["purchase", "sales"] | None
+    confirmed_amount: Decimal | None
+    confidence: Literal["high", "medium", "low"] | None
+    sources: list[DeviationSource]
+    causes: list[str]
+    action: str | None
+    assigned_to: uuid.UUID | None
+    assigned_name: str | None
+    cause: str | None
+    decision: str | None
+    decided_by: uuid.UUID | None
+    decided_name: str | None
+    decided_at: datetime | None
+    # Reported by a person; None when the app found it.
+    created_by: uuid.UUID | None
+    created_name: str | None
+    detected_at: datetime
+    # Set while what it was about is no longer so.
+    cleared_at: datetime | None
+    occurrences: int
+    may_handle: bool
+
+
+class DeviationEvent(BaseModel):
+    id: uuid.UUID
+    kind: str
+    comment: str | None
+    details: dict
+    # None: seen by the app.
+    user_name: str | None
+    created_at: datetime
+
+
+class DeviationPerson(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class DeviationDetail(DeviationResponse):
+    events: list[DeviationEvent]
+    # Those who may be given it.
+    people: list[DeviationPerson]
+
+
+class DeviationGroup(BaseModel):
+    group: str
+    title: str
+    count: int
+
+
+class DeviationMoney(BaseModel):
+    """What missing material is worth: what it may be, what a person has
+    added to an order not invoiced yet, and what has been invoiced."""
+
+    possible_amount: Decimal
+    added_amount: Decimal
+    invoiced_amount: Decimal
+
+
+class DeviationList(BaseModel):
+    items: list[DeviationResponse]
+    total: int
+    # "todo", "info" and "done" -> how many.
+    views: dict[str, int]
+    groups: list[DeviationGroup]
+    severities: dict[str, int]
+    # Only for whoever invoices.
+    money: DeviationMoney | None
+
+
+class DeviationReport(BaseModel):
+    kind: DeviationKind
+    title: str | None = Field(default=None, max_length=250)
+    description: DeviationText
+    severity: DeviationSeverity | None = None
+    part_id: uuid.UUID | None = None
+    work_order_id: uuid.UUID | None = None
+    machine_id: uuid.UUID | None = None
+    location_id: uuid.UUID | None = None
+    quantity: Quantity | None = None
+
+
+class DeviationChange(BaseModel):
+    assigned_to: uuid.UUID | None = None
+    cause: Literal[COUNT_REASONS] | None = None
+
+
+class DeviationComment(BaseModel):
+    comment: DeviationText
+
+
+class DeviationDecide(BaseModel):
+    status: DeviationStatus
+    comment: DeviationText | None = None
+    # Why material that seemed to be missing is not to be on the order.
+    decision: MaterialDecision | None = None
+
+    @model_validator(mode="after")
+    def check_decision(self):
+        if self.decision is not None and self.status not in ("resolved", "dismissed"):
+            raise ValueError("A decision settles the deviation")
+        return self
+
+
+class DeviationRecount(BaseModel):
+    comment: DeviationText | None = None
+
+
+class DeviationMaterial(BaseModel):
+    """The material that was missing, as a person says it was used."""
+
+    part_id: uuid.UUID
+    quantity: Quantity
+    # Default: the van of the technician who did the job, else the part's place.
+    location_id: uuid.UUID | None = None
+    lots: LotLines | None = None
+    # False: included in a price already agreed; booked at 0 kr.
+    charge: bool = True
+    comment: DeviationText | None = None
+
+    @model_validator(mode="after")
+    def check_lots(self):
+        check_lots_add_up(self.lots, self.quantity)
+        return self
+
+
+class MaterialCheck(BaseModel):
+    work_text: str | None = Field(default=None, max_length=10_000)
+
+
+class MaterialGap(BaseModel):
+    """Something the text says was used that the job does not have, or has
+    another amount of."""
+
+    kind: Literal["missing_material", "note_conflict"]
+    text: str
+    part_id: uuid.UUID | None
+    article_number: str | None
+    part_name: str | None
+    unit: str | None
+    quantity: QuantityOut | None
+
+
+# -------------------------
+# Service templates (servicemallar)
+# -------------------------
+
+TemplateWord = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=60)]
+
+
+class TemplatePart(BaseModel):
+    part_id: uuid.UUID
+    quantity: Quantity
+
+
+class TemplatePartWithAlternatives(TemplatePart):
+    # Parts that may be used instead: another brand of the same filter.
+    alternatives: Annotated[list[TemplatePart], Field(max_length=10)] = []
+
+
+class ServiceTemplateSave(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
+    description: str | None = Field(default=None, max_length=2000)
+    # Suggested for an order that names the interval or one of the words.
+    interval_hours: int | None = Field(default=None, ge=1, le=100_000)
+    keywords: Annotated[list[TemplateWord], Field(max_length=20)] = []
+    # Makes, models or types; empty for every machine.
+    machines: Annotated[list[TemplateWord], Field(max_length=50)] = []
+    expected_hours: Decimal | None = Field(default=None, gt=0, le=1000, max_digits=6, decimal_places=2)
+    billing: Literal[TEMPLATE_BILLING] = "normal"
+    checkpoints: Annotated[
+        list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]], Field(max_length=50),
+    ] = []
+    parts: Annotated[list[TemplatePartWithAlternatives], Field(max_length=100)] = []
+
+
+class TemplatePartResponse(BaseModel):
+    part_id: uuid.UUID
+    article_number: str
+    name: str
+    unit: str
+    quantity: QuantityOut
+
+
+class TemplatePartsResponse(TemplatePartResponse):
+    alternatives: list[TemplatePartResponse]
+
+
+class ServiceTemplateResponse(BaseModel):
+    id: uuid.UUID
+    name: str
+    description: str | None
+    interval_hours: int | None
+    keywords: list[str]
+    machines: list[str]
+    expected_hours: Decimal | None
+    billing: Literal[TEMPLATE_BILLING]
+    checkpoints: list[str]
+    parts: list[TemplatePartsResponse]
+    archived_at: datetime | None
+
+
+# -------------------------
+# Kemikalier
+# -------------------------
+
+class ChemicalCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    part_id: uuid.UUID
+    manufacturer: str | None = Field(default=None, max_length=255)
+
+
+class ChemicalUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    manufacturer: str | None = Field(default=None, max_length=255)
+    notes: str | None = Field(default=None, max_length=4000)
+    review_due: date | None = None
+
+
+class ChemicalVerify(BaseModel):
+    """Read in this sheet by whoever sends it."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    sheet_id: uuid.UUID
+    pictograms: set[Literal["GHS01", "GHS02", "GHS03", "GHS04", "GHS05", "GHS06", "GHS07", "GHS08", "GHS09"]] = Field(default_factory=set)
+    storage_info: str | None = Field(default=None, max_length=4000)
+    protective_equipment: str | None = Field(default=None, max_length=4000)
+    review_due: date | None = None
+
+
+class ChemicalSheet(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    version_date: date
+    source: str
+    file_name: str
+    file_size: int
+    uploaded_by: uuid.UUID
+    uploaded_at: datetime
+
+
+class ChemicalPlace(BaseModel):
+    location_id: uuid.UUID
+    location: str
+    quantity: QuantityOut
+
+
+class ChemicalLot(BaseModel):
+    lot_id: uuid.UUID
+    number: str
+    best_before: date | None
+    location: str
+    quantity: QuantityOut
+
+
+class ChemicalResponse(BaseModel):
+    id: uuid.UUID
+    part_id: uuid.UUID
+    article_number: str
+    name: str
+    unit: str
+    quantity: QuantityOut
+    places: list[ChemicalPlace]
+    lots: list[ChemicalLot]
+    manufacturer: str | None
+    notes: str | None
+    review_due: date | None
+    # As a person has read in verified_sheet_id; old when that is not the
+    # current sheet.
+    pictograms: list[str]
+    storage_info: str | None
+    protective_equipment: str | None
+    verified_sheet_id: uuid.UUID | None
+    verified_by: uuid.UUID | None
+    verified_at: datetime | None
+    # Newest first.
+    sheets: list[ChemicalSheet]
+    current_sheet_id: uuid.UUID | None
+    archived_at: datetime | None
+    attention: list[Literal["expired", "no_sheet", "not_read", "review_due", "review_soon", "expiring"]]

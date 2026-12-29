@@ -203,3 +203,165 @@
   color: var(--color-accent-text);
   font-size: 0.85em;
 }
+
+.setup-more,
+.setup-system {
+  margin-top: var(--space-3);
+}
+
+.setup-system {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.setup-system select {
+  width: auto;
+}
+
+.setup-errors li input {
+  display: inline-block;
+  width: 10rem;
+  margin-left: var(--space-2);
+}
+
+.setup-warnings,
+.setup-undo {
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.setup-undo p {
+  margin: 0 0 var(--space-1);
+}
+
+.setup-again,
+.setup-pick {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.setup-again {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.setup-again input,
+.setup-pick input {
+  flex: none;
+  width: auto;
+  margin-top: 4px;
+}
+
+.setup-control {
+  max-width: 460px;
+  margin: var(--space-2) 0;
+}
+
+.setup-control th[scope="row"],
+.setup-support th[scope="row"] {
+  color: inherit;
+  font-size: inherit;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+}
+
+.setup-support small {
+  display: block;
+  font-weight: 400;
+}
+
+.setup-difference {
+  color: var(--color-danger-text);
+}
+
+/* The lists of systems, exports, imports and invoices. */
+.setup-list,
+.setup-changes {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) 0;
+}
+
+.setup-list > li + li,
+.setup-changes > li + li {
+  border-top: 1px solid var(--color-line);
+}
+
+.setup-list small,
+.setup-changes small {
+  display: block;
+}
+
+.setup-list > li > span:first-child {
+  flex: 1 1 260px;
+}
+
+.setup-list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.setup-list-actions input {
+  width: 10rem;
+}
+
+.setup-changes > li {
+  padding: var(--space-2) 0;
+}
+
+.setup-run {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: inherit;
+  text-align: left;
+}
+
+.setup-run-detail {
+  flex: 1 1 100%;
+}
+
+.setup-owners {
+  margin-top: var(--space-3);
+}
+
+.setup-owners dl > div {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
+
+.setup-owners dt {
+  flex: 0 0 150px;
+  color: var(--color-text-muted);
+}
+
+.setup-owners dd {
+  margin: 0;
+}

@@ -25,10 +25,13 @@ import JobWaits from "./JobWaits";
 import JobReview from "./JobReview";
 import SubmitJob from "./SubmitJob";
 import { textDrafts, type DraftState } from "./workText";
+import MaterialTrace from "./MaterialTrace";
+import { takenFromText } from "../shared/materialTrace";
 import MachineHistory from "./MachineHistory";
 import type { AdjustSession } from "./SessionEditor";
 import PartAdder from "./PartAdder";
 import PhoneCallPanel from "./PhoneCallPanel";
+import JobTemplateCard from "./JobTemplateCard";
 import ServiceKitCard from "./ServiceKitCard";
 import LineAmount from "./LineAmount";
 import BillingPanel from "../office/BillingPanel";
@@ -181,6 +184,7 @@ function JobView({
   });
   const projected = serverDetail ? projectJob(serverDetail, queued, parts, currentUser.id) : null;
   const detail = projected?.detail ?? null;
+  const events = detail?.material_events ?? [];
 
   // The office plans and closes jobs; people in the field work them.
   const isOffice = can(currentUser.role, "manage_work_orders");
@@ -776,6 +780,7 @@ function JobView({
             <JobCampaign
               job={job}
               campaign={detail.campaign ?? null}
+              basis={detail.basis}
               busy={busy}
               onSet={(campaign: Campaign | null) =>
                 void act(
@@ -850,7 +855,19 @@ function JobView({
           />
         )}
 
-        {!closed && machine && (
+        <JobTemplateCard
+          detail={detail}
+          jobPath={jobPath}
+          mayChoose={isOffice && !closed && job.kind !== "phone_support"}
+          mayTick={mayWork}
+          busy={busy}
+          currentUser={currentUser}
+          directory={directory}
+          request={apiRequest}
+          act={act}
+        />
+
+        {!closed && machine && !detail.template && (
           <ServiceKitCard
             jobPath={jobPath}
             lines={detail.lines}
@@ -916,8 +933,15 @@ function JobView({
                     {projected.pendingParts.has(line.part_id) && <span className="pending-tag">Väntar på täckning</span>}
                     <small>
                       {line.article_number}
-                      {line.location ? ` · hylla ${line.location}` : ""}
                       {line.unit_price !== null ? ` · ${formatMoney(line.unit_price)}/${line.unit}` : ""}
+                    </small>
+                    <small className="line-places">
+                      {[
+                        takenFromText(events, line.part_id) && `Uttaget från ${takenFromText(events, line.part_id)}`,
+                        line.location && `ordinarie plats ${line.location}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </small>
                     {line.lots && line.lots.length > 0 && (
                       <small className="line-lots">
@@ -955,6 +979,7 @@ function JobView({
               ))}
             </ul>
           )}
+          <MaterialTrace events={events} lines={detail.lines} parts={parts} currentUser={currentUser} directory={directory} />
         </section>
       </div>
 
@@ -1176,6 +1201,9 @@ function JobView({
             workText={text}
             queuedPhotos={projected.pendingPhotos.length}
             busy={busy}
+            findMissing={(work_text) =>
+              apiRequest(`${jobPath}/material-check`, { method: "POST", body: JSON.stringify({ work_text }) }) as Promise<{ text: string }[]>
+            }
             onSubmit={() => act(complete, "Kunde inte skicka arbetsordern.", "Klart! Ordern ligger nu hos kontoret för granskning.")}
           />
         )}
@@ -1208,6 +1236,7 @@ function JobView({
             currentUser={currentUser}
             directory={directory}
             check={check}
+            act={act}
             onApprove={(confirmed) =>
               act(
                 () =>

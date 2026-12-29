@@ -58,7 +58,7 @@ def finished_job(as_, users, hours_seconds=3600, part=None, quantity=2, machine_
         ok(as_("tech").post("/workshop/withdrawals", json={
             "part_id": part["id"], "work_order_id": order["id"], "quantity": quantity,
         }), 201)
-    ok(as_("tech").post(f"/workshop/work-orders/{order['id']}/complete", json={"work_text": "Bytt skivor."}))
+    ok(as_("tech").post(f"/workshop/work-orders/{order['id']}/complete", json={"work_text": "Justerat bromsarna."}))
     return order
 
 
@@ -234,7 +234,7 @@ def test_the_offices_change_of_the_work_text_is_logged(shop, office):
     order = finished_job(as_, users)
     ok(office().patch(f"/workshop/work-orders/{order['id']}", json={"work_text": "Bytt bromsskivor fram."}))
     log = audit(as_, "work_order.text_adjusted")
-    assert (log[0]["details"]["from"], log[0]["details"]["to"]) == ("Bytt skivor.", "Bytt bromsskivor fram.")
+    assert (log[0]["details"]["from"], log[0]["details"]["to"]) == ("Justerat bromsarna.", "Bytt bromsskivor fram.")
 
 
 def test_invoicing_freezes_the_basis(shop, office):

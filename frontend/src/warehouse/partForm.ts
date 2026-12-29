@@ -26,6 +26,11 @@ export type PartDraft = {
   supplierId: string;
   supplierArticleNumber: string;
   leadTimeDays: string;
+  // The smallest quantity the supplier sells, whether it has stopped
+  // selling the part and which number it names instead.
+  minOrder: string;
+  discontinued: boolean;
+  replacementNumber: string;
   // The part's location (its shelf); "" for the company's default.
   locationId: string;
   // Set when the part is created; changed later on the part card
@@ -47,6 +52,9 @@ export const EMPTY_DRAFT: PartDraft = {
   supplierId: "",
   supplierArticleNumber: "",
   leadTimeDays: "",
+  minOrder: "",
+  discontinued: false,
+  replacementNumber: "",
   locationId: "",
   tracking: "none",
   bestBefore: false,
@@ -65,6 +73,9 @@ export function draftFromPart(part: Part): PartDraft {
     supplierId: part.supplier_id ?? "",
     supplierArticleNumber: part.supplier_article_number ?? "",
     leadTimeDays: part.lead_time_days == null ? "" : String(part.lead_time_days),
+    minOrder: part.min_order_quantity == null ? "" : String(part.min_order_quantity).replace(".", ","),
+    discontinued: part.discontinued ?? false,
+    replacementNumber: part.replacement_number ?? "",
     locationId: part.default_location_id ?? "",
     tracking: part.tracking ?? "none",
     bestBefore: part.tracks_best_before ?? false,
@@ -113,6 +124,7 @@ export function draftProblems(draft: PartDraft): string[] {
   if (days && (!/^\d{1,3}$/.test(days) || Number(days) > 365)) {
     problems.push("Leveranstiden ska vara ett antal dagar (0–365), eller tom.");
   }
+  if (draft.minOrder.trim() && minOrder(draft) === null) problems.push("Minsta beställning ska vara ett antal över noll, eller tom.");
   if (draft.supplierArticleNumber.trim().length > 100) problems.push("Leverantörens artikelnummer får vara högst 100 tecken.");
   if (draft.tracking === "serial" && draft.decimals) {
     problems.push("En artikel med serienummer räknas i hela enheter.");
@@ -126,6 +138,10 @@ function minLevel(draft: PartDraft): number | null {
 
 function maxLevel(draft: PartDraft): number | null {
   return draft.maxLevel.trim() ? parseQuantity(draft.maxLevel, unitInfo(draft), true) : null;
+}
+
+function minOrder(draft: PartDraft): number | null {
+  return draft.minOrder.trim() ? parseQuantity(draft.minOrder, unitInfo(draft), false) : null;
 }
 
 function leadTime(draft: PartDraft): number | null {
@@ -159,6 +175,9 @@ export function partCreate(
     supplier_id: draft.supplierId || null,
     supplier_article_number: draft.supplierArticleNumber.trim() || null,
     lead_time_days: leadTime(draft),
+    min_order_quantity: minOrder(draft),
+    discontinued: draft.discontinued,
+    replacement_number: draft.replacementNumber.trim() || null,
     default_location_id: draft.locationId || null,
     tracking: draft.tracking,
     tracks_best_before: draft.tracking !== "none" && draft.bestBefore,
@@ -193,6 +212,11 @@ export function partUpdate(part: Part, draft: PartDraft): PartUpdate | null {
   if (supplierNumber !== (part.supplier_article_number ?? null)) update.supplier_article_number = supplierNumber;
   const days = leadTime(draft);
   if (days !== (part.lead_time_days ?? null)) update.lead_time_days = days;
+  const smallest = minOrder(draft);
+  if (smallest !== (part.min_order_quantity ?? null)) update.min_order_quantity = smallest;
+  if (draft.discontinued !== (part.discontinued ?? false)) update.discontinued = draft.discontinued;
+  const replacement = draft.replacementNumber.trim() || null;
+  if (replacement !== (part.replacement_number ?? null)) update.replacement_number = replacement;
   if ((draft.locationId || null) !== part.default_location_id) {
     update.default_location_id = draft.locationId || null;
   }

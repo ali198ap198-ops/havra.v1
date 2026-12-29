@@ -2,7 +2,7 @@
 
 import uuid
 
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -39,6 +39,17 @@ def put_level(
                                     data.min_level, data.max_level)
 
 
+@router.get("/locations/{location_id}/unused", response_model=list[schemas.UnusedPart])
+def get_unused(
+    location_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(viewer),
+):
+    """What lies in a van that neither its levels nor its technician's open
+    jobs need, and where it belongs."""
+    return refill_service.unused(db, actor.tenant_id, location_id)
+
+
 @router.get("/work-orders/{work_order_id}/planned-parts", response_model=list[schemas.PlannedPartResponse])
 def get_planned_parts(
     work_order_id: uuid.UUID,
@@ -63,8 +74,10 @@ def put_planned_parts(
 @router.get("/pick-list", response_model=list[schemas.PickListJob])
 def get_pick_list(
     day: date = Query(alias="date"),
+    days: int = Query(default=1, ge=1, le=14, description="How many days from the date"),
     db: Session = Depends(get_db),
     actor: WorkshopActor = Depends(viewer),
 ):
-    """Open jobs planned on the day with parts still to pick."""
-    return refill_service.pick_list(db, actor.tenant_id, day)
+    """Open jobs planned on the day (or the days from it) with planned parts.
+    The same goods are never promised to two jobs."""
+    return refill_service.pick_list(db, actor.tenant_id, day, day + timedelta(days=days - 1))

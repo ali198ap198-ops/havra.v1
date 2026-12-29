@@ -10,7 +10,6 @@ return.
 import uuid
 
 from collections import defaultdict
-from datetime import timedelta
 from decimal import Decimal
 
 from fastapi import HTTPException, status
@@ -23,6 +22,7 @@ from app.services.assistant.facts import Source, ToolResult, kronor, number, per
 from app.services.knowledge.models import KnowledgeChunkDB, KnowledgeDocumentDB
 from app.workshop.common import CLOSED_STATUSES, INTERNAL_ORDER_NUMBERS
 from app.workshop.dependencies import WorkshopActor
+from app.workshop.deviations.stock import EXPIRY_DAYS, below_minimum, expiring_lots, negative_balances
 from app.workshop.field_service import machine_history
 from app.workshop.lots import today
 from app.workshop.models import (
@@ -33,14 +33,10 @@ from app.workshop.models import (
     StockBalanceDB,
     StockCountDB,
     StockLocationDB,
-    StockLotBalanceDB,
-    StockLotDB,
     WorkOrderDB,
 )
 from app.workshop.work_order_service import billable_hours, elapsed_seconds, priced_basis
 
-# A batch whose best-before date is this close is "about to expire".
-EXPIRY_DAYS = 30
 # At most this many objects are listed per fact group.
 LIST_LIMIT = 8
 
@@ -205,58 +201,6 @@ def billing(db: Session, actor: WorkshopActor) -> ToolResult:
 # ---------------------------------------------------------------------------
 # Stock and service vans
 # ---------------------------------------------------------------------------
-
-def negative_balances(db: Session, tenant_id: uuid.UUID) -> list[tuple[PartDB, StockLocationDB, Decimal]]:
-    return [
-        (part, location, quantity)
-        for part, location, quantity in db.execute(
-            select(PartDB, StockLocationDB, StockBalanceDB.quantity)
-            .join(StockBalanceDB, (StockBalanceDB.part_id == PartDB.id) & (StockBalanceDB.tenant_id == PartDB.tenant_id))
-            .join(StockLocationDB, StockLocationDB.id == StockBalanceDB.location_id)
-            .where(StockBalanceDB.tenant_id == tenant_id, StockBalanceDB.quantity < 0)
-            .order_by(StockBalanceDB.quantity, PartDB.article_number)
-        ).all()
-    ]
-
-
-def below_minimum(db: Session, tenant_id: uuid.UUID) -> list[tuple[PartDB, Decimal]]:
-    """Parts whose total stock (every location) is below their minimum."""
-    total = (
-        select(StockBalanceDB.part_id, func.sum(StockBalanceDB.quantity).label("quantity"))
-        .where(StockBalanceDB.tenant_id == tenant_id)
-        .group_by(StockBalanceDB.part_id)
-        .subquery()
-    )
-    quantity = func.coalesce(total.c.quantity, 0)
-    return [
-        (part, Decimal(found))
-        for part, found in db.execute(
-            select(PartDB, quantity)
-            .outerjoin(total, total.c.part_id == PartDB.id)
-            .where(PartDB.tenant_id == tenant_id, PartDB.min_level.is_not(None), quantity < PartDB.min_level)
-            .order_by(PartDB.article_number)
-        ).all()
-    ]
-
-
-def expiring_lots(db: Session, tenant_id: uuid.UUID) -> list[tuple[PartDB, StockLotDB, Decimal]]:
-    """Batches in stock whose best-before date is within EXPIRY_DAYS (or
-    passed)."""
-    limit = today() + timedelta(days=EXPIRY_DAYS)
-    return [
-        (part, lot, Decimal(quantity))
-        for part, lot, quantity in db.execute(
-            select(PartDB, StockLotDB, func.sum(StockLotBalanceDB.quantity))
-            .join(StockLotDB, (StockLotDB.part_id == PartDB.id) & (StockLotDB.tenant_id == PartDB.tenant_id))
-            .join(StockLotBalanceDB, StockLotBalanceDB.lot_id == StockLotDB.id)
-            .where(StockLotDB.tenant_id == tenant_id, StockLotDB.best_before.is_not(None),
-                   StockLotDB.best_before <= limit)
-            .group_by(PartDB.id, StockLotDB.id)
-            .having(func.sum(StockLotBalanceDB.quantity) > 0)
-            .order_by(StockLotDB.best_before)
-        ).all()
-    ]
-
 
 def counts_to_review(db: Session, tenant_id: uuid.UUID) -> list[StockCountDB]:
     return list(db.scalars(

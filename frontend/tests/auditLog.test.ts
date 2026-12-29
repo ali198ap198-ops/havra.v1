@@ -221,6 +221,18 @@ describe("describeActor", () => {
   });
 });
 
+describe("a changed service template", () => {
+  it("says what the billing was and became", () => {
+    assert.equal(
+      describeEntry(entry("service_template.changed", {
+        name: "Service 1000 h",
+        changes: { billing: { from: "normal", to: "fixed_price" }, expected_hours: { from: "3.5", to: null } },
+      })),
+      'Ändrade servicemallen Service 1000 h: debitering från "Material debiteras som vanligt" till "Materialet ingår i fast pris", beräknad tid från 3,5 h till inget',
+    );
+  });
+});
+
 describe("auditLogPath", () => {
   it("asks for one page, optionally filtered and older than a time", () => {
     assert.equal(auditLogPath(null, null), "/audit-log?limit=50");

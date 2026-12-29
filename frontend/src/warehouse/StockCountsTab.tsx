@@ -5,6 +5,7 @@ import { byUserLabel, formatDateTime, userLabel } from "../shared/utils";
 import { useUserDirectory } from "../shared/userDirectory";
 import { locationLabel } from "../shared/locations";
 import { COUNT_KIND_LABELS, COUNT_STATUS_LABELS, countedProgress, progressText, unknownText } from "./stockCounts";
+import RecommendedCount from "./RecommendedCount";
 import StockCountStart from "./StockCountStart";
 import StockCountView, { type StockCountActions } from "./StockCountView";
 import DataTable from "../shared/DataTable";
@@ -147,6 +148,15 @@ function StockCountsTab({ counts, parts, locations, locationsById, currentUser, 
           </ul>
         )}
       </section>
+
+      {canCount && (
+        <RecommendedCount
+          // What is being counted now is left out of the list.
+          key={open.map((count) => count.id).join()}
+          actions={actions}
+          onStarted={(count) => setOpenId(count.id)}
+        />
+      )}
 
       {closed.length > 0 && (
         <section className="list-section" aria-labelledby="count-closed-title">

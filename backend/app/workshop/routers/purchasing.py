@@ -11,6 +11,7 @@ from app.database import get_db
 from app.workshop import availability, schemas
 from app.workshop.dependencies import WorkshopActor, purchaser, viewer
 from app.workshop.price_access import WorkshopRoute
+from app.workshop.purchase_plan import purchase_plan
 from app.workshop.purchasing_service import purchasing_service
 
 
@@ -60,9 +61,9 @@ def get_purchase_suggestions(
     db: Session = Depends(get_db),
     actor: WorkshopActor = Depends(viewer),
 ):
-    """Parts whose stock plus what is on order is below the minimum level,
-    with how many to order up to the maximum level."""
-    return purchasing_service.suggestions(db, actor.tenant_id)
+    """What to order: parts below their minimum, wanted by jobs, or running
+    out before a delivery would come; how many, why, and what it costs."""
+    return purchase_plan(db, actor.tenant_id)
 
 
 @router.get("/purchase-orders", response_model=list[schemas.PurchaseOrderResponse])

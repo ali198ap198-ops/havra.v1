@@ -1,7 +1,8 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import type { Part, StockLocation, StockMovement, WorkshopUser } from "../shared/types";
 import { workshopErrorMessage } from "../shared/messages";
-import { MOVEMENT_LABELS, locationLabel } from "../shared/locations";
+import { locationLabel } from "../shared/locations";
+import { statusText } from "../shared/statusText";
 import { formatQuantity, formatSigned } from "../shared/quantities";
 import { formatDateTime, userLabel } from "../shared/utils";
 import { useUserDirectory } from "../shared/userDirectory";
@@ -103,7 +104,7 @@ function StockHistory({ filter, load, partsById, locationsById, currentUser, ver
                   <tr key={row.id}>
                     <td>{formatDateTime(row.created_at)}</td>
                     <td>
-                      {MOVEMENT_LABELS[row.kind] ?? row.kind}
+                      {statusText("movement", row.kind)}
                       {row.lot_number && (
                         <small className="part-row-description">
                           {LOT_LABELS[part?.tracking ?? "none"]} {row.lot_number}

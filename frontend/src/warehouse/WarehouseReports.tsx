@@ -2,7 +2,10 @@ import { useState } from "react";
 import { Download } from "lucide-react";
 import { useApiClient } from "../api/query";
 import DownloadButton from "../shared/DownloadButton";
+import CountAnalysis from "./CountAnalysis";
 import ShrinkageSection from "./ShrinkageSection";
+import ValueReport from "./ValueReport";
+import { can, type UserRole } from "../shared/roles";
 import { REPORT_FORMATS } from "../shared/download";
 import { todayIso } from "../shared/lots";
 
@@ -16,7 +19,7 @@ function monthStart(day: string): string {
  * in a period (the ledger, to compare with any other system), and parts
  * in stock that nobody has taken for a long time.
  */
-function WarehouseReports() {
+function WarehouseReports({ role }: { role: UserRole }) {
   const client = useApiClient();
   const today = todayIso();
   const [from, setFrom] = useState(monthStart(today));
@@ -26,6 +29,7 @@ function WarehouseReports() {
 
   return (
     <section className="wh-reports">
+      {can(role, "invoice") && <ValueReport />}
       <div className="wh-report"><h2>Lagervärde</h2>
       <p className="part-picker-hint">Saldo per plats och artikel, värderat till dagens inköps- och försäljningspris.</p>
       <div className="download-row">
@@ -78,6 +82,7 @@ function WarehouseReports() {
       <ShrinkageSection from={from} to={to} />
 
       </div>
+      <CountAnalysis />
       <div className="wh-report">
       <h2>Artiklar som inte används</h2>
       <p className="part-picker-hint">Artiklar i lager som ingen har tagit ut på länge, störst lagervärde först.</p>

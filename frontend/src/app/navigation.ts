@@ -21,9 +21,12 @@ export const PATHS = {
   settings: "/installningar",
   company: "/installningar/foretaget",
   prices: "/installningar/priser",
+  serviceTemplates: "/installningar/servicemallar",
   pyramid: "/pyramid",
   warehouse: "/lager",
-  // Importera lagerdata: the company's own lists read in from a file.
+  // What does not add up in the stock and on the orders.
+  deviations: "/avvikelser",
+  // Import och integrationer: lists read in from a file, and the systems.
   setup: "/lagg-upp",
   // Messages between the people in the company.
   messages: "/meddelanden",
@@ -34,7 +37,7 @@ export const PATHS = {
   feedback: "/feedback",
 } as const;
 
-export type NavKey = "jobs" | "myJobs" | "warehouse" | "setup" | "messages" | "chat" | "documents" | "users" | "audit" | "feedback";
+export type NavKey = "jobs" | "myJobs" | "warehouse" | "deviations" | "setup" | "messages" | "chat" | "documents" | "users" | "audit" | "feedback";
 
 export type NavItem = {
   key: NavKey;
@@ -65,6 +68,26 @@ export function maySetUp(role: UserRole): boolean {
   return WORKSHOP_ROLES.includes(role) && (can(role, "manage_parts") || can(role, "manage_registry"));
 }
 
+// The parts of Import och integrationer.
+export type SetupSection = "file" | "systems" | "fortnox" | "history" | "export";
+
+const SETUP_SLUGS: Record<SetupSection, string> = { file: "", systems: "system", fortnox: "fortnox", history: "historik", export: "export" };
+
+export function setupPath(section: SetupSection): string {
+  return section === "file" ? PATHS.setup : `${PATHS.setup}/${SETUP_SLUGS[section]}`;
+}
+
+/** The parts this role has: Fortnox is for those who may use integrations. */
+export function setupSections(role: UserRole): SetupSection[] {
+  const sections: SetupSection[] = ["file", "systems", "fortnox", "history", "export"];
+  return sections.filter((section) => section !== "fortnox" || can(role, "manage_integrations"));
+}
+
+/** The part an address opens, or undefined for one the role does not have. */
+export function setupSection(role: UserRole, slug: string | undefined): SetupSection | undefined {
+  return setupSections(role).find((section) => SETUP_SLUGS[section] === (slug ?? ""));
+}
+
 /** The menu: only pages the role may use, since the others answer 403.
  * Workshop data is tenant data, so a platform administrator gets none of
  * it. */
@@ -75,7 +98,7 @@ export function navigationFor(role: UserRole): NavItem[] {
     // the technician, whose day is a list of jobs.
     const warehouse: NavItem = { key: "warehouse", label: "Lager", path: PATHS.warehouse };
     if (!worksInTheField(role) || role === "warehouse") items.push(warehouse);
-    if (maySetUp(role)) items.push({ key: "setup", label: "Importera lagerdata", path: PATHS.setup });
+    if (maySetUp(role)) items.push({ key: "setup", label: "Importera data", path: PATHS.setup });
     items.push(
       worksInTheField(role)
         ? { key: "jobs", label: "Mina jobb", path: PATHS.myJobs, also: [PATHS.phoneCall, PATHS.myTime] }
@@ -87,6 +110,8 @@ export function navigationFor(role: UserRole): NavItem[] {
     if (!items.includes(warehouse)) items.push(warehouse);
   }
   if (WORKSHOP_ROLES.includes(role) && can(role, "send_messages")) items.push({ key: "messages", label: "Meddelanden", path: PATHS.messages });
+  // It shows amounts: for the roles that see prices.
+  if (WORKSHOP_ROLES.includes(role) && can(role, "view_prices")) items.push({ key: "deviations", label: "Avvikelser", path: PATHS.deviations });
   if (canUseAiAssistant(role)) items.push({ key: "chat", label: "AI-assistent", path: PATHS.chat });
   if (canManageDocuments(role)) items.push({ key: "documents", label: "Dokumentation", path: PATHS.documents });
   if (canManageUsers(role)) items.push({ key: "users", label: "Användare", path: PATHS.users });
@@ -226,6 +251,7 @@ export const WAREHOUSE_TABS = [
   "transfers",
   "locations",
   "stock-counts",
+  "chemicals",
   "reconciliations",
   "reports",
 ] as const;
@@ -242,6 +268,7 @@ const WAREHOUSE_SLUGS: Record<WarehouseTab, string> = {
   transfers: "flytt",
   locations: "platser",
   "stock-counts": "inventering",
+  chemicals: "kemikalier",
   reconciliations: "avstamning",
   reports: "rapporter",
 };
@@ -275,6 +302,7 @@ export const WAREHOUSE_MENU: readonly { heading: string | null; items: readonly 
     items: [
       { tab: "reconciliations", label: "Avstämning", title: "Avstämning", about: "Rätta saldot för en enda artikel. En annan person godkänner." },
       { tab: "work-orders", label: "Uttag per order", title: "Uttag per order", about: "Vilket material som tagits ut på varje arbetsorder." },
+      { tab: "chemicals", label: "Kemikalier", title: "Kemikalier", about: "Säkerhetsdatablad, batcher och påminnelser för kemiska produkter." },
       { tab: "reports", label: "Rapporter", title: "Rapporter", about: "Lagervärde, lagerhändelser och svinn, att läsa här eller öppna i Excel." },
     ],
   },
