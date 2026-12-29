@@ -1,4 +1,4 @@
-"""The history of "Importera lagerdata": every list read in, what it
+"""The history of "Import och integrationer": every list read in, what it
 changed, the stock before and after, and how to undo it.
 
 An undo goes by the values the import set: a field is put back only while

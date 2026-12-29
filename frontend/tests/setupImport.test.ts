@@ -5,25 +5,32 @@ import { describe, it } from "node:test";
 import {
   changeText,
   checkStillValid,
+  controlRows,
   cleanMapping,
   exampleValue,
   guessedFromValues,
+  keptChoices,
   mappingProblems,
+  problemReportCsv,
   problemText,
   recognisedText,
   resultDetails,
   resultSummary,
   templateCsv,
+  undoText,
+  whollyDone,
   type FileDescription,
   type SetupResult,
 } from "../src/setup/setupImport.ts";
 
 const result = (extra: Partial<SetupResult>): SetupResult => ({
   entity: "parts", rows: 0, created: 0, updated: 0, unchanged: 0, errors: 0, problems: [], examples: [],
-  new_customers: [], opening_balances: 0, balances_kept: 0, saved: false, ...extra,
+  new_customers: [], opening_balances: 0, balances_kept: 0, saved: false, skipped: 0, corrected: 0, error_rows: [],
+  warning_count: 0, warnings: [], new_suppliers: [], new_locations: [], already_imported: null, run_id: null, control: null,
+  ...extra,
 });
 
-describe("Importera lagerdata", () => {
+describe("Läs in fil", () => {
   it("says what is missing before the file can be checked", () => {
     assert.deepEqual(mappingProblems("parts", {}), ["Välj vilken kolumn som är artikelnummer."]);
     assert.deepEqual(mappingProblems("parts", { article_number: "Artnr", name: "Artnr" }), [
@@ -120,5 +127,35 @@ describe("Importera lagerdata", () => {
     const csv = templateCsv("customers");
     assert.ok(csv.startsWith("\ufeffKundnr;Namn;"));
     assert.ok(csv.includes("Ekholms Åkeri AB"));
+  });
+
+  it("keeps corrections only for columns still in use", () => {
+    const choices = { exclude: [4], corrections: { 3: { unit_price: "12", name: "Filter" }, 5: { unit_price: "1" } } };
+    assert.deepEqual(keptChoices(choices, { name: "Namn", unit_price: null }), { exclude: [4], corrections: { 3: { name: "Filter" } } });
+  });
+
+  it("writes an error report where no value becomes a formula", () => {
+    const report = problemReportCsv("parts", {
+      problems: [{ code: "invalid_number", row: 3, field: "unit_price", column: "Utpris", value: "=1+1" }],
+      warnings: [{ code: "unusual_unit", row: 4, field: "unit", column: "Enhet", value: "lå;da" }],
+    });
+    assert.ok(report.includes("Fel;3;Pris (utpris);Utpris;'=1+1;är inget tal"));
+    assert.ok(report.includes('Kontrollera;4;Enhet;Enhet;"lå;da";är ingen vanlig enhet'));
+  });
+
+  it("does not call an import with unexplained differences done", () => {
+    const control = { before: { parts: 1, quantity: "0" }, after: { parts: 3, quantity: "12.5" }, unexplained: {} };
+    assert.equal(whollyDone(control), true);
+    assert.deepEqual(controlRows(control)[1], { name: "quantity", label: "Antal i lager", before: "0", after: "12,5", difference: null });
+    const odd = { ...control, unexplained: { quantity: "2" } };
+    assert.equal(whollyDone(odd), false);
+    assert.equal(controlRows(odd)[1]?.difference, "2");
+  });
+
+  it("says before an undo what goes back and what stays", () => {
+    const report = { undone: 2, zeroed: 1, kept: 0, examples: [], before: {}, after: {}, saved: false };
+    assert.equal(undoText(report)[0], "2 saker går tillbaka till hur det var före importen.");
+    assert.match(undoText(report)[1] ?? "", /blir kvar med saldo 0/);
+    assert.deepEqual(undoText({ ...report, undone: 0, zeroed: 0 }), ["Det finns inget att ångra."]);
   });
 });

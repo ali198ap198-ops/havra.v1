@@ -410,6 +410,7 @@ export type StockTransferCreate = {
 
 export type MovementKind =
   | "opening_balance"
+  | "opening_reversal"
   | "receipt"
   | "withdrawal"
   | "return"

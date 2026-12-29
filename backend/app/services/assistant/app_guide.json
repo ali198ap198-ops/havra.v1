@@ -515,12 +515,24 @@
           "question": "Hur läser jag in vårt lager från en fil?",
           "also": ["importera excel", "importera artiklar", "lägg upp lagret", "läsa in från excel", "importera från winbas", "importera kunder", "importera maskiner", "csv-fil", "flytta över vårt gamla system"],
           "steps": [
-            "Öppna ”Importera lagerdata” i menyn och välj en Excel- eller CSV-fil, till exempel en export från Winbas eller Pyramid.",
+            "Öppna ”Importera data” i menyn och välj en Excel- eller CSV-fil, till exempel en export från Winbas eller Pyramid.",
             "Appen känner igen kolumnerna. Kontrollera att de stämmer och tryck ”Kontrollera filen”.",
             "Du ser vad som blir nytt och ändrat innan något sparas. Tryck sedan på knappen som lägger in raderna.",
             "Lagret kan läsa in artiklar och kontoret kunder och maskiner. Verkmästare och administratör kan läsa in allt."
           ],
-          "page": "/lagg-upp", "next": ["new-part", "count"]
+          "page": "/lagg-upp", "next": ["undo-import", "new-part", "count"]
+        },
+        {
+          "id": "undo-import", "can": ["manage_parts", "manage_registry"], "who": "Lagret, kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur ångrar jag en import?",
+          "also": ["ångra import", "läste in fel fil", "ta tillbaka importen", "återställ import", "importhistorik", "fel fil"],
+          "steps": [
+            "Öppna ”Importera data” och ”Historik”, och tryck på importen.",
+            "Tryck ”Ångra importen”. Du ser först vad som går tillbaka och vad som behålls.",
+            "Tryck ”Ja, ångra importen”. Det som har ändrats eller använts sedan dess behålls.",
+            "Artiklar som fick startsaldo ligger kvar med saldo 0, för lagerhistoriken tas aldrig bort."
+          ],
+          "page": "/lagg-upp/historik", "next": ["import", "count"]
         },
         {
           "id": "count", "start": true, "can": ["count_stock"], "who": "Lagret, verkmästaren eller administratören gör det.",

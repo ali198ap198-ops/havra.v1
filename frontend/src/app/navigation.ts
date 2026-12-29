@@ -26,7 +26,7 @@ export const PATHS = {
   warehouse: "/lager",
   // What does not add up in the stock and on the orders.
   deviations: "/avvikelser",
-  // Importera lagerdata: the company's own lists read in from a file.
+  // Import och integrationer: lists read in from a file, and the systems.
   setup: "/lagg-upp",
   // Messages between the people in the company.
   messages: "/meddelanden",
@@ -68,6 +68,26 @@ export function maySetUp(role: UserRole): boolean {
   return WORKSHOP_ROLES.includes(role) && (can(role, "manage_parts") || can(role, "manage_registry"));
 }
 
+// The parts of Import och integrationer.
+export type SetupSection = "file" | "systems" | "fortnox" | "history" | "export";
+
+const SETUP_SLUGS: Record<SetupSection, string> = { file: "", systems: "system", fortnox: "fortnox", history: "historik", export: "export" };
+
+export function setupPath(section: SetupSection): string {
+  return section === "file" ? PATHS.setup : `${PATHS.setup}/${SETUP_SLUGS[section]}`;
+}
+
+/** The parts this role has: Fortnox is for those who may use integrations. */
+export function setupSections(role: UserRole): SetupSection[] {
+  const sections: SetupSection[] = ["file", "systems", "fortnox", "history", "export"];
+  return sections.filter((section) => section !== "fortnox" || can(role, "manage_integrations"));
+}
+
+/** The part an address opens, or undefined for one the role does not have. */
+export function setupSection(role: UserRole, slug: string | undefined): SetupSection | undefined {
+  return setupSections(role).find((section) => SETUP_SLUGS[section] === (slug ?? ""));
+}
+
 /** The menu: only pages the role may use, since the others answer 403.
  * Workshop data is tenant data, so a platform administrator gets none of
  * it. */
@@ -78,7 +98,7 @@ export function navigationFor(role: UserRole): NavItem[] {
     // the technician, whose day is a list of jobs.
     const warehouse: NavItem = { key: "warehouse", label: "Lager", path: PATHS.warehouse };
     if (!worksInTheField(role) || role === "warehouse") items.push(warehouse);
-    if (maySetUp(role)) items.push({ key: "setup", label: "Importera lagerdata", path: PATHS.setup });
+    if (maySetUp(role)) items.push({ key: "setup", label: "Importera data", path: PATHS.setup });
     items.push(
       worksInTheField(role)
         ? { key: "jobs", label: "Mina jobb", path: PATHS.myJobs, also: [PATHS.phoneCall, PATHS.myTime] }

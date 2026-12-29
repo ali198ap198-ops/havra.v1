@@ -82,6 +82,9 @@ class AuditAction(str, Enum):
     SETUP_IMPORTED = "setup_import.saved"
     SETUP_IMPORT_UNDONE = "setup_import.undone"
     INTEGRATION_EXPORTED = "integration.exported"
+    ECONOMY_CONNECTED = "economy.connected"
+    ECONOMY_DISCONNECTED = "economy.disconnected"
+    ECONOMY_INVOICE_SENT = "economy.invoice_sent"
     PURCHASE_ORDER_ORDERED = "purchase_order.ordered"
     PURCHASE_ORDER_CANCELLED = "purchase_order.cancelled"
     # Closed with what had not arrived written off.

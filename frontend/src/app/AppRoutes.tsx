@@ -6,7 +6,7 @@ import { WORKSHOP_ROLES, can, canManageDocuments, canManageFeedback, canManageUs
 import type { AppUser } from "../shared/types";
 import { maySendMessages } from "../messages/staffMessages";
 import Layout from "./Layout";
-import { OLD_SETTINGS, PATHS, chosenStart, maySetUp, mayOpenOfficeView, myJobPath, settingsGroups, settingsPath, startPath, warehousePath, warehouseTab, type OfficeView } from "./navigation";
+import { OLD_SETTINGS, PATHS, chosenStart, maySetUp, mayOpenOfficeView, myJobPath, settingsGroups, settingsPath, setupSection, startPath, warehousePath, warehouseTab, type OfficeView } from "./navigation";
 
 // Each area is loaded when it is first opened, so a phone downloads only
 // what its user's pages need.
@@ -27,7 +27,7 @@ const CompanyPage = lazy(() => import("../office/CompanyPage"));
 const PricesPage = lazy(() => import("../office/PricesPage"));
 const DeviationsPage = lazy(() => import("../deviations/DeviationsPage"));
 const TemplatesPage = lazy(() => import("../office/TemplatesPage"));
-const SetupImportPage = lazy(() => import("../setup/SetupImportPage"));
+const ImportCentre = lazy(() => import("../setup/ImportCentre"));
 
 type Props = { user: AppUser; onLogout: () => void };
 
@@ -67,7 +67,10 @@ function OfficeRoute({ user, view }: { user: AppUser; view: OfficeView }) {
 
 function SetupRoute({ user }: { user: AppUser }) {
   const { request } = useApiClient();
-  return <SetupImportPage apiRequest={request} role={user.role} />;
+  const { section: slug } = useParams();
+  const section = setupSection(user.role, slug);
+  if (!section) return <NotFound user={user} />;
+  return <ImportCentre apiRequest={request} role={user.role} section={section} />;
 }
 
 function SettingsRoute({ user }: { user: AppUser }) {
@@ -142,7 +145,7 @@ function AppRoutes({ user, onLogout }: Props) {
 
         <Route path="lager/:tab?" element={only(workshop, <WarehouseRoute user={user} />)} />
         <Route path="avvikelser/:deviationId?" element={only(workshop && can(user.role, "view_prices"), <DeviationsPage role={user.role} />)} />
-        <Route path="lagg-upp" element={only(maySetUp(user.role), <SetupRoute user={user} />)} />
+        <Route path="lagg-upp/:section?" element={only(maySetUp(user.role), <SetupRoute user={user} />)} />
 
         <Route path="meddelanden/:thread?" element={only(maySendMessages(user.role), <MessagesPage />)} />
         <Route path="ai/:conversationId?" element={only(canUseAiAssistant(user.role), <ChatPage role={user.role} />)} />

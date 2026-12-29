@@ -288,7 +288,22 @@ const BACKEND_MESSAGES: Record<string, string> = {
   "The data changed during the import; nothing was saved. Try again":
     "Uppgifterna ändrades under importen, så inget sparades. Försök igen.",
   "Run not found": "Körningen hittades inte.",
+  // Fortnox (backend/app/workshop/economy).
+  "Fortnox is not set up on this server": "Kopplingen till Fortnox är inte påslagen på servern.",
+  "The company is not connected to Fortnox": "Företaget är inte anslutet till Fortnox. Anslut igen.",
+  "The connection was not finished in time; start again": "Anslutningen hann gå ut. Börja om.",
+  "The invoice basis has already been sent to Fortnox": "Underlaget är redan lämnat till Fortnox.",
+  "Only an invoice whose answer is missing is settled by hand": "Fakturan är redan utredd. Ladda om sidan.",
+  "Fortnox could not do it": "Fortnox kunde inte göra det.",
+  "Fortnox no longer accepts the connection; connect again": "Fortnox godtar inte längre anslutningen. Anslut igen.",
+  "Fortnox refused the request": "Fortnox sa nej. Se Händelser längst ner för Fortnox egna ord.",
+  "Fortnox does not answer right now; try again in a while": "Fortnox svarar inte just nu. Försök igen om en stund.",
+  "Fortnox did not answer in time": "Fortnox svarade inte i tid.",
   // Lägg upp lagret (backend/app/workshop/setup_import.py).
+  "The file has already been imported; confirm that it should be imported again":
+    "Filen är redan inläst. Kryssa i att den ska läsas in igen om det är meningen.",
+  "A correction names a row or a column that is not in the file": "En rättelse gäller en rad eller kolumn som inte finns i filen.",
+  "The import has already been undone": "Importen är redan ångrad.",
   "Old Excel files (.xls) cannot be read; save the file as .xlsx or CSV":
     "Gamla Excel-filer (.xls) kan inte läsas. Öppna filen i Excel och spara den som .xlsx eller CSV.",
   "The file is neither an Excel workbook (.xlsx) nor a text file with columns":

@@ -3333,6 +3333,110 @@ class IntegrationRunDB(Base):
     )
 
 
+ECONOMY_SYSTEMS = ("fortnox",)
+ECONOMY_INVOICE_STATES = ("sending", "uncertain", "draft", "booked", "paid", "cancelled")
+
+
+class EconomyConnectionDB(Base):
+    """A company's connection to its economy system. The tokens are
+    encrypted (economy/secrets.py); `verified_at` is set only when the
+    system has answered with the company's own name."""
+
+    __tablename__ = "economy_connections"
+
+    __table_args__ = (
+        CheckConstraint(_in("system", ECONOMY_SYSTEMS), name="ck_economy_connections_system"),
+        CheckConstraint("(access_token IS NULL) = (refresh_token IS NULL)", name="ck_economy_connections_tokens"),
+        CheckConstraint("verified_at IS NULL OR access_token IS NOT NULL", name="ck_economy_connections_verified"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_economy_connections_tenant_id_tenants"),
+        primary_key=True,
+    )
+    system: Mapped[str] = mapped_column(String(20), primary_key=True)
+    # A connection being made: the state sent along (hashed), the PKCE
+    # verifier (encrypted) and until when it holds.
+    pending_state: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    pending_verifier: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pending_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    access_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    refresh_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    company_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    company_org_number: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    connected_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_economy_connections_connected_by_users"), nullable=True,
+    )
+    last_error: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    last_error_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class EconomyInvoiceDB(Base):
+    """An invoice basis given to the economy system. One row per basis,
+    written before it is sent: the same basis can never be sent twice."""
+
+    __tablename__ = "economy_invoices"
+
+    __table_args__ = (
+        UniqueConstraint("basis_id", name="uq_economy_invoices_basis_id"),
+        ForeignKeyConstraint(
+            ["basis_id", "tenant_id"], ["invoice_bases.id", "invoice_bases.tenant_id"],
+            name="fk_economy_invoices_basis_same_tenant",
+        ),
+        CheckConstraint(_in("system", ECONOMY_SYSTEMS), name="ck_economy_invoices_system"),
+        CheckConstraint(_in("state", ECONOMY_INVOICE_STATES), name="ck_economy_invoices_state"),
+        CheckConstraint("(state IN ('sending', 'uncertain')) = (number IS NULL)", name="ck_economy_invoices_number"),
+        Index("ix_economy_invoices_tenant_created_at", "tenant_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_economy_invoices_tenant_id_tenants"), nullable=False,
+    )
+    system: Mapped[str] = mapped_column(String(20), nullable=False)
+    basis_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    order_number: Mapped[str] = mapped_column(String(100), nullable=False)
+    state: Mapped[str] = mapped_column(String(15), nullable=False)
+    number: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_economy_invoices_created_by_users"), nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class EconomyEventDB(Base):
+    """The history of a connection: what was done, by whom and how it went.
+    Never a token or a secret."""
+
+    __tablename__ = "economy_events"
+
+    __table_args__ = (
+        CheckConstraint(_in("system", ECONOMY_SYSTEMS), name="ck_economy_events_system"),
+        Index("ix_economy_events_tenant_created_at", "tenant_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_economy_events_tenant_id_tenants"), nullable=False,
+    )
+    system: Mapped[str] = mapped_column(String(20), nullable=False)
+    action: Mapped[str] = mapped_column(String(30), nullable=False)
+    # Empty when it went well, else the error's code and the system's words.
+    error: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    detail: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_economy_events_created_by_users"), nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+
+
 SETUP_IMPORT_ENTITIES = ("parts", "customers", "machines")
 SETUP_IMPORT_SYSTEMS = ("pyramid", "winbas", "fortnox", "other")
 SETUP_IMPORT_STATUSES = ("done", "partly_undone", "undone")
@@ -3341,7 +3445,7 @@ SETUP_IMPORT_OUTCOMES = ("undone", "zeroed", "kept")
 
 
 class SetupImportRunDB(Base):
-    """One list read in on "Importera lagerdata": who, when, which file and
+    """One list read in on "Import och integrationer": who, when, which file and
     columns, what it did and what the stock was before and after. The file
     itself is not kept, only the rows the user chose to leave out."""
 

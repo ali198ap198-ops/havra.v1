@@ -269,6 +269,7 @@ type EventInput = {
 
 const EVENT_LABELS: Record<StockMovement["kind"], { label: string; tone: StockEvent["tone"] }> = {
   opening_balance: { label: "Ingående saldo", tone: "in" },
+  opening_reversal: { label: "Ingående saldo ångrat", tone: "out" },
   receipt: { label: "Inleverans", tone: "in" },
   withdrawal: { label: "Uttag", tone: "out" },
   return: { label: "Retur", tone: "in" },
@@ -282,7 +283,7 @@ const EVENT_LABELS: Record<StockMovement["kind"], { label: string; tone: StockEv
 // The rows of the ledger that were one thing to the person who did it: a
 // transfer is two rows, a withdrawal one per batch, a count one per line.
 function eventKey(row: StockMovement): string {
-  if (row.kind === "opening_balance") return `opening|${row.user_id ?? ""}|${row.created_at.slice(0, 13)}`;
+  if (row.kind === "opening_balance" || row.kind === "opening_reversal") return `${row.kind}|${row.user_id ?? ""}|${row.created_at.slice(0, 13)}`;
   const source =
     row.transfer_id ?? row.receipt_id ?? row.withdrawal_id ?? row.return_id ?? row.stock_count_id ??
     row.reconciliation_id ?? row.tracking_change_id ?? row.id;

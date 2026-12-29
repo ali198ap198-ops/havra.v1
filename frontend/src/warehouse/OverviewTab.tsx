@@ -162,7 +162,7 @@ function OverviewTab({
     { label: "Uttag till jobb", to: warehousePath("withdrawals"), icon: Wrench, show: can(role, "work_on_jobs") },
     { label: "Flytta varor", to: warehousePath("transfers"), icon: ArrowLeftRight, show: can(role, "move_stock") },
     { label: "Ny artikel", to: `${warehousePath("parts")}?ny=1`, icon: Plus, show: can(role, "manage_parts") },
-    { label: "Importera lagerdata", to: PATHS.setup, icon: FileUp, show: maySetUp(role) },
+    { label: "Importera från fil", to: PATHS.setup, icon: FileUp, show: maySetUp(role) },
   ];
   const visibleShortcuts = shortcuts.filter((item) => item.show);
 

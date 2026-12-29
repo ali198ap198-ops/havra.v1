@@ -93,7 +93,8 @@ export const AUDIT_FILTERS: ReadonlyArray<{ label: string; actions: readonly str
     label: "Pyramid",
     actions: ["integration.settings_changed", "integration.imported", "integration.exported"],
   },
-  { label: "Importera lagerdata", actions: ["setup_import.saved"] },
+  { label: "Import från fil", actions: ["setup_import.saved", "setup_import.undone"] },
+  { label: "Fortnox", actions: ["economy.connected", "economy.disconnected", "economy.invoice_sent"] },
   {
     label: "Inköp",
     actions: ["purchase_order.ordered", "purchase_order.cancelled", "purchase_order.closed"],
@@ -427,6 +428,17 @@ export function describeEntry(entry: AuditEntry): string {
         (Number(d.opening_balances) ? `, ${swedishNumber(d.opening_balances)} med startsaldo` : "") +
         (Number(d.new_customers) ? `, ${swedishNumber(d.new_customers)} nya kunder` : "")
       );
+    case "setup_import.undone":
+      return (
+        `Ångrade importen av ${SETUP_ENTITY_TEXT[String(d.entity)] ?? text(d.entity)} från fil (${text(d.file_name)})` +
+        (Number(d.kept) ? `, ${swedishNumber(d.kept)} behölls` : "")
+      );
+    case "economy.connected":
+      return `Anslöt Fortnox (${text(d.company)})`;
+    case "economy.disconnected":
+      return "Kopplade från Fortnox";
+    case "economy.invoice_sent":
+      return `Lämnade arbetsorder ${text(d.order_number)} till Fortnox som fakturautkast ${text(d.number)}`;
     case "integration.exported":
       return d.entity === "invoices"
         ? `Exporterade ${swedishNumber(d.orders)} fakturaunderlag till Pyramid (${text(d.file_name)})`
