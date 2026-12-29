@@ -98,7 +98,8 @@ export const GLOSSARY: readonly [term: string, meaning: string][] = [
   ["Servicebil", "Teknikerns bil. Nära kunder betalar en fast avgift per dag, längre bort betalar de per kilometer."],
 ];
 
-// Whether the welcome card has been put away, per user (email) and device.
+// Whether the introduction is over on this device, per user (email). The
+// server knows it for every device (is_new of GET /auth/me).
 const SEEN_KEY = "faltkoll.help.seen";
 
 export function helpSeen(storage: Pick<Storage, "getItem"> | undefined, who: string): boolean {

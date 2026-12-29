@@ -7,9 +7,10 @@ from datetime import datetime, timedelta, timezone
 import jwt
 import pytest
 
+from alembic import command
 from sqlalchemy import select
 
-from conftest import TestingSessionLocal
+from conftest import TestingSessionLocal, alembic_config, test_engine
 
 from app.core.config import settings
 from app.security import session_service as session_module
@@ -535,3 +536,44 @@ def test_technician_cannot_reset_passwords(client):
     )
 
     assert response.status_code == 403
+
+
+# -------------------------
+# New users
+# -------------------------
+
+def test_a_user_is_new_until_introduced_on_any_device(client):
+    make_tenant_user(email="ny@firma.se")
+    make_tenant_user(email="kollega@firma.se")
+    phone = bearer(login(client, "ny@firma.se").json()["access_token"])
+    assert client.get("/auth/me", headers=phone).json()["is_new"] is True
+
+    assert client.post("/auth/introduced", headers=phone).json()["is_new"] is False
+    with TestingSessionLocal() as db:
+        first = db.scalar(select(UserDB.introduced_at).where(UserDB.email == "ny@firma.se"))
+    assert client.post("/auth/introduced", headers=phone).status_code == 200
+    with TestingSessionLocal() as db:
+        assert db.scalar(select(UserDB.introduced_at).where(UserDB.email == "ny@firma.se")) == first
+
+    computer = bearer(login(client, "ny@firma.se").json()["access_token"])
+    assert client.get("/auth/me", headers=computer).json()["is_new"] is False
+    colleague = bearer(login(client, "kollega@firma.se").json()["access_token"])
+    assert client.get("/auth/me", headers=colleague).json()["is_new"] is True
+
+
+def test_introduced_needs_a_session(client):
+    assert client.post("/auth/introduced").status_code == 401
+
+
+def test_the_migration_greets_only_those_who_never_signed_in(client):
+    make_tenant_user(email="van@firma.se")
+    make_tenant_user(email="aldrig@firma.se")
+    assert login(client, "van@firma.se").status_code == 200
+    with test_engine.connect() as connection:
+        config = alembic_config(connection)
+        command.downgrade(config, "a4c8e2b6d0f3")
+        command.upgrade(config, "head")
+        connection.commit()
+    with TestingSessionLocal() as db:
+        new = {user.email: user.is_new for user in db.scalars(select(UserDB))}
+    assert new["van@firma.se"] is False and new["aldrig@firma.se"] is True

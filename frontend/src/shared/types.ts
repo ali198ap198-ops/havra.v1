@@ -615,6 +615,8 @@ export type WorkshopUserIdentity = {
 
 // GET /auth/me and /users: a signed-in or listed user.
 export type AppUser = {
+  // Only in /auth/me: not yet shown around the app (src/app/Introduction.tsx).
+  is_new?: boolean;
   id: string;
   email: string;
   role: UserRole;
