@@ -62,9 +62,16 @@ STATUS_ORDER = {"byt_snart": 0, "bevaka": 1, "ok": 2}
 MAX_POINTS = 5
 LIST_LIMIT = 8
 
-ERP_MISSING = ("Inget företagssaldo från affärssystemet är inläst ännu. Läs in en saldofil från Pyramid "
-               "eller Winbas under Affärssystem → Saldon för att jämföra. Avvikelserna nedan jämför "
-               "systemets saldo med senast räknade saldo.")
+
+
+def _erp_missing(role: str) -> str:
+    """Without a stock file from the ERP. Only the roles that can open
+    Pyramid are told to go there."""
+    how = ("Läs in en saldofil från Pyramid eller Winbas under Arbetsordrar → Pyramid → Importera för att jämföra."
+           if has_permission(role, Permission.MANAGE_INTEGRATIONS)
+           else "Kontoret kan läsa in en saldofil för att jämföra.")
+    return (f"Inget företagssaldo från affärssystemet är inläst ännu. {how} Avvikelserna nedan jämför "
+            "systemets saldo med senast räknade saldo.")
 
 
 def sees_prices(actor: WorkshopActor) -> bool:
@@ -80,7 +87,7 @@ def _hours(seconds: int) -> Decimal:
 # Lager och realtidsavvikelser
 # ---------------------------------------------------------------------------
 
-def _erp_status(db: Session, tenant_id: uuid.UUID, finance: bool = False) -> dict:
+def _erp_status(db: Session, tenant_id: uuid.UUID, role: str, finance: bool = False) -> dict:
     """Jämförelse mot senast inlästa saldofil från affärssystemet, om en
     finns; annars senaste artikelimport (som inte bär saldon)."""
     compared = integration_service.stock_comparison(db, tenant_id, finance)
@@ -102,7 +109,7 @@ def _erp_status(db: Session, tenant_id: uuid.UUID, finance: bool = False) -> dic
         .order_by(IntegrationRunDB.created_at.desc())
         .limit(1)
     )
-    return {"available": False, "last_parts_import": last, "note": ERP_MISSING}
+    return {"available": False, "last_parts_import": last, "note": _erp_missing(role)}
 
 
 def _count_diffs(db: Session, tenant_id: uuid.UUID) -> list[dict]:
@@ -245,7 +252,7 @@ def stock_deviations(db: Session, actor: WorkshopActor) -> dict:
     usage = _high_usage(db, tenant_id)
     shrink = _shrinkage(db, tenant_id)
     finance = sees_prices(actor)
-    erp = _erp_status(db, tenant_id, finance)
+    erp = _erp_status(db, tenant_id, actor.role, finance)
     items = []
     for part, location, quantity in negative:
         items.append({"kind": "negative", "text": f"{part.article_number} {part.name}: {number(quantity)} {part.unit} "

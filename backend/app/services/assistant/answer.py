@@ -16,7 +16,7 @@ from app.core.config import settings
 from app.services.ai_router.router import AIUnavailable, ai_router
 from app.services.assistant import briefing as briefing_service
 from app.services import assistant_ops
-from app.services.assistant import app_guide, foresee, proposals, stock_questions, tools
+from app.services.assistant import app_guide, foresee, precise, proposals, stock_questions, tools
 from app.services.assistant.facts import ToolResult
 from app.workshop.dependencies import WorkshopActor
 
@@ -131,10 +131,22 @@ def asks_about_the_app(db: Session, actor: WorkshopActor, question: str) -> tupl
     return app_guide.as_result(found, actor.role)
 
 
+def precise_answers(db: Session, actor: WorkshopActor, question: str) -> tuple[list[ToolResult], list[str]] | None:
+    """The exact answer when the question has one, unless it asks how
+    something is done or for something to be made."""
+    if app_guide.asks_how(question) or any(
+            re.search(wish, question, re.I) for wish in (WANTS_COUNT, WANTS_TEXT, WANTS_ORDER)):
+        return None
+    return precise.answers(db, actor, question)
+
+
 async def run_tools(db: Session, actor: WorkshopActor, question: str) -> tuple[list[ToolResult], list[str]]:
     """The tools the question is about that the caller may use, and a note
     for each the caller may not."""
     results, refused = [], []
+    exact = precise_answers(db, actor, question)
+    if exact is not None:
+        return exact
     asks_for_action = any(re.search(wish, question, re.I) for wish in (WANTS_COUNT, WANTS_TEXT, WANTS_ORDER))
     # "Finns den, eller ska någon använda den?" gets that part's answer, not
     # the state of the whole stock.
@@ -206,7 +218,8 @@ async def answer(db: Session, actor: WorkshopActor, question: str,
     follow_ups: list[str] = []
     refused: list[str] = []
     found_proposals: list[dict] = []
-    guide = asks_about_the_app(db, actor, question)
+    exact = precise_answers(db, actor, question) is not None
+    guide = None if exact else asks_about_the_app(db, actor, question)
     if guide is None and app_guide.asks_how(question) and not re.search(WANTS_TEXT, question, re.I):
         # How something is done, but not in the app as far as we know: the
         # manuals may have it, and a list of orders is no answer.
