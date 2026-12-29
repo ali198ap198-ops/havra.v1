@@ -1731,6 +1731,69 @@ class StockCountPreview(BaseModel):
     busy: int
 
 
+class RecommendedPart(BaseModel):
+    """A part that ought to be counted, and why (count_risk.py)."""
+
+    part_id: uuid.UUID
+    article_number: str
+    name: str
+    unit: str
+    stock: QuantityOut
+    locations: list[str]
+    risk: Literal["high", "medium", "low"]
+    reasons: list[str]
+    last_counted: datetime | None
+    # What the stock is worth, at the purchase or the sales price.
+    amount: Decimal | None
+    amount_basis: Literal["purchase", "sales"] | None
+    lines: int
+
+
+class RecommendedCount(BaseModel):
+    rows: list[RecommendedPart]
+    # How many there are; `rows` holds those at most risk.
+    total: int
+    # From the workshop's own counts; None without enough of them.
+    seconds_per_line: int | None
+    estimated_minutes: int | None
+
+
+class CountDifference(BaseModel):
+    """Counted lines and their differences; shortages and surpluses apart."""
+
+    id: str | None
+    label: str
+    lines: int
+    wrong: int
+    accuracy_percent: Decimal | None
+    short_value: Decimal
+    over_value: Decimal
+    net_value: Decimal
+    absolute_value: Decimal
+    # Differences in parts without a price: in no value.
+    without_price: int
+
+
+class CountAnalysis(BaseModel):
+    months_back: int
+    counts: int
+    lines: int
+    wrong: int
+    accuracy_percent: Decimal | None
+    short_value: Decimal
+    over_value: Decimal
+    net_value: Decimal
+    absolute_value: Decimal
+    without_price: int
+    recurring_parts: int
+    median_minutes: int | None
+    parts: list[CountDifference]
+    places: list[CountDifference]
+    sites: list[CountDifference]
+    reasons: list[CountDifference]
+    months: list[CountDifference]
+
+
 class StockCountEntryCreate(BaseModel):
     """What was counted of a line, or of a part found where the count did
     not expect it (part_id and location_id, and the lot for a part with

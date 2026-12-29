@@ -532,7 +532,18 @@
             "Tryck ”Skicka till granskning” när allt är räknat.",
             "Lagret ändras först när någon som inte har räknat godkänner."
           ],
-          "page": "/lager/inventering", "next": ["approve-count", "wrong-stock"]
+          "page": "/lager/inventering", "next": ["what-to-count", "approve-count", "wrong-stock"]
+        },
+        {
+          "id": "what-to-count", "can": ["count_stock"], "who": "Lagret, verkmästaren eller administratören gör det.",
+          "question": "Hur väljer appen vad som bör inventeras?",
+          "also": ["rekommenderad inventering", "riskbaserad inventering", "varför ska jag räkna just de artiklarna", "hur räknas risken ut"],
+          "steps": [
+            "Öppna Lager och ”Inventering”. Under ”Rekommenderad inventering” står artiklarna där saldot är mest osäkert.",
+            "Varje artikel har sin orsak, till exempel negativt saldo, tidigare rättningar eller att den aldrig har räknats.",
+            "Ta bort bocken på dem du inte vill räkna och starta. Räkningen granskas sedan som vanligt."
+          ],
+          "page": "/lager/inventering", "next": ["count", "approve-count"]
         },
         {
           "id": "approve-count", "can": ["approve_counts"], "who": "Verkmästaren eller administratören gör det, och aldrig den som själv har räknat.",
@@ -791,6 +802,29 @@
             "Tryck ”Markera fakturerad”, kontrollera belopp och kund och bekräfta. Då låses underlaget."
           ],
           "page": "/arbetsordrar", "next": ["correct-invoice", "cannot-invoice", "pyramid"]
+        },
+        {
+          "id": "deviations", "can": ["view_prices"], "who": "Kontoret, lagret, verkmästaren och administratören ser sidan.",
+          "question": "Hur hanterar jag en avvikelse?",
+          "also": ["vad är en avvikelse", "avvikelser", "missad debitering", "saknat material på en order", "vad betyder möjlig debitering", "rapportera avvikelse"],
+          "steps": [
+            "Öppna ”Avvikelser” i menyn. Det mest brådskande står överst.",
+            "Tryck på en avvikelse för att se underlaget, möjliga orsaker och vad du kan göra.",
+            "Saknas material på en order kan du lägga till det, eller välja varför det inte ska med.",
+            "Belopp under möjlig debitering är inte bekräftade. Kunden debiteras aldrig utan att någon lägger till raden."
+          ],
+          "page": "/avvikelser", "next": ["review", "wrong-stock"]
+        },
+        {
+          "id": "service-templates", "can": ["invoice"], "who": "Kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur gör jag en servicemall?",
+          "also": ["servicemallar", "mall för service", "standardservice", "kontrollpunkter", "fast pris på service"],
+          "steps": [
+            "Öppna Inställningar och ”Servicemallar”.",
+            "Skriv ett namn, välj materialet som brukar gå åt och lägg till kontrollpunkter.",
+            "Välj mallen när du skapar en arbetsorder. Teknikern ser då materialet och bockar av punkterna."
+          ],
+          "page": "/installningar/servicemallar", "next": ["new-order", "deviations"]
         },
         {
           "id": "correct-invoice", "can": ["invoice"], "who": "Kontoret, verkmästaren eller administratören gör det.",

@@ -25,6 +25,8 @@ import {
   withDraftMode,
   approvalConfirmation,
   countLocations,
+  countableMinutes,
+  percentText,
   countedBy,
   defaultCountName,
   draftProblem,
@@ -599,5 +601,20 @@ describe("the guided count", () => {
     assert.deepEqual(summary.counters, ["eva@x.se"]);
     assert.equal(summary.lastSaved, "2026-12-05T10:00:00Z");
     assert.match(approvalBlock(detail({ lines }), true), /^1 rad har en stor avvikelse/);
+  });
+});
+
+describe("the recommended count and the analysis", () => {
+  it("says a time only when the workshop's own pace is known", () => {
+    assert.equal(countableMinutes(null, [{ lines: 3 }]), null);
+    assert.equal(countableMinutes(40, []), null);
+    assert.equal(countableMinutes(40, [{ lines: 2 }, { lines: 4 }]), 4);
+    assert.equal(countableMinutes(5, [{ lines: 1 }]), 1);
+  });
+
+  it("writes accuracy in Swedish, and nothing counted as a dash", () => {
+    assert.equal(percentText("97.5").replace("\u00a0", " "), "97,5 %");
+    assert.equal(percentText("100.0"), "100 %");
+    assert.equal(percentText(null), "–");
   });
 });

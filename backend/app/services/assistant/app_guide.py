@@ -208,6 +208,7 @@ PAGE_NAMES = {
     "/lagg-upp": "Importera lagerdata", "/meddelanden": "Meddelanden", "/dokumentation": "Dokumentation", "/anvandare": "Användare",
     "/andringslogg": "Ändringslogg", "/installningar": "Inställningar", "/installningar/priser": "Priser och kampanjer",
     "/installningar/foretaget": "Företaget",
+    "/installningar/servicemallar": "Servicemallar", "/avvikelser": "Avvikelser",
 }
 
 

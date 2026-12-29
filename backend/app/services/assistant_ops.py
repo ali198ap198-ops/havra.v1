@@ -350,6 +350,14 @@ def today_points(db: Session, actor: WorkshopActor, stock: dict, fleet: list[dic
                            "detail": ", ".join(o.order_number for o in submitted[:5]) + ".",
                            "question": "Vilka jobb väntar på granskning och fakturering?",
                            "source": tools.order_source(submitted[0])})
+        # stock_deviations har redan letat efter avvikelserna.
+        possible = deviations.money(db, actor.tenant_id)["possible_amount"] if tools.sees_finance(actor) else 0
+        if possible:
+            points.append({"key": "unbilled", "severity": "high",
+                           "title": "Material kan sakna debitering",
+                           "detail": f"Möjligt värde {kronor(possible)} exkl. moms. Kontrollera innan ordrarna faktureras.",
+                           "question": "Vilka ordrar riskerar att sakna debiterat material?",
+                           "source": Source("page", "/avvikelser", "Avvikelser")})
         queue = tools.billing_queue(db, actor)
         if queue:
             total = sum((basis["net_amount"] for _, basis in queue), Decimal("0"))

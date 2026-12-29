@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Download } from "lucide-react";
 import { useApiClient } from "../api/query";
 import DownloadButton from "../shared/DownloadButton";
+import CountAnalysis from "./CountAnalysis";
 import ShrinkageSection from "./ShrinkageSection";
 import { REPORT_FORMATS } from "../shared/download";
 import { todayIso } from "../shared/lots";
@@ -78,6 +79,7 @@ function WarehouseReports() {
       <ShrinkageSection from={from} to={to} />
 
       </div>
+      <CountAnalysis />
       <div className="wh-report">
       <h2>Artiklar som inte används</h2>
       <p className="part-picker-hint">Artiklar i lager som ingen har tagit ut på länge, störst lagervärde först.</p>

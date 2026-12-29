@@ -16,7 +16,7 @@ from app.core.config import settings
 from app.services.ai_router.router import AIUnavailable, ai_router
 from app.services.assistant import briefing as briefing_service
 from app.services import assistant_ops
-from app.services.assistant import app_guide, foresee, precise, proposals, stock_questions, tools
+from app.services.assistant import app_guide, foresee, precise, proposals, risk_questions, stock_questions, tools
 from app.services.assistant.facts import ToolResult
 from app.workshop.dependencies import WorkshopActor
 
@@ -137,7 +137,8 @@ def precise_answers(db: Session, actor: WorkshopActor, question: str) -> tuple[l
     if app_guide.asks_how(question) or any(
             re.search(wish, question, re.I) for wish in (WANTS_COUNT, WANTS_TEXT, WANTS_ORDER)):
         return None
-    return precise.answers(db, actor, question)
+    # What is at risk goes first: "riskerar att bli försenade" is not what is late.
+    return risk_questions.answers(db, actor, question) or precise.answers(db, actor, question)
 
 
 async def run_tools(db: Session, actor: WorkshopActor, question: str) -> tuple[list[ToolResult], list[str]]:

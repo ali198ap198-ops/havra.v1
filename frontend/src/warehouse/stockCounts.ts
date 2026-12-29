@@ -52,6 +52,18 @@ export function defaultCountName(kind: StockCountKind, today: string): string {
   return `${prefix} ${today}`;
 }
 
+/** How long the chosen lines take at the workshop's own pace, in whole
+ * minutes; null when the pace is not known. */
+export function countableMinutes(secondsPerLine: number | null, rows: { lines: number }[]): number | null {
+  if (secondsPerLine === null || rows.length === 0) return null;
+  return Math.max(1, Math.round((secondsPerLine * rows.reduce((sum, row) => sum + row.lines, 0)) / 60));
+}
+
+/** "97,5 %"; a dash when nothing was counted. */
+export function percentText(value: string | null): string {
+  return value === null ? "–" : `${Number(value).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} %`;
+}
+
 /** "4 av 10 räknade". */
 export function progressText(count: Pick<StockCountSummary, "line_count" | "counted_count">): string {
   return `${count.counted_count} av ${count.line_count} räknade`;

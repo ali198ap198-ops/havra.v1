@@ -16,7 +16,7 @@ from test_workshop_wishes import new_shop
 
 
 # Decimal fields of the answers that are not money.
-NOT_MONEY = {"quantity", "billed_hours", "hours", "expected_hours", "distance_km", "callout_radius_km"}
+NOT_MONEY = {"quantity", "accuracy_percent", "billed_hours", "hours", "expected_hours", "distance_km", "callout_radius_km"}
 
 
 def money_in(value, path=""):

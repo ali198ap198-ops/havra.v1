@@ -1,5 +1,6 @@
 import uuid
 
+from datetime import timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -7,9 +8,10 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.security.permissions import Permission, has_permission
-from app.workshop import reports, schemas
+from app.workshop import count_risk, reports, schemas
+from app.workshop.common import now
 from app.workshop.downloads import attachment
-from app.workshop.dependencies import WorkshopActor, count_approver, stock_counter, viewer
+from app.workshop.dependencies import WorkshopActor, count_approver, price_viewer, stock_counter, viewer
 from app.workshop.price_access import WorkshopRoute
 from app.workshop.stock_count_service import stock_count_service
 
@@ -77,6 +79,25 @@ def preview_count(
 ):
     """How many lines a count would have, before it is started."""
     return stock_count_service.preview(db, actor.tenant_id, kind, location_id, parts)
+
+
+@router.get("/recommended", response_model=schemas.RecommendedCount)
+def get_recommended_count(
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(stock_counter),
+):
+    """The parts that ought to be counted now, and why. Nothing is started."""
+    return count_risk.recommended(db, actor.tenant_id, prices=has_permission(actor.role, Permission.VIEW_PRICES))
+
+
+@router.get("/analysis", response_model=schemas.CountAnalysis)
+def get_count_analysis(
+    months: int = Query(default=12, ge=1, le=60),
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(price_viewer),
+):
+    """What the approved counts of the last months found."""
+    return {"months_back": months, **count_risk.analysis(db, actor.tenant_id, now() - timedelta(days=round(months * 30.44)))}
 
 
 @router.get("/{count_id}", response_model=schemas.StockCountDetail)

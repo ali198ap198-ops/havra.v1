@@ -49,6 +49,7 @@ function mayOpen(role: UserRole, page: string): boolean {
   if (page.startsWith(PATHS.warehouse)) return warehouseTab(page.split("/")[2]) !== null;
   if (page === PATHS.settings) return true;
   if (page === PATHS.prices) return can(role, "invoice");
+  if (page === PATHS.serviceTemplates) return can(role, "invoice");
   if (page === PATHS.company) return can(role, "manage_company");
   const view = (Object.keys(OFFICE_PATHS) as OfficeView[]).find((each) => OFFICE_PATHS[each] === page);
   return view ? mayOpenOfficeView(role, view) : navigationFor(role).some((item) => item.path === page);

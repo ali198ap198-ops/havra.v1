@@ -30,6 +30,8 @@ MONEY_FIELDS = frozenset({
     "labor_amount", "parts_amount", "charges_amount", "net_amount", "vat_amount", "total_amount",
     "gross_amount", "discount_amount", "expected_amount", "basis",
     # Deviations: what missing material may be worth, was added and invoiced.
+    # The count analysis: what was missing and over, and what that adds up to.
+    "short_value", "over_value", "net_value", "absolute_value",
     "confirmed_amount", "possible_amount", "added_amount", "invoiced_amount",
 })
 

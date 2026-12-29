@@ -95,7 +95,7 @@ def before_handover(db: Session, actor: WorkshopActor, work_order_id: uuid.UUID,
 # Reading
 # -------------------------
 
-def _visible(role: str) -> list:
+def visible(role: str) -> list:
     """What the role may see: what customers pay is for whoever invoices,
     prices for whoever sees them, and a blind count's differences for
     whoever approves counts."""
@@ -122,7 +122,7 @@ def current(db: Session, actor: WorkshopActor) -> list[DeviationDB]:
     """What has to be dealt with now, as the page lists it, the most
     severe first."""
     return list(db.scalars(
-        select(DeviationDB).where(DeviationDB.tenant_id == actor.tenant_id, *VIEWS["todo"], *_visible(actor.role))
+        select(DeviationDB).where(DeviationDB.tenant_id == actor.tenant_id, *VIEWS["todo"], *visible(actor.role))
         .order_by(_SEVERITY_ORDER, DeviationDB.amount.desc().nulls_last(), DeviationDB.detected_at, DeviationDB.key)
     ))
 
@@ -189,7 +189,7 @@ def _people(db: Session, ids) -> dict[uuid.UUID, str]:
 def listed(db: Session, actor: WorkshopActor, *, view: str = "todo", group: str | None = None,
            severity: str | None = None, search: str | None = None, work_order_id: uuid.UUID | None = None,
            part_id: uuid.UUID | None = None, mine: bool = False, limit: int = 100, offset: int = 0) -> dict:
-    base = [DeviationDB.tenant_id == actor.tenant_id, *_visible(actor.role)]
+    base = [DeviationDB.tenant_id == actor.tenant_id, *visible(actor.role)]
     if work_order_id is not None:
         base.append(DeviationDB.work_order_id == work_order_id)
     if part_id is not None:
@@ -237,7 +237,7 @@ def listed(db: Session, actor: WorkshopActor, *, view: str = "todo", group: str 
 
 def _get(db: Session, actor: WorkshopActor, deviation_id: uuid.UUID, lock: bool = False) -> DeviationDB:
     query = select(DeviationDB).where(DeviationDB.id == deviation_id, DeviationDB.tenant_id == actor.tenant_id,
-                                      *_visible(actor.role))
+                                      *visible(actor.role))
     row = db.scalar(query.with_for_update() if lock else query)
     if row is None:
         raise not_found("Deviation")

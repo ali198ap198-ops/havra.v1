@@ -476,7 +476,59 @@ export type StockCountCreate = {
   location_id: string | null;
   // Rolling counts only: how many parts.
   parts?: number | null;
+  // Only these parts, e.g. the recommended ones.
+  part_ids?: string[] | null;
   notes?: string | null;
+};
+
+export type CountRisk = "high" | "medium" | "low";
+
+// GET /workshop/stock-counts/recommended: what ought to be counted, and why.
+export type RecommendedPart = {
+  part_id: string;
+  article_number: string;
+  name: string;
+  unit: string;
+  stock: number;
+  locations: string[];
+  risk: CountRisk;
+  reasons: string[];
+  last_counted: string | null;
+  // At the purchase price, or the sales price for a part without one.
+  amount: string | null;
+  amount_basis: "purchase" | "sales" | null;
+  lines: number;
+};
+export type RecommendedCount = {
+  rows: RecommendedPart[];
+  total: number;
+  // From the workshop's own counts; null without enough of them.
+  seconds_per_line: number | null;
+  estimated_minutes: number | null;
+};
+
+// GET /workshop/stock-counts/analysis: shortages and surpluses apart.
+export type CountFigures = {
+  lines: number;
+  wrong: number;
+  accuracy_percent: string | null;
+  short_value: string;
+  over_value: string;
+  net_value: string;
+  absolute_value: string;
+  without_price: number;
+};
+export type CountDifference = CountFigures & { id: string | null; label: string };
+export type CountAnalysis = CountFigures & {
+  months_back: number;
+  counts: number;
+  recurring_parts: number;
+  median_minutes: number | null;
+  parts: CountDifference[];
+  places: CountDifference[];
+  sites: CountDifference[];
+  reasons: CountDifference[];
+  months: CountDifference[];
 };
 
 // What was counted: of a line, or of a part found where the count did not
