@@ -560,7 +560,7 @@ def test_registering_unknown_goods_also_counts_as_counting(shop):
     })
     assert unknown.status_code == 201
     done(as_, counted, "unknowns/{}/resolve".format(unknown.json()["id"]), who="lager",
-         body={"resolution": "dismissed"})
+         body={"resolution": "dismissed", "comment": "Skräp"})
     done(as_, counted, "submit", who="lager")
 
     assert act(as_, counted, "approve", who="admin").status_code == 409
@@ -692,7 +692,7 @@ def test_unknown_goods_are_linked_to_a_part_or_dismissed_before_approval(shop):
 
     linked = done(as_, counted, f"unknowns/{hose['id']}/resolve",
                   body={"resolution": "linked", "part_id": later["id"], "comment": "Ny artikel"})
-    done(as_, counted, f"unknowns/{junk['id']}/resolve", body={"resolution": "dismissed"})
+    done(as_, counted, f"unknowns/{junk['id']}/resolve", body={"resolution": "dismissed", "comment": "Skräp"})
     assert (linked["resolution"], linked["resolved_by"], linked["resolution_comment"]) == (
         "linked", str(users["admin"]), "Ny artikel",
     )
@@ -701,7 +701,7 @@ def test_unknown_goods_are_linked_to_a_part_or_dismissed_before_approval(shop):
     # Counted by the one who found the goods, so the approver still may approve.
     assert line["entries"][0]["user_id"] == str(users["lager"])
     assert act(as_, counted, f"unknowns/{junk['id']}/resolve",
-               body={"resolution": "dismissed"}).status_code == 409
+               body={"resolution": "dismissed", "comment": "Skräp"}).status_code == 409
 
     done(as_, counted, "approve")
     assert (balance(as_, known, warehouse), balance(as_, later, warehouse)) == (Decimal("1"), Decimal("3"))
@@ -874,7 +874,7 @@ def test_everyone_in_a_count_is_named_in_the_user_directory(shop, client):
     assert unknown.status_code == 201, unknown.text
     done(as_, counted, "submit", who="lager")
     done(as_extra, counted, f"unknowns/{unknown.json()['id']}/resolve", who="approver",
-         body={"resolution": "dismissed"})
+         body={"resolution": "dismissed", "comment": "Skräp"})
     done(as_extra, counted, "approve", who="approver")
     other = started(as_)
     done(as_extra, other, "cancel", who="canceller")
@@ -1015,3 +1015,85 @@ def test_the_downgrade_refuses_while_a_count_is_open(shop):
 
     with TestingSessionLocal() as db:
         assert db.execute(text("SELECT count(*) FROM stock_counts")).scalar() == 1
+
+
+# -------------------------
+# Before the start, and large differences
+# -------------------------
+
+def test_the_preview_says_what_a_count_would_have(shop):
+    _, _, as_ = shop
+    warehouse = default_location(as_)
+    new_part(as_, stock=1)
+    new_part(as_, stock=2)
+
+    def preview(who="lager", **params):
+        return as_(who).get("/workshop/stock-counts/preview", params={"kind": "full", **params})
+
+    assert preview().json() == {"lines": 2, "parts": 2, "locations": 1, "busy": 0}
+    assert preview(kind="rolling", parts=1).json()["lines"] == 1
+    assert preview(kind="flagged").json()["lines"] == 0
+    assert preview(location_id=str(uuid.uuid4())).status_code == 404
+    assert preview(who="tech").status_code == 403
+
+    counted = started(as_, place=warehouse)
+    assert len(counted["lines"]) == 2
+    # What is being counted already is left out, and the preview says so.
+    assert preview().json() == {"lines": 0, "parts": 0, "locations": 0, "busy": 2}
+
+
+def test_a_large_difference_needs_a_reason_before_approval(shop):
+    _, _, as_ = shop
+    warehouse = default_location(as_)
+    many = new_part(as_, stock=20)
+    few = new_part(as_, stock=20)
+    counted = started(as_)
+    lines = {line["part_id"]: line for line in counted["lines"]}
+    # Without a purchase price ten units are much, nine are not.
+    entered(as_, counted, [on_line(lines[many["id"]], 10), on_line(lines[few["id"]], 11)])
+    done(as_, counted, "submit", who="lager")
+
+    seen = {line["part_id"]: line["needs_reason"] for line in detail(as_, counted, "admin")["lines"]}
+    assert seen == {many["id"]: True, few["id"]: False}
+    refused = act(as_, counted, "approve")
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "1 lines have a large difference and need a reason or a recount"
+    assert balance(as_, many, warehouse) == Decimal("20")
+
+    line = as_("admin").patch(
+        f"/workshop/stock-counts/{counted['id']}/lines/{lines[many['id']]['id']}", json={"reason": "shrinkage"},
+    ).json()
+    assert line["needs_reason"] is False
+    done(as_, counted, "approve")
+    assert balance(as_, many, warehouse) == Decimal("10")
+
+
+def test_a_recount_explains_a_large_difference(shop):
+    _, _, as_ = shop
+    warehouse = default_location(as_)
+    dear = new_part(as_, stock=2, purchase_price="600.00")
+    counted = started(as_)
+    line = counted["lines"][0]
+    entered(as_, counted, [on_line(line, 1)])
+    done(as_, counted, "submit", who="lager")
+    # 600 kr is much, though it is one unit.
+    assert act(as_, counted, "approve").status_code == 409
+
+    done(as_, counted, "recount", body={"line_ids": [line["id"]]})
+    entered(as_, counted, [on_line(line, 1)])
+    done(as_, counted, "submit", who="lager")
+    done(as_, counted, "approve")
+    assert balance(as_, dear, warehouse) == Decimal("1")
+
+
+def test_goods_are_dismissed_with_a_reason(shop):
+    _, _, as_ = shop
+    new_part(as_, stock=1)
+    counted = started(as_)
+    hose = as_("lager").post(f"/workshop/stock-counts/{counted['id']}/unknowns", json={
+        "location_id": default_location(as_)["id"], "description": "Slang", "quantity": 1,
+    }).json()
+    path = f"unknowns/{hose['id']}/resolve"
+    assert act(as_, counted, path, body={"resolution": "dismissed"}).status_code == 422
+    assert act(as_, counted, path, body={"resolution": "dismissed", "comment": "  "}).status_code == 422
+    assert done(as_, counted, path, body={"resolution": "dismissed", "comment": "Kundens egen"})["resolution_comment"] == "Kundens egen"

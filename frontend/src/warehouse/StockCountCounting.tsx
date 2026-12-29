@@ -8,9 +8,11 @@ import {
   useState,
   type FormEvent,
   type KeyboardEvent,
+  type RefObject,
 } from "react";
-import { Camera, Minus, Plus } from "lucide-react";
+import { Camera, Circle, CircleAlert, CircleCheck, MapPin, Minus, Plus, SkipForward } from "lucide-react";
 import type {
+  CountReason,
   Part,
   StockCountDetail,
   StockCountEntryCreate,
@@ -29,9 +31,12 @@ import { scanFeedback } from "../shared/scanFeedback";
 import { personName } from "../shared/utils";
 import {
   COUNT_FILTER_LABELS,
+  COUNT_REASON_LABELS,
   COUNT_SORT_LABELS,
+  countersByPlace,
+  lineStatus,
+  nextUncounted,
   countLocations,
-  countedProgress,
   deviationNote,
   draftFor,
   draftMode,
@@ -74,6 +79,8 @@ type Props = {
   /** The counter hides the expected stock while counting (blind). */
   hideExpected: boolean;
   onHideExpectedChange: (hide: boolean) => void;
+  /** Why a line just counted differs from the stock. */
+  onReason: (lineId: string, reason: CountReason) => Promise<void>;
   busy: boolean;
   /** The counter: to see when someone else counted the same line. */
   userId: string;
@@ -96,14 +103,20 @@ type ScanMessage = {
 // with a Bluetooth scanner, after the first Enter) gets the focus.
 const finePointer = () => typeof window !== "undefined" && window.matchMedia?.("(pointer: fine)").matches === true;
 
+// Read in event handlers only.
+const now = () => Date.now();
+
+// What was saved last, shown until the next save.
+type Receipt = { lineId: string; at: number };
+
 /**
- * Counting, made for the floor: scan (or tap) a part, type the number,
- * Enter saves the line and the scanner field is ready for the next. The
- * list is in the order you walk the shelves, with a progress bar and
- * filters for what is left. A part already counted adds by default (a
- * second box found further on) and can replace the total instead. "0 st
- * (Tom hylla)" saves an empty bin with one tap. Saved lines that differ
- * noticeably from the stock ask, right on the line, for a second look.
+ * Counting, made for the floor. One article at a time, large: where it is,
+ * what it is and the number. Scan or tap an article, type the number and
+ * press Enter: the line is saved, a receipt says what and where, and the
+ * next one is up. The list beside it shows what is left, in the order you
+ * walk the shelves. A part already counted adds by default (a second box
+ * found further on) and can replace the total instead. A line that differs
+ * noticeably asks for a second look, and a large difference for a reason.
  */
 function StockCountCounting({
   count,
@@ -115,6 +128,7 @@ function StockCountCounting({
   onUnknown,
   hideExpected,
   onHideExpectedChange,
+  onReason,
   busy,
   userId,
 }: Props) {
@@ -145,8 +159,9 @@ function StockCountCounting({
   const [filter, setFilter] = useState<CountFilter>("all");
   // Lines worked on since the filter was picked stay in view.
   const [keep, setKeep] = useState<ReadonlySet<string>>(new Set());
-  // Lines saved here, whose deviation is shown until answered.
-  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
+  // The receipt of the last save, and whether its deviation is answered.
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [accepted, setAccepted] = useState("");
   // The order of the list; deviations are unknown while counting blind.
   const [sortChoice, setSortChoice] = useState<CountSort>("shelf");
   const sort: CountSort = blind && sortChoice === "deviation" ? "shelf" : sortChoice;
@@ -158,8 +173,8 @@ function StockCountCounting({
   const quickSending = useRef(new Map<string, number>());
   const quickBusy = useRef(false);
   const groups = groupByPlace(shown);
+  const people = useMemo(() => countersByPlace(count.lines, userId, personName), [count.lines, userId]);
   const counts = filterCounts(count);
-  const progress = countedProgress(count);
 
   const [error, setError] = useState("");
   const [scanText, setScanText] = useState("");
@@ -173,7 +188,10 @@ function StockCountCounting({
   // A code nothing matched: offered as an unknown article.
   const [unknownPreset, setUnknownPreset] = useState<{ code: string; at: number } | null>(null);
   const scanRef = useRef<HTMLInputElement>(null);
-  const inputs = useRef(new Map<string, HTMLInputElement>());
+  const amountRef = useRef<HTMLInputElement>(null);
+  // Whether the line was picked by a scan: then the next one is too, and
+  // the scanner field gets the focus back.
+  const byScan = useRef(false);
   const [focusRequest, setFocusRequest] = useState<{ lineId: string; at: number } | null>(null);
   // Keys typed into an amount field, to tell a scanner's burst from a person.
   const wedge = useRef({ state: EMPTY_WEDGE, before: "" });
@@ -186,12 +204,26 @@ function StockCountCounting({
   // with the number selected, so the count can be typed straight away.
   useEffect(() => {
     if (!focusRequest) return;
-    const input = inputs.current.get(focusRequest.lineId);
+    const input = amountRef.current;
     if (!input) return;
-    input.focus();
+    input.focus({ preventScroll: true });
     input.select();
-    input.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    input.closest(".count-focus")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
   }, [focusRequest]);
+
+  // The line on the card: the one picked, else the next one left to count.
+  const current = count.lines.find((line) => line.id === activeLine) ?? nextUncounted(count.lines, receipt?.lineId);
+
+  // On to the line after `done`: typed by hand, its number is next;
+  // scanning, the scanner field is.
+  function moveOn(done: StockCountLine) {
+    const next = nextUncounted(count.lines, done.id);
+    setActiveLine(next?.id ?? "");
+    if (next) setChosen(next.location_id);
+    if (byScan.current || !next) focusScan();
+    else setFocusRequest({ lineId: next.id, at: now() });
+    byScan.current = false;
+  }
 
   function focusScan() {
     scanRef.current?.focus();
@@ -212,7 +244,7 @@ function StockCountCounting({
     remember(line.id);
     if (amount !== undefined) onDraftsChange(addToDraft(base, line, amount));
     else if (base !== drafts) onDraftsChange(base);
-    setFocusRequest({ lineId: line.id, at: Date.now() });
+    setFocusRequest({ lineId: line.id, at: now() });
   }
 
   function handleScan(code: string, base: CountDrafts = drafts) {
@@ -221,12 +253,13 @@ function StockCountCounting({
     const partOf = (id: string) => parts.find((part) => part.id === id);
     setScanText("");
     setError("");
+    byScan.current = true;
     if (base !== drafts) onDraftsChange(base);
     switch (result.kind) {
       case "place":
         scanFeedback(true);
         setChosen(result.locationId);
-        setActiveLine("");
+        setActiveLine(nextUncounted(count.lines.filter((line) => line.location_id === result.locationId))?.id ?? "");
         setScanMessage({ text: `Räknar nu ${placeName(result.locationId)}.`, ok: true });
         focusScan();
         return;
@@ -270,7 +303,7 @@ function StockCountCounting({
         scanFeedback(false);
         const part = partOf(result.partId);
         const hereInstead = () => {
-          if (part) setFoundPreset({ part, at: Date.now() });
+          if (part) setFoundPreset({ part, at: now() });
           setExtra("found");
         };
         const there =
@@ -306,7 +339,7 @@ function StockCountCounting({
       action: {
         label: "Logga som okänd artikel",
         run: () => {
-          setUnknownPreset({ code: trimmed, at: Date.now() });
+          setUnknownPreset({ code: trimmed, at: now() });
           setExtra("unknown");
           setScanMessage(null);
         },
@@ -407,19 +440,14 @@ function StockCountCounting({
       return;
     }
     if (busy) return;
-    const total = totalWithPending(line, pendingFromDrafts(drafts, [line]));
     setError("");
     try {
       await onSave([entry]);
       scanFeedback(true);
-      setChecked((current) => new Set(current).add(line.id));
       remember(line.id);
-      setScanMessage({
-        text: `Sparat: ${line.article_number} ${line.part_name}, totalt ${formatQuantity(total, line.unit)}.`,
-        ok: true,
-      });
-      setActiveLine("");
-      focusScan();
+      setReceipt({ lineId: line.id, at: now() });
+      setScanMessage(null);
+      moveOn(line);
     } catch (err) {
       scanFeedback(false);
       setError(workshopErrorMessage(err, "Kunde inte spara raden."));
@@ -432,10 +460,10 @@ function StockCountCounting({
     try {
       await onSave([{ line_id: line.id, quantity: 0 }]);
       scanFeedback(true);
-      setChecked((current) => new Set(current).add(line.id));
       remember(line.id);
-      setScanMessage({ text: `Sparat: ${line.article_number} – tom hylla (0 ${line.unit}).`, ok: true });
-      if (finePointer()) focusScan();
+      setReceipt({ lineId: line.id, at: now() });
+      setScanMessage(null);
+      moveOn(line);
     } catch (err) {
       scanFeedback(false);
       setError(workshopErrorMessage(err, "Kunde inte spara raden."));
@@ -448,7 +476,6 @@ function StockCountCounting({
     try {
       await onSave(toSave);
       scanFeedback(true);
-      setChecked((current) => new Set([...current, ...toSave.flatMap((entry) => ("line_id" in entry ? [entry.line_id] : []))]));
       setScanMessage({ text: `Sparat: ${toSave.length} ${toSave.length === 1 ? "rad" : "rader"}.`, ok: true });
     } catch (err) {
       setError(workshopErrorMessage(err, "Kunde inte spara räkningen."));
@@ -486,478 +513,599 @@ function StockCountCounting({
     }
   }
 
+  const receiptLine = receipt ? count.lines.find((line) => line.id === receipt.lineId) : undefined;
+  const others = current ? otherCounters(current, userId, personName) : [];
+
   return (
-    <div className="panel-card count-panel">
-      <div className="count-progress" aria-live="polite">
-        <div className="count-progress-text">
-          <h2>Räkna</h2>
-          <strong>{progress.text}</strong>
-        </div>
-        <div
-          className="count-meter"
-          role="progressbar"
-          aria-label="Räknade rader"
-          aria-valuemin={0}
-          aria-valuemax={count.line_count}
-          aria-valuenow={count.counted_count}
+    <div className="count-panel">
+      <div className="count-work">
+        <form
+          className="count-scan"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (scanText.trim()) handleScan(scanText);
+          }}
         >
-          <span style={{ width: `${Math.round(progress.share * 100)}%` }} />
-        </div>
-      </div>
-      <div className="count-chips" role="group" aria-label="Visa">
-        {FILTERS.map((item) => (
-          <button
-            key={item}
-            type="button"
-            className={`count-chip ${filter === item ? "selected" : ""}`}
-            aria-pressed={filter === item}
-            onClick={() => pickFilter(item)}
-          >
-            {COUNT_FILTER_LABELS[item]} <span>{counts[item]}</span>
+          <label>
+            Skanna hylla eller artikel
+            <input
+              ref={scanRef}
+              className="panel-select"
+              value={scanText}
+              placeholder="Skanna eller skriv koden"
+              autoComplete="off"
+              enterKeyHint="go"
+              onChange={(event) => setScanText(event.target.value)}
+            />
+          </label>
+          <button type="button" className="button secondary" onClick={() => setCamera(true)} disabled={busy}>
+            <Camera size={18} aria-hidden="true" /> <span>Kamera</span>
           </button>
-        ))}
-      </div>
+        </form>
+        {scanMessage && (
+          <div className={`${scanMessage.ok ? "workshop-success" : "workshop-warning"} count-scan-message`} role="status">
+            <span>{scanMessage.text}</span>
+            {(scanMessage.action || scanMessage.second) && (
+              <span className="count-scan-actions">
+                {scanMessage.action && (
+                  <button type="button" onClick={scanMessage.action.run} disabled={busy}>
+                    {scanMessage.action.label}
+                  </button>
+                )}
+                {scanMessage.second && (
+                  <button type="button" onClick={scanMessage.second.run} disabled={busy}>
+                    {scanMessage.second.label}
+                  </button>
+                )}
+              </span>
+            )}
+          </div>
+        )}
+        {error && <div className="document-error">{error}</div>}
+        {camera && (
+          <Suspense fallback={null}>
+            <BarcodeScanner
+              onCode={(code) => {
+                setCamera(false);
+                handleScan(code);
+              }}
+              onClose={() => setCamera(false)}
+            />
+          </Suspense>
+        )}
 
-      <form
-        className="count-scan"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (scanText.trim()) handleScan(scanText);
-        }}
-      >
-        <label>
-          Skanna hylla eller artikel
-          <input
-            ref={scanRef}
-            className="panel-select"
-            value={scanText}
-            placeholder="Hyllkod, streckkod eller artikelnummer"
-            autoComplete="off"
-            enterKeyHint="go"
-            onChange={(event) => setScanText(event.target.value)}
-          />
-        </label>
-        <button type="button" className="button secondary" onClick={() => setCamera(true)} disabled={busy}>
-          <Camera size={18} /> Kamera
-        </button>
-      </form>
-      {scanMessage && (
-        <div className={`${scanMessage.ok ? "workshop-success" : "workshop-warning"} workshop-form-message count-scan-message`} role="status">
-          <span>{scanMessage.text}</span>
-          {(scanMessage.action || scanMessage.second) && (
-            <span className="count-scan-actions">
-              {scanMessage.action && (
-                <button type="button" onClick={scanMessage.action.run} disabled={busy}>
-                  {scanMessage.action.label}
-                </button>
-              )}
-              {scanMessage.second && (
-                <button type="button" onClick={scanMessage.second.run} disabled={busy}>
-                  {scanMessage.second.label}
-                </button>
-              )}
-            </span>
-          )}
-        </div>
-      )}
-      {error && <div className="document-error workshop-form-message">{error}</div>}
-      {camera && (
-        <Suspense fallback={null}>
-          <BarcodeScanner
-            onCode={(code) => {
-              setCamera(false);
-              handleScan(code);
+        {current ? (
+          <CountCard
+            line={current}
+            placeName={placeName(current.location_id)}
+            others={others}
+            showExpected={!blind}
+            draft={drafts[current.id]}
+            mode={draftMode(drafts, current.id)}
+            problem={draftProblem(drafts, current)}
+            total={totalWithPending(current, pending)}
+            hasPending={pending[current.id] !== undefined}
+            busy={busy}
+            inputRef={amountRef}
+            onText={(text) => {
+              const next = { ...drafts };
+              const value = draftFor(draftMode(drafts, current.id), text);
+              if (value === "") delete next[current.id];
+              else next[current.id] = value;
+              onDraftsChange(next);
             }}
-            onClose={() => setCamera(false)}
+            onKey={(event) => onAmountKey(current, event)}
+            onStep={(step) => {
+              setActiveLine(current.id);
+              onDraftsChange(stepDraft(drafts, current, step));
+            }}
+            onMode={(mode) => {
+              onDraftsChange(withDraftMode(drafts, current, mode));
+              setFocusRequest({ lineId: current.id, at: now() });
+            }}
+            onEmpty={() => void saveEmpty(current)}
+            onSave={() => void saveLine(current)}
+            onSkip={() => moveOn(current)}
           />
-        </Suspense>
-      )}
+        ) : (
+          <div className="count-focus done">
+            <CircleCheck size={22} aria-hidden="true" />
+            <div>
+              <strong>Allt är räknat</strong>
+              <p>Hittar du fler varor kan du skanna dem ändå. Annars skickar du inventeringen till granskning.</p>
+            </div>
+          </div>
+        )}
 
-      <div className="count-toolbar">
-        <label>
-          Plats
-          <select
-            className="panel-select"
-            value={placeId}
-            onChange={(event) => {
-              setChosen(event.target.value);
-              document.getElementById(`count-place-${event.target.value}`)?.scrollIntoView?.({ block: "start" });
+        {receipt && receiptLine && (
+          <ReceiptCard
+            key={`${receipt.lineId}-${receipt.at}`}
+            line={receiptLine}
+            placeName={placeName(receiptLine.location_id)}
+            at={receipt.at}
+            note={accepted === `${receipt.lineId}-${receipt.at}` ? "" : deviationNote(receiptLine, blind)}
+            busy={busy}
+            onOk={() => {
+              setAccepted(`${receipt.lineId}-${receipt.at}`);
+              focusScan();
             }}
+            onRecount={() => {
+              setAccepted(`${receipt.lineId}-${receipt.at}`);
+              activate(receiptLine, withDraftMode(drafts, receiptLine, "replace"));
+              setScanMessage({
+                text: `${receiptLine.article_number}: räkna igen och skriv hur många som finns totalt.`,
+                ok: true,
+              });
+            }}
+            onReason={(reason) => onReason(receiptLine.id, reason)}
+          />
+        )}
+
+        <div className="count-extra-buttons">
+          <button
+            type="button"
+            className={`button secondary ${extra === "found" ? "selected" : ""}`}
+            aria-expanded={extra === "found"}
+            onClick={() => setExtra(extra === "found" ? null : "found")}
           >
-            {scope.map(({ location, depth }) => {
-              const place = places.find((item) => item.location_id === location.id);
-              return (
-                <option key={location.id} value={location.id}>
-                  {"  ".repeat(depth)}
-                  {location.kind === "vehicle" ? `${KIND_LABELS.vehicle}: ` : ""}
-                  {locationLabel(location)}
-                  {place ? ` (${place.counted}/${place.lines})` : ""}
-                </option>
-              );
-            })}
-          </select>
-        </label>
-        <label className="workshop-checkbox count-blind">
-          <input
-            type="checkbox"
-            checked={blind}
-            disabled={!count.shows_expected}
-            onChange={(event) => onHideExpectedChange(event.target.checked)}
-          />
-          Dölj förväntat saldo (blindräkning)
-        </label>
-        <label>
-          Ordning
-          <select className="panel-select" value={sort} onChange={(event) => setSortChoice(event.target.value as CountSort)}>
-            {(Object.keys(COUNT_SORT_LABELS) as CountSort[])
-              .filter((item) => !(blind && item === "deviation"))
-              .map((item) => (
-                <option key={item} value={item}>
-                  {COUNT_SORT_LABELS[item]}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label className="workshop-checkbox count-quick">
-          <input
-            type="checkbox"
-            checked={quick}
-            onChange={(event) => {
-              setQuick(event.target.checked);
-              writeQuickScan(localStore(), event.target.checked);
+            Hittat på platsen
+          </button>
+          <button
+            type="button"
+            className={`button secondary ${extra === "unknown" ? "selected" : ""}`}
+            aria-expanded={extra === "unknown"}
+            onClick={() => setExtra(extra === "unknown" ? null : "unknown")}
+          >
+            Okänd artikel
+          </button>
+        </div>
+        <div hidden={extra !== "found"}>
+          <FoundForm
+            parts={parts}
+            placeId={placeId}
+            placeName={placeName(placeId)}
+            hideStock={blind}
+            preset={foundPreset}
+            busy={busy}
+            onAdd={async (entry) => {
+              await onSave([entry]);
+              scanFeedback(true);
+              setExtra(null);
               focusScan();
             }}
           />
-          Snabbläge: varje skanning är +1 och sparas direkt
-        </label>
+        </div>
+        <div hidden={extra !== "unknown"}>
+          <UnknownForm
+            places={scope.map((row) => row.location)}
+            placeId={placeId}
+            preset={unknownPreset}
+            open={extra === "unknown"}
+            busy={busy}
+            onAdd={async (data) => {
+              await onUnknown(data);
+              scanFeedback(true);
+              setScanMessage({ text: `Okänd artikel loggad på ${placeName(data.location_id)}. Fortsätt räkna.`, ok: true });
+              setExtra(null);
+              focusScan();
+            }}
+            onCancel={() => {
+              setExtra(null);
+              focusScan();
+            }}
+          />
+        </div>
+
+        <details className="count-settings">
+          <summary>Inställningar för räkningen</summary>
+          <label className="workshop-checkbox count-quick">
+            <input
+              type="checkbox"
+              checked={quick}
+              onChange={(event) => {
+                setQuick(event.target.checked);
+                writeQuickScan(localStore(), event.target.checked);
+                focusScan();
+              }}
+            />
+            Snabbläge: varje skanning är +1 och sparas direkt
+          </label>
+          <label className="workshop-checkbox count-blind">
+            <input
+              type="checkbox"
+              checked={blind}
+              disabled={!count.shows_expected}
+              onChange={(event) => onHideExpectedChange(event.target.checked)}
+            />
+            Dölj förväntat saldo (blindräkning)
+          </label>
+          {!count.shows_expected && (
+            <p className="part-picker-hint">Inventeringen är blind: saldot visas för granskaren när den har skickats.</p>
+          )}
+        </details>
       </div>
-      {!count.shows_expected && (
-        <p className="part-picker-hint">Inventeringen är blind: saldot visas för granskaren när den har skickats.</p>
-      )}
 
-      {filter === "unknowns" ? (
-        <UnknownList count={count} onAdd={() => setExtra("unknown")} />
-      ) : shown.length === 0 ? (
-        <p className="part-picker-hint">
-          {filter === "uncounted"
-            ? "Allt är räknat."
-            : filter === "deviations"
-              ? "Inga avvikelser hittills."
-              : 'Inget att räkna enligt systemet. Finns det något, lägg till det under "Hittat på platsen".'}
-        </p>
-      ) : (
-        groups.map((group, index) => {
-          const place = places.find((item) => item.location_id === group.location_id);
-          // Sorted by name or deviation, a shelf can come back further down.
-          const first = groups.findIndex((item) => item.location_id === group.location_id) === index;
-          return (
-            <section
-              key={`${group.location_id}-${index}`}
-              className="count-place"
-              id={first ? `count-place-${group.location_id}` : undefined}
+      <div className="count-list">
+        <div className="count-toolbar">
+          <label>
+            Plats
+            <select
+              className="panel-select"
+              value={placeId}
+              onChange={(event) => {
+                const place = event.target.value;
+                setChosen(place);
+                setActiveLine(nextUncounted(count.lines.filter((line) => line.location_id === place))?.id ?? "");
+                document.getElementById(`count-place-${place}`)?.scrollIntoView?.({ block: "nearest" });
+              }}
             >
-              <h3 className={group.location_id === placeId ? "current" : ""}>
-                {group.location_code}
-                {place && (
-                  <span>
-                    {place.counted}/{place.lines}
-                  </span>
-                )}
-              </h3>
-              <ul className="count-lines">
-                {group.lines.map((line) => {
-                  const note = checked.has(line.id) ? deviationNote(line, blind) : "";
-                  return (
-                    <CountRow
-                      key={line.id}
-                      line={line}
-                      active={line.id === activeLine}
-                      showExpected={!blind}
-                      draft={drafts[line.id]}
-                      mode={draftMode(drafts, line.id)}
-                      problem={draftProblem(drafts, line)}
-                      total={totalWithPending(line, pending)}
-                      hasPending={pending[line.id] !== undefined}
-                      note={note}
-                      busy={busy}
-                      inputRef={(input) => {
-                        if (input) inputs.current.set(line.id, input);
-                        else inputs.current.delete(line.id);
-                      }}
-                      onFocus={() => {
-                        setActiveLine(line.id);
-                        setChosen(line.location_id);
-                        remember(line.id);
-                      }}
-                      onText={(text) => {
-                        const next = { ...drafts };
-                        const value = draftFor(draftMode(drafts, line.id), text);
-                        if (value === "") delete next[line.id];
-                        else next[line.id] = value;
-                        onDraftsChange(next);
-                      }}
-                      onKey={(event) => onAmountKey(line, event)}
-                      onStep={(step) => onDraftsChange(stepDraft(drafts, line, step))}
-                      onMode={(mode) => {
-                        onDraftsChange(withDraftMode(drafts, line, mode));
-                        setFocusRequest({ lineId: line.id, at: Date.now() });
-                      }}
-                      onEmpty={() => void saveEmpty(line)}
-                      onOk={() =>
-                        setChecked((current) => {
-                          const next = new Set(current);
-                          next.delete(line.id);
-                          return next;
-                        })
-                      }
-                      onRecount={() => {
-                        setChecked((current) => {
-                          const next = new Set(current);
-                          next.delete(line.id);
-                          return next;
-                        });
-                        activate(line, withDraftMode(drafts, line, "replace"));
-                        setScanMessage({ text: `${line.article_number}: räkna igen och skriv hur många som finns totalt.`, ok: true });
-                      }}
-                    />
-                  );
-                })}
-              </ul>
-            </section>
-          );
-        })
-      )}
+              {scope.map(({ location, depth }) => {
+                const place = places.find((item) => item.location_id === location.id);
+                return (
+                  <option key={location.id} value={location.id}>
+                    {"  ".repeat(depth)}
+                    {location.kind === "vehicle" ? `${KIND_LABELS.vehicle}: ` : ""}
+                    {locationLabel(location)}
+                    {place ? ` (${place.counted}/${place.lines})` : ""}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+          <label>
+            Ordning
+            <select className="panel-select" value={sort} onChange={(event) => setSortChoice(event.target.value as CountSort)}>
+              {(Object.keys(COUNT_SORT_LABELS) as CountSort[])
+                .filter((item) => !(blind && item === "deviation"))
+                .map((item) => (
+                  <option key={item} value={item}>
+                    {COUNT_SORT_LABELS[item]}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </div>
+        <div className="count-chips" role="group" aria-label="Visa">
+          {FILTERS.map((item) => (
+            <button
+              key={item}
+              type="button"
+              className={`count-chip ${filter === item ? "selected" : ""}`}
+              aria-pressed={filter === item}
+              onClick={() => pickFilter(item)}
+            >
+              {COUNT_FILTER_LABELS[item]} <span>{counts[item]}</span>
+            </button>
+          ))}
+        </div>
 
-      {toSave.length > 0 && (
+        {filter === "unknowns" ? (
+          <UnknownList count={count} onAdd={() => setExtra("unknown")} />
+        ) : shown.length === 0 ? (
+          <p className="part-picker-hint">
+            {filter === "uncounted"
+              ? "Allt är räknat."
+              : filter === "deviations"
+                ? "Inga avvikelser hittills."
+                : 'Inget att räkna enligt systemet. Finns det något, lägg till det under "Hittat på platsen".'}
+          </p>
+        ) : (
+          <div className="count-rows">
+            {groups.map((group, index) => {
+              const place = places.find((item) => item.location_id === group.location_id);
+              // Sorted by name or deviation, a shelf can come back further down.
+              const first = groups.findIndex((item) => item.location_id === group.location_id) === index;
+              const here = people.get(group.location_id);
+              return (
+                <section
+                  key={`${group.location_id}-${index}`}
+                  className="count-place"
+                  id={first ? `count-place-${group.location_id}` : undefined}
+                >
+                  <h3 className={group.location_id === current?.location_id ? "current" : ""}>
+                    {group.location_code}
+                    {place && (
+                      <span>
+                        {place.counted}/{place.lines}
+                      </span>
+                    )}
+                    {here && <span className="count-people">{here.join(" och ")} har räknat här</span>}
+                  </h3>
+                  <ul className="count-lines">
+                    {group.lines.map((line) => (
+                      <CountRow
+                        key={line.id}
+                        line={line}
+                        active={line.id === current?.id}
+                        draft={pending[line.id] !== undefined ? formatNumber(totalWithPending(line, pending)) : ""}
+                        problem={draftProblem(drafts, line)}
+                        onPick={() => {
+                          byScan.current = false;
+                          activate(line);
+                        }}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {(toSave.length > 1 || problems.length > 1 || (toSave.length === 1 && !(current && pending[current.id] !== undefined))) && (
         <div className="count-save-bar">
-          <button
-            type="button"
-            className="panel-primary-button"
-            onClick={() => void saveAll()}
-            disabled={busy || problems.length > 0}
-          >
+          <span>
+            {problems.length > 0 ? "Rätta antalen som är markerade innan du sparar." : "Du har antal som inte är sparade."}
+          </span>
+          <button type="button" className="button primary" onClick={() => void saveAll()} disabled={busy || problems.length > 0}>
             {busy ? "Sparar..." : `Spara räkning (${toSave.length})`}
           </button>
-          <button type="button" onClick={() => onDraftsChange({})} disabled={busy}>
+          <button type="button" className="button secondary" onClick={() => onDraftsChange({})} disabled={busy}>
             Rensa osparat
           </button>
         </div>
       )}
-      {problems.length > 0 && (
-        <div className="workshop-warning workshop-form-message">Rätta antalen som är markerade innan du sparar.</div>
-      )}
-
-      <div className="count-extra-buttons">
-        <button
-          type="button"
-          className={extra === "found" ? "selected" : ""}
-          aria-expanded={extra === "found"}
-          onClick={() => setExtra(extra === "found" ? null : "found")}
-        >
-          Hittat på platsen
-        </button>
-        <button
-          type="button"
-          className={extra === "unknown" ? "selected" : ""}
-          aria-expanded={extra === "unknown"}
-          onClick={() => setExtra(extra === "unknown" ? null : "unknown")}
-        >
-          Okänd artikel
-        </button>
-      </div>
-      <div hidden={extra !== "found"}>
-        <FoundForm
-          parts={parts}
-          placeId={placeId}
-          placeName={placeName(placeId)}
-          hideStock={blind}
-          preset={foundPreset}
-          busy={busy}
-          onAdd={async (entry) => {
-            await onSave([entry]);
-            scanFeedback(true);
-            setExtra(null);
-            focusScan();
-          }}
-        />
-      </div>
-      <div hidden={extra !== "unknown"}>
-        <UnknownForm
-          places={scope.map((row) => row.location)}
-          placeId={placeId}
-          preset={unknownPreset}
-          open={extra === "unknown"}
-          busy={busy}
-          onAdd={async (data) => {
-            await onUnknown(data);
-            scanFeedback(true);
-            setScanMessage({ text: `Okänd artikel loggad på ${placeName(data.location_id)}. Fortsätt räkna.`, ok: true });
-            setExtra(null);
-            focusScan();
-          }}
-          onCancel={() => {
-            setExtra(null);
-            focusScan();
-          }}
-        />
-      </div>
     </div>
   );
 }
 
-type RowProps = {
+type CardProps = {
   line: StockCountLine;
-  // The line being counted (scanned, tapped).
-  active: boolean;
+  placeName: string;
+  // Others who already counted the line this round.
+  others: string[];
   showExpected: boolean;
   draft: string | undefined;
   mode: DraftMode;
   problem: string;
   total: number;
   hasPending: boolean;
-  // The deviation prompt after a save, or "".
-  note: string;
   busy: boolean;
-  inputRef: (input: HTMLInputElement | null) => void;
-  onFocus: () => void;
+  inputRef: RefObject<HTMLInputElement | null>;
   onText: (text: string) => void;
   onKey: (event: KeyboardEvent<HTMLInputElement>) => void;
   onStep: (step: 1 | -1) => void;
   onMode: (mode: DraftMode) => void;
   onEmpty: () => void;
-  onOk: () => void;
-  onRecount: () => void;
+  onSave: () => void;
+  onSkip: () => void;
 };
 
-function CountRow({
+// The article being counted: large enough to read at arm's length.
+function CountCard({
   line,
-  active,
+  placeName,
+  others,
   showExpected,
   draft,
   mode,
   problem,
   total,
   hasPending,
-  note,
   busy,
   inputRef,
-  onFocus,
   onText,
   onKey,
   onStep,
   onMode,
   onEmpty,
-  onOk,
-  onRecount,
-}: RowProps) {
-  const today = todayIso();
+  onSave,
+  onSkip,
+}: CardProps) {
   const counted = line.counted !== null;
   const label = `${line.article_number}${line.lot_number ? ` ${line.lot_number}` : ""}`;
+  const status = lineStatus(line);
   return (
-    <li
-      className={`count-line ${counted ? "counted" : ""} ${problem ? "has-problem" : ""} ${active ? "scanned" : ""} ${note ? "has-note" : ""}`}
-    >
-      <div className="count-line-part">
-        <strong>{line.article_number}</strong> <span>{line.part_name}</span>
-        {line.lot_number && (
-          <span className="part-row-description">
-            {LOT_WORD[line.tracking]} {line.lot_number}
-            {line.lot_best_before ? `, ${bestBeforeText(line.lot_best_before, today)}` : ""}
-          </span>
-        )}
-        <span className="count-line-badges">
-          {line.found && <span className="count-badge">Hittad</span>}
-          {line.recount && <span className="count-badge warn">Räkna om</span>}
+    <section className="count-focus" aria-label={`Räkna ${label}`}>
+      <div className="count-focus-head">
+        <span className="count-focus-place">
+          <MapPin size={16} aria-hidden="true" /> {placeName}
         </span>
+        <LineStatus line={line} />
       </div>
-      <div className="count-line-numbers">
-        {showExpected && line.expected !== null && <span>Förväntat {formatQuantity(line.expected, line.unit)}</span>}
-        {counted ? (
-          <span className="count-already">
-            Redan räknat: {formatQuantity(line.counted ?? 0, line.unit)}
-            {hasPending && <strong> → {formatNumber(total)}</strong>}
-          </span>
-        ) : (
-          <span>
-            Ej räknad
-            {hasPending && <strong> → {formatNumber(total)}</strong>}
-          </span>
+      <h3>
+        <span>{line.article_number}</span> {line.part_name}
+      </h3>
+      {line.lot_number && (
+        <p className="wh-muted">
+          {LOT_WORD[line.tracking]} {line.lot_number}
+          {line.lot_best_before ? `, ${bestBeforeText(line.lot_best_before, todayIso())}` : ""}
+        </p>
+      )}
+      {showExpected && line.expected !== null && (
+        <p className="wh-muted">Enligt systemet: {formatQuantity(line.expected, line.unit)}</p>
+      )}
+      {others.length > 0 && (
+        <p className="count-focus-warning">
+          <CircleAlert size={16} aria-hidden="true" /> {others.join(" och ")} har redan räknat raden. Räkna den bara om du
+          hittat fler, eller välj Ersätt totalt.
+        </p>
+      )}
+      {counted && (
+        <div className="segmented count-mode" role="group" aria-label={`Hur antalet räknas för ${label}`}>
+          <button type="button" aria-pressed={mode === "add"} onClick={() => onMode("add")} disabled={busy}>
+            Lägg till fler
+          </button>
+          <button type="button" aria-pressed={mode === "replace"} onClick={() => onMode("replace")} disabled={busy}>
+            Ersätt totalt
+          </button>
+        </div>
+      )}
+      <div className="count-focus-amount">
+        <button type="button" className="button secondary count-step" aria-label={`En mindre ${line.article_number}`} onClick={() => onStep(-1)} disabled={busy}>
+          <Minus size={22} aria-hidden="true" />
+        </button>
+        <span className="count-amount-box">
+          <input
+            ref={inputRef}
+            className="count-amount"
+            inputMode={line.whole_units ? "numeric" : "decimal"}
+            enterKeyHint="next"
+            autoComplete="off"
+            value={draftNumber(draft)}
+            placeholder={mode === "replace" ? "Totalt" : counted ? "Fler" : "Antal"}
+            aria-label={
+              mode === "replace"
+                ? `Totalt antal för ${label}`
+                : counted
+                  ? `Antal att lägga till för ${label}`
+                  : `Antal för ${label}`
+            }
+            aria-invalid={problem !== ""}
+            onChange={(event) => onText(event.target.value)}
+            onKeyDown={onKey}
+            disabled={busy}
+          />
+          <span aria-hidden="true">{line.unit}</span>
+        </span>
+        <button type="button" className="button secondary count-step" aria-label={`En till ${line.article_number}`} onClick={() => onStep(1)} disabled={busy}>
+          <Plus size={22} aria-hidden="true" />
+        </button>
+      </div>
+      {counted && hasPending && (
+        <p className="wh-muted">
+          {status.text}. Blir {formatNumber(total)} {line.unit} när du sparar.
+        </p>
+      )}
+      {problem && <div className="workshop-warning">{problem}</div>}
+      <div className="count-focus-actions">
+        <button type="button" className="button primary" onClick={onSave} disabled={busy || !hasPending || problem !== ""}>
+          {busy ? "Sparar..." : "Spara och nästa"}
+        </button>
+        {!counted && (
+          <button type="button" className="button secondary" onClick={onEmpty} disabled={busy}>
+            Tom hylla (0)
+          </button>
         )}
-        {counted && (
-          <span className="count-mode" role="group" aria-label={`Hur antalet räknas för ${label}`}>
-            <button type="button" aria-pressed={mode === "add"} onClick={() => onMode("add")} disabled={busy}>
-              + Lägg till
-            </button>
-            <button type="button" aria-pressed={mode === "replace"} onClick={() => onMode("replace")} disabled={busy}>
-              Ersätt totalt
-            </button>
-          </span>
-        )}
-      </div>
-      <div className="count-line-input">
-        <button
-          type="button"
-          className="count-step"
-          aria-label={`En mindre ${line.article_number}`}
-          onClick={() => onStep(-1)}
-          disabled={busy}
-        >
-          <Minus size={18} />
-        </button>
-        <input
-          ref={inputRef}
-          className="panel-select count-amount"
-          inputMode={line.whole_units ? "numeric" : "decimal"}
-          enterKeyHint="done"
-          autoComplete="off"
-          value={draftNumber(draft)}
-          placeholder={mode === "replace" ? "Totalt" : counted ? "+antal" : "Antal"}
-          aria-label={
-            mode === "replace"
-              ? `Totalt antal för ${label}`
-              : counted
-                ? `Antal att lägga till för ${label}`
-                : `Antal för ${label}`
-          }
-          aria-invalid={problem !== ""}
-          onFocus={onFocus}
-          onChange={(event) => onText(event.target.value)}
-          onKeyDown={onKey}
-          disabled={busy}
-        />
-        <button
-          type="button"
-          className="count-step"
-          aria-label={`En till ${line.article_number}`}
-          onClick={() => onStep(1)}
-          disabled={busy}
-        >
-          <Plus size={18} />
-        </button>
-        <button
-          type="button"
-          className="count-none"
-          onClick={onEmpty}
-          disabled={busy || counted}
-          title="Inget finns här: sparas direkt"
-        >
-          0 st (Tom hylla)
+        <button type="button" className="button ghost" onClick={onSkip} disabled={busy}>
+          <SkipForward size={16} aria-hidden="true" /> Hoppa över
         </button>
       </div>
-      {problem && <div className="workshop-warning count-line-problem">{problem}</div>}
-      {note && (
-        <div className="count-line-note" role="status">
-          <span>{note}</span>
+    </section>
+  );
+}
+
+const STATUS_ICONS = { todo: Circle, counted: CircleCheck, check: CircleAlert } as const;
+
+// The status in words and with a shape, never by colour alone.
+function LineStatus({ line }: { line: StockCountLine }) {
+  const { state, text } = lineStatus(line);
+  const Icon = STATUS_ICONS[state];
+  return (
+    <span className={`count-state ${state}`}>
+      <Icon size={14} aria-hidden="true" /> {text}
+    </span>
+  );
+}
+
+type ReceiptProps = {
+  line: StockCountLine;
+  placeName: string;
+  at: number;
+  // The deviation prompt, or "".
+  note: string;
+  busy: boolean;
+  onOk: () => void;
+  onRecount: () => void;
+  onReason: (reason: CountReason) => Promise<void>;
+};
+
+// What was just saved: article, amount, place and time.
+function ReceiptCard({ line, placeName, at, note, busy, onOk, onRecount, onReason }: ReceiptProps) {
+  const [error, setError] = useState("");
+  const asks = note !== "" || line.needs_reason;
+  return (
+    <section className={`count-receipt${asks ? " asks" : ""}`} aria-label="Senast sparat" role="status">
+      <p>
+        <CircleCheck size={16} aria-hidden="true" />
+        <span>
+          <strong>
+            Sparat: {line.article_number}, {formatQuantity(line.counted ?? 0, line.unit)}
+          </strong>{" "}
+          {line.part_name} på {placeName}, kl. {new Date(at).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })}
+        </span>
+      </p>
+      {asks && (
+        <div className="count-receipt-note">
+          <span>{line.needs_reason ? "Stor avvikelse mot saldot. Ange en orsak eller kontrollräkna." : note}</span>
           <span className="count-line-note-actions">
-            <button type="button" onClick={onOk}>
-              Stämmer
-            </button>
+            {line.needs_reason ? (
+              <select
+                className="panel-select"
+                aria-label={`Orsak för ${line.article_number}`}
+                value=""
+                disabled={busy}
+                onChange={(event) => {
+                  setError("");
+                  onReason(event.target.value as CountReason).then(onOk, (err: unknown) =>
+                    setError(workshopErrorMessage(err, "Kunde inte spara orsaken.")),
+                  );
+                }}
+              >
+                <option value="" disabled>
+                  Välj orsak
+                </option>
+                {(Object.keys(COUNT_REASON_LABELS) as CountReason[]).map((reason) => (
+                  <option key={reason} value={reason}>
+                    {COUNT_REASON_LABELS[reason]}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <button type="button" onClick={onOk}>
+                Stämmer
+              </button>
+            )}
             <button type="button" onClick={onRecount}>
               Kontrollräkna
             </button>
           </span>
         </div>
       )}
+      {error && <div className="document-error">{error}</div>}
+    </section>
+  );
+}
+
+type RowProps = {
+  line: StockCountLine;
+  // The line on the card.
+  active: boolean;
+  // The total once what is typed is saved, or "".
+  draft: string;
+  problem: string;
+  onPick: () => void;
+};
+
+// One line in the list: tapped, it comes up on the card.
+function CountRow({ line, active, draft, problem, onPick }: RowProps) {
+  return (
+    <li>
+      <button
+        type="button"
+        className={`count-row${line.counted !== null ? " counted" : ""}${active ? " active" : ""}`}
+        aria-current={active ? "true" : undefined}
+        onClick={onPick}
+      >
+        <span className="count-row-part">
+          <strong>{line.article_number}</strong> {line.part_name}
+          {line.lot_number && (
+            <small>
+              {LOT_WORD[line.tracking]} {line.lot_number}
+            </small>
+          )}
+        </span>
+        <span className="count-row-state">
+          {line.found && <span className="count-badge">Hittad</span>}
+          {problem ? (
+            <span className="count-badge warn">Kontrollera antalet</span>
+          ) : (
+            draft && <span className="count-badge warn">Osparat: {draft}</span>
+          )}
+          <LineStatus line={line} />
+        </span>
+      </button>
     </li>
   );
 }
@@ -980,7 +1128,7 @@ function UnknownList({ count, onAdd }: { count: StockCountDetail; onAdd: () => v
                 <span>
                   {formatNumber(unknown.quantity)} på {unknown.location_code}
                 </span>
-                <span>{unknown.resolution ? (unknown.resolution === "linked" ? "Kopplad" : "Avfärdad") : "Ej hanterad"}</span>
+                <span>{unknown.resolution ? (unknown.resolution === "linked" ? "Kopplad till artikel" : "Avfärdad") : "Ej hanterad"}</span>
               </div>
             </li>
           ))}

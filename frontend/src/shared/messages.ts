@@ -314,6 +314,11 @@ const PATTERN_MESSAGES: [RegExp, (match: RegExpExecArray) => string][] = [
     (match) => `Batcherna på ${match[1]} ska tillsammans bli saldot där, ${(match[2] ?? "").replace(".", ",")}.`,
   ],
   [
+    /^(\d+) lines have a large difference and need a reason or a recount$/,
+    (match) =>
+      `${match[1] === "1" ? "1 rad har en stor avvikelse" : `${match[1]} rader har stora avvikelser`}. Ange en orsak eller skicka på omräkning innan inventeringen kan godkännas.`,
+  ],
+  [
     /^(\d+) lines are not counted yet\. Count them \(0 if none are there\)\.$/,
     (match) =>
       `${match[1] === "1" ? "1 rad är inte räknad" : `${match[1]} rader är inte räknade`} än. Räkna dem (0 om inget finns där).`,

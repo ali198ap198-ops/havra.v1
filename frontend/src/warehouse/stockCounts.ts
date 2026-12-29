@@ -7,6 +7,7 @@ import type {
   StockCountEntryCreate,
   StockCountKind,
   StockCountLine,
+  StockCountPreview,
   StockCountStatus,
   StockCountSummary,
 } from "../shared/types";
@@ -21,7 +22,7 @@ export const COUNT_KIND_LABELS: Record<StockCountKind, string> = {
 
 export const COUNT_KIND_HINTS: Record<StockCountKind, string> = {
   full: "Allt som har saldo eller är flaggat på platsen och platserna i den.",
-  rolling: "Artiklar som skannades för längst tid sedan – eller aldrig har inventerats.",
+  rolling: "Artiklarna som det var längst sedan någon räknade, eller som aldrig har räknats.",
   flagged: "Bara saldon som är flaggade för inventering, t.ex. efter uttag under noll.",
 };
 
@@ -280,7 +281,7 @@ export function formatValue(value: string | number): string {
 }
 
 type Reviewed = Pick<
-  StockCountDetail,
+  StockCountDetail, "lines" |
   "status" | "counted_by_you" | "open_unknown_count" | "line_count" | "counted_count"
 >;
 
@@ -294,6 +295,8 @@ export function approvalBlock(count: Reviewed, mayApprove: boolean): string {
   if (count.open_unknown_count > 0) {
     return unknownsBlock(count.open_unknown_count);
   }
+  const unexplained = count.lines.filter((line) => line.needs_reason).length;
+  if (unexplained > 0) return reasonsText(unexplained);
   const uncounted = count.line_count - count.counted_count;
   if (uncounted > 0) return uncounted === 1 ? "1 rad är inte räknad." : `${uncounted} rader är inte räknade.`;
   return "";
@@ -633,6 +636,11 @@ export function unknownsBlock(count: number): string {
   return `${unknownText(count)} behöver kopplas till en artikel eller avfärdas innan inventeringen kan godkännas.`;
 }
 
+/** Large differences that nobody has explained or counted again. */
+export function reasonsText(count: number): string {
+  return `${count === 1 ? "1 rad har en stor avvikelse" : `${count} rader har stora avvikelser`}. Ange en orsak eller skicka på omräkning innan inventeringen kan godkännas.`;
+}
+
 /** "1 okänd vara", "3 okända varor". */
 export function unknownText(count: number): string {
   return count === 1 ? "1 okänd vara" : `${count} okända varor`;
@@ -646,5 +654,75 @@ export function countedProgress(count: Pick<StockCountSummary, "line_count" | "c
   return {
     text: `Räknade ${count.counted_count} av ${count.line_count}`,
     share: count.line_count === 0 ? 0 : count.counted_count / count.line_count,
+  };
+}
+
+/** The line to count after `afterId`: the next one not counted in the
+ * order of the walk, else the first one left. Undefined when all are. */
+export function nextUncounted<T extends Walked & Pick<StockCountLine, "id" | "counted">>(
+  lines: T[],
+  afterId = "",
+): T | undefined {
+  const walked = walkOrder(lines);
+  const from = walked.findIndex((line) => line.id === afterId) + 1;
+  return [...walked.slice(from), ...walked.slice(0, from)].find((line) => line.counted === null && line.id !== afterId);
+}
+
+/** Where a line stands, in words: never shown as 0 before it is counted. */
+export function lineStatus(
+  line: Pick<StockCountLine, "counted" | "recount" | "needs_reason" | "unit">,
+): { state: "todo" | "counted" | "check"; text: string } {
+  if (line.recount) return { state: "check", text: "Kontrollräkning krävs" };
+  if (line.counted === null) return { state: "todo", text: "Ej räknad" };
+  const amount = `Räknad: ${formatNumber(line.counted)} ${line.unit}`;
+  return line.needs_reason ? { state: "check", text: `${amount}, orsak behövs` } : { state: "counted", text: amount };
+}
+
+/** Who else counts at each place now, from what they saved this round. */
+export function countersByPlace(
+  lines: Pick<StockCountLine, "location_id" | "round" | "counted" | "entries">[],
+  userId: string,
+  name: (email: string) => string,
+): Map<string, string[]> {
+  const byPlace = new Map<string, Set<string>>();
+  for (const line of lines) {
+    for (const person of otherCounters(line, userId, name)) {
+      const people = byPlace.get(line.location_id) ?? new Set<string>();
+      byPlace.set(line.location_id, people.add(person));
+    }
+  }
+  return new Map([...byPlace].map(([place, people]) => [place, [...people]]));
+}
+
+/** What the review starts with. */
+export function reviewSummary(count: Pick<StockCountDetail, "lines">): {
+  differing: number;
+  needsReason: number;
+  counters: string[];
+  lastSaved: string | null;
+} {
+  const now = count.lines.flatMap((line) => line.entries.filter((entry) => entry.round === line.round));
+  const latest = now.reduce<string | null>(
+    (last, entry) => (last === null || Date.parse(entry.created_at) > Date.parse(last) ? entry.created_at : last),
+    null,
+  );
+  return {
+    differing: count.lines.filter(isDeviation).length,
+    needsReason: count.lines.filter((line) => line.needs_reason).length,
+    counters: [...new Set(now.map((entry) => entry.user_email))],
+    lastSaved: latest,
+  };
+}
+
+/** What a count would cover, before it is started. */
+export function previewText(preview: StockCountPreview): { title: string; detail: string } {
+  const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+  const busy = preview.busy
+    ? `${plural(preview.busy, "saldo räknas", "saldon räknas")} redan i en annan inventering och tas inte med.`
+    : "";
+  if (preview.lines === 0) return { title: "Det finns inget att räkna med det här valet.", detail: busy };
+  return {
+    title: `${plural(preview.lines, "rad", "rader")} att räkna`,
+    detail: `${plural(preview.parts, "artikel", "artiklar")} på ${plural(preview.locations, "plats", "platser")}. ${busy || "Flera personer kan räkna samtidigt."}`,
   };
 }

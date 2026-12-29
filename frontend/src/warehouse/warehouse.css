@@ -151,6 +151,11 @@
     grid-template-columns: 1fr;
   }
 
+  .panel-form-grid .panel-select {
+    width: 100%;
+    max-width: none;
+  }
+
   .panel-card {
     padding: 18px;
   }
@@ -1193,34 +1198,6 @@
 }
 
 /* Stock counts (StockCountsTab, StockCountView, StockCountCounting). */
-.count-kinds {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 10px;
-  margin: 12px 0;
-}
-
-.count-kind {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--color-line);
-  border-radius: 10px;
-  background: var(--color-surface);
-  cursor: pointer;
-}
-
-.count-kind.selected {
-  border-color: var(--color-accent);
-  background: var(--color-accent-soft);
-}
-
-.count-kind > span {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
 
 .count-status {
   display: inline-block;
@@ -1269,15 +1246,6 @@
   color: var(--color-warning-text);
 }
 
-.count-header h2 {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin: 12px 0 4px;
-}
-
-.count-header-actions,
 .download-row {
   display: flex;
   flex-wrap: wrap;
@@ -1304,12 +1272,6 @@
   font-size: var(--text-sm);
 }
 
-.count-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-}
-
 .count-lines {
   display: flex;
   flex-direction: column;
@@ -1317,81 +1279,6 @@
   margin: 12px 0;
   padding: 0;
   list-style: none;
-}
-
-.count-line {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--color-line);
-  border-radius: 10px;
-  background: var(--color-surface);
-}
-
-.count-line.counted {
-  background: var(--color-surface-muted);
-}
-
-.count-line.has-problem {
-  border-color: var(--color-warning-border);
-}
-
-.count-line-part {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.count-line-numbers {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  color: var(--color-text-soft);
-  font-size: var(--text-sm);
-}
-
-.count-line-input {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.count-step {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: var(--tap);
-  border-radius: 10px;
-}
-
-.count-amount {
-  width: 72px;
-  min-width: 0;
-  text-align: center;
-}
-
-.count-none {
-  height: var(--tap);
-  white-space: nowrap;
-}
-
-.count-line-problem {
-  grid-column: 1 / -1;
-  margin: 0;
-}
-
-.count-save-bar {
-  position: sticky;
-  bottom: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 10px 0;
-  background: inherit;
 }
 
 .count-subform {
@@ -1476,17 +1363,6 @@
 }
 
 @media (max-width: 700px) {
-  .count-line {
-    grid-template-columns: 1fr;
-  }
-
-  .count-line-input {
-    justify-content: flex-start;
-  }
-
-  .count-amount {
-    flex: 1;
-  }
 }
 
 /* Gloves: every button and choice in the warehouse is at least 48 px. */
@@ -1626,10 +1502,6 @@
   align-items: center;
   gap: 6px;
 }
-.count-line.scanned {
-  outline: 2px solid var(--color-accent-border, #2f6299);
-  outline-offset: -2px;
-}
 
 .warehouse-reports {
   grid-column: 1 / -1;
@@ -1674,39 +1546,7 @@
   font-weight: 600;
 }
 
-/* Räkna på golvet: framsteg, filter, hyllgrupper och snabbknappar.
-   Kompakt på datorn, tumvänligt på telefonen (tokens ger 48 px där). */
-.count-progress {
-  display: grid;
-  gap: var(--space-2);
-}
-.count-progress-text {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-.count-progress-text h2 {
-  margin: 0;
-}
-.count-progress-text strong {
-  color: var(--color-text-soft);
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-}
-.count-meter {
-  height: 6px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-sunken);
-}
-.count-meter > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--color-accent);
-  transition: width 0.2s ease;
-}
+/* Räkna på golvet: filter och knappar (resten i inventory.css). */
 .count-chips {
   display: flex;
   gap: var(--space-2);
@@ -1766,10 +1606,6 @@
   gap: 4px;
   flex: 1 1 14rem;
 }
-.count-blind,
-.count-quick {
-  min-height: var(--tap);
-}
 .count-toolbar > label:not(.workshop-checkbox) {
   display: grid;
   gap: 4px;
@@ -1777,66 +1613,8 @@
 .count-place {
   scroll-margin-top: var(--space-4);
 }
-.count-place h3 {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: var(--space-4) 0 0;
-  color: var(--color-text-soft);
-  font-size: var(--text-sm);
-  letter-spacing: 0.02em;
-}
-.count-place h3.current {
-  color: var(--color-accent-text);
-}
-.count-place h3 > span {
-  color: var(--color-text-muted);
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
 .count-place .count-lines {
   margin-top: var(--space-2);
-}
-.count-already {
-  color: var(--color-text);
-}
-.count-mode {
-  display: inline-flex;
-  width: fit-content;
-  margin-top: 2px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-.count-mode button {
-  min-height: 0;
-  padding: 2px var(--space-2);
-  border: 0;
-  border-radius: 0;
-  background: var(--color-surface);
-  color: var(--color-text-soft);
-  font-size: var(--text-xs);
-}
-.count-mode button[aria-pressed="true"] {
-  background: var(--color-accent-soft);
-  color: var(--color-accent-soft-text);
-  font-weight: 600;
-}
-.count-line.has-note {
-  border-color: var(--color-warning-border);
-}
-.count-line-note {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--color-warning-soft);
-  color: var(--color-warning-text);
-  font-size: var(--text-sm);
 }
 .count-extra-buttons {
   margin-top: var(--space-4);
@@ -1851,35 +1629,6 @@
 }
 .count-unknown-list > button {
   margin-top: var(--space-2);
-}
-
-/* Telefonen: siffror och knappar i tumhöjd, i en rad som går att träffa
-   med handskar; "0 st (Tom hylla)" får en egen hel rad. */
-@media (max-width: 700px) {
-  .count-line-input {
-    display: grid;
-    grid-template-columns: var(--tap-large) minmax(0, 1fr) var(--tap-large);
-    width: 100%;
-  }
-  .count-step {
-    width: auto;
-    height: var(--tap-large);
-  }
-  .count-amount {
-    height: var(--tap-large);
-    font-size: var(--text-lg);
-  }
-  .count-none {
-    grid-column: 1 / -1;
-  }
-  .count-mode button {
-    min-height: var(--tap);
-    padding: 0 var(--space-3);
-    font-size: var(--text-sm);
-  }
-  .count-save-bar {
-    background: var(--color-bg);
-  }
 }
 
 /* Snabbuttag: who it goes to and the quick quantity buttons. */

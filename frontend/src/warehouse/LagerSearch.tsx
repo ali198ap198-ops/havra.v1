@@ -49,7 +49,7 @@ function LagerSearch({ parts, locations }: Props) {
           type="search"
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder="Sök eller skanna artikel eller plats"
+          placeholder="Sök artikel eller plats"
           aria-label="Sök eller skanna i lagret"
           autoComplete="off"
         />

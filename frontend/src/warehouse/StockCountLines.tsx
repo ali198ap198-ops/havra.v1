@@ -3,7 +3,7 @@ import type { CountReason, StockCountDetail, StockCountLine } from "../shared/ty
 import { workshopErrorMessage } from "../shared/messages";
 import { formatNumber, formatSigned } from "../shared/quantities";
 import { bestBeforeText, todayIso } from "../shared/lots";
-import { COUNT_REASON_LABELS, countedBy, formatValue, hasDifference, movedSinceText } from "./stockCounts";
+import { COUNT_REASON_LABELS, countedBy, formatValue, hasDifference, isDeviation, movedSinceText, reasonsText } from "./stockCounts";
 import { personName } from "../shared/utils";
 import DataTable from "../shared/DataTable";
 
@@ -11,6 +11,10 @@ type Props = {
   count: StockCountDetail;
   /** The counter counts blind on this device: expected stock is hidden. */
   hideExpected?: boolean;
+  /** While counting the list beside the card is enough: folded. */
+  folded: boolean;
+  /** Gives several lines the same reason. */
+  onReasons: (lineIds: string[], reason: CountReason) => Promise<void>;
   /** May give reasons and notes (COUNT_STOCK, count open). */
   canEdit: boolean;
   /** Lines can be picked for a recount (an approver, count in review). */
@@ -29,12 +33,17 @@ const LOT_WORD = { serial: "Serienr", batch: "Batch", none: "" } as const;
  * hidden in a blind count), what was counted and by whom, the difference
  * in quantity and in kronor by purchase price, and the reason.
  */
-function StockCountLines({ count, hideExpected = false, canEdit, selectable, selected, onSelect, onUpdate, busy }: Props) {
-  const [onlyDifferences, setOnlyDifferences] = useState(false);
+function StockCountLines({ count, hideExpected = false, canEdit, selectable, selected, onSelect, onUpdate, folded, onReasons, busy }: Props) {
+  // The review starts with what differs; every line is one click away.
+  const [onlyDifferences, setOnlyDifferences] = useState(
+    () => count.status !== "counting" && count.shows_expected && count.lines.some(isDeviation),
+  );
   const [onlyUncounted, setOnlyUncounted] = useState(false);
   const [error, setError] = useState("");
   const shows = count.shows_expected && !hideExpected;
   const today = todayIso();
+
+  const unexplained = count.lines.filter((line) => line.needs_reason);
 
   const lines = [...count.lines]
     .filter((line) => !onlyDifferences || hasDifference(line) || line.found)
@@ -55,9 +64,35 @@ function StockCountLines({ count, hideExpected = false, canEdit, selectable, sel
     }
   }
 
-  return (
-    <div className="list-section workshop-detail">
-      <h2>Rader ({count.lines.length})</h2>
+  const table = (
+    <>
+      {canEdit && shows && unexplained.length > 0 && (
+        <div className="workshop-warning count-reasons">
+          <span>{reasonsText(unexplained.length)}</span>
+          <select
+            className="panel-select"
+            aria-label="Samma orsak på alla rader som saknar orsak"
+            value=""
+            disabled={busy}
+            onChange={(event) => {
+              setError("");
+              onReasons(
+                unexplained.map((line) => line.id),
+                event.target.value as CountReason,
+              ).catch((err: unknown) => setError(workshopErrorMessage(err, "Kunde inte spara orsaken.")));
+            }}
+          >
+            <option value="" disabled>
+              Sätt samma orsak på alla
+            </option>
+            {REASONS.map((reason) => (
+              <option key={reason} value={reason}>
+                {COUNT_REASON_LABELS[reason]}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className="count-filters">
         {shows && (
           <label className="workshop-checkbox">
@@ -107,7 +142,7 @@ function StockCountLines({ count, hideExpected = false, canEdit, selectable, sel
                 const moved = shows ? movedSinceText(line) : "";
                 const who = countedBy(line);
                 return (
-                  <tr key={line.id} className={line.recount ? "count-recount-row" : ""}>
+                  <tr key={line.id} className={line.recount || line.needs_reason ? "count-recount-row" : ""}>
                     {selectable && (
                       <td>
                         <input
@@ -131,6 +166,7 @@ function StockCountLines({ count, hideExpected = false, canEdit, selectable, sel
                       )}
                       {line.found && <span className="count-badge">Hittad</span>}
                       {line.recount && <span className="count-badge warn">Räknas om</span>}
+                      {line.needs_reason && <span className="count-badge warn">Orsak behövs</span>}
                       {line.round > 1 && !line.recount && (
                         <span className="part-picker-hint">Omräknad (omgång {line.round})</span>
                       )}
@@ -174,7 +210,7 @@ function StockCountLines({ count, hideExpected = false, canEdit, selectable, sel
                           }
                           disabled={busy}
                         >
-                          <option value="">Ingen</option>
+                          <option value="">{line.needs_reason ? "Välj orsak" : "Ingen"}</option>
                           {REASONS.map((reason) => (
                             <option key={reason} value={reason}>
                               {COUNT_REASON_LABELS[reason]}
@@ -212,6 +248,21 @@ function StockCountLines({ count, hideExpected = false, canEdit, selectable, sel
           </DataTable>
         </div>
       )}
+    </>
+  );
+
+  if (folded) {
+    return (
+      <details className="count-all-lines">
+        <summary>Alla rader med orsak och notering ({count.lines.length})</summary>
+        {table}
+      </details>
+    );
+  }
+  return (
+    <div className="list-section">
+      <h2>{onlyDifferences ? `Avvikelser (${lines.length})` : `Rader (${count.lines.length})`}</h2>
+      {table}
     </div>
   );
 }

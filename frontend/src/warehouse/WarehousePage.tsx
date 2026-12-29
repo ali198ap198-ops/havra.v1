@@ -50,6 +50,7 @@ import { WAREHOUSE_MENU, partPath, warehouseMenuItem, warehousePath, type Wareho
 import { Link, useNavigate } from "react-router";
 import LocationsTab, { type LocationActions } from "./LocationsTab";
 import TransfersTab from "./TransfersTab";
+import { guessSymbology } from "./barcodes";
 import StockCountsTab from "./StockCountsTab";
 import PurchasingTab from "./PurchasingTab";
 import RefillTab from "./RefillTab";
@@ -483,6 +484,21 @@ function WarehousePage({ apiRequest, currentUser, tab, onTab: setTab }: Warehous
       }
     },
     cancel: (countId) => changeCount(countPath(countId, "cancel")),
+    createPart: canManageParts
+      ? async (data, barcode) => {
+          try {
+            const part = (await post(ENDPOINTS.parts, data)) as Part;
+            if (barcode) {
+              // The article is there either way; a code another article has
+              // is told there, not here.
+              await post(`${ENDPOINTS.parts}/${part.id}/barcodes`, { code: barcode, symbology: guessSymbology(barcode), factor: 1 }).catch(() => undefined);
+            }
+            return part;
+          } finally {
+            await refresh("parts");
+          }
+        }
+      : null,
     report: (countId, format) => apiRequest(countPath(countId, `report.${format}`)),
   };
 
@@ -516,13 +532,13 @@ function WarehousePage({ apiRequest, currentUser, tab, onTab: setTab }: Warehous
 
         <div className="wh-heading-actions">
           <button
-            className="button secondary"
+            className="button secondary wh-reload"
             onClick={() => void reload()}
             disabled={loading || refreshing}
             title="Hämtar det senaste som andra har registrerat"
           >
             <RefreshCw size={15} aria-hidden="true" />
-            {loading || refreshing ? "Hämtar..." : "Hämta senaste saldon"}
+            <span>{loading || refreshing ? "Hämtar..." : "Hämta senaste saldon"}</span>
           </button>
           {tab === "overview" && canCount && (
             <Link className="button primary" to={`${warehousePath("stock-counts")}?starta=full`}>

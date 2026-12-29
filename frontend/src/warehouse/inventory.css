@@ -1,0 +1,784 @@
+/* Stock counts: start, count, review, receipt. Colours, sizes and radii
+   are the tokens of design/tokens.css. */
+
+.count-home,
+.count-view,
+.count-start {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.count-home h2,
+.count-title h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.count-home .wh-card-head {
+  align-items: center;
+  margin-bottom: var(--space-3);
+}
+
+.count-empty {
+  padding: var(--space-5);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.count-empty p {
+  max-width: 60ch;
+  margin: var(--space-1) 0 var(--space-3);
+  color: var(--color-text-muted);
+}
+
+.count-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(300px * var(--scale))), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.count-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.count-card .button {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+.count-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.count-card progress,
+.count-progress progress {
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+  accent-color: var(--color-accent);
+}
+
+.count-card progress::-webkit-progress-bar,
+.count-progress progress::-webkit-progress-bar {
+  background: var(--color-surface-sunken);
+}
+
+.count-card progress::-webkit-progress-value,
+.count-progress progress::-webkit-progress-value {
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+
+/* ----- The steps ----- */
+
+.count-steps {
+  display: flex;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.count-steps li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.count-steps li > span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.count-steps .done > span {
+  border-color: var(--color-success-border);
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
+}
+
+.count-steps .current {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.count-steps .current > span {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-soft-text);
+}
+
+/* ----- Start ----- */
+
+.count-start {
+  max-width: calc(860px * var(--scale));
+  padding: var(--space-5);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.count-start fieldset {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.count-start legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-weight: 600;
+}
+
+.count-kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(220px * var(--scale))), 1fr));
+  gap: var(--space-3);
+}
+
+.count-kind {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.count-kind.selected {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.count-kind > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.count-scope {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.count-scope strong {
+  font-size: var(--text-lg);
+}
+
+/* ----- One count ----- */
+
+.count-header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.count-header p {
+  margin: 0;
+}
+
+.button.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 0;
+}
+
+.count-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  width: 100%;
+}
+
+.count-title h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.count-progress {
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.count-panel {
+  display: grid;
+  grid-template-columns: calc(420px * var(--scale)) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.count-work,
+.count-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.count-list,
+.count-focus,
+.count-scan {
+  padding: var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.count-panel .count-scan {
+  margin: 0;
+}
+
+.count-scan input {
+  width: 100%;
+  max-width: none;
+  min-height: var(--tap-large);
+  font-size: var(--text-lg);
+}
+
+.count-scan .button {
+  min-height: var(--tap-large);
+}
+
+.count-focus {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  border-color: var(--color-accent);
+  scroll-margin-top: var(--space-4);
+}
+
+.count-focus p,
+.count-focus h3 {
+  margin: 0;
+}
+
+.count-focus h3 {
+  font-size: var(--text-xl);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.count-focus h3 > span {
+  color: var(--color-text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.count-focus.done {
+  flex-direction: row;
+  border-color: var(--color-success-border);
+}
+
+.count-focus.done > svg {
+  flex-shrink: 0;
+  color: var(--color-success);
+}
+
+.count-focus-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.count-focus-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-accent-text);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.count-focus-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--color-warning-text);
+  font-size: var(--text-sm);
+}
+
+.count-focus-warning svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.count-focus-amount {
+  display: grid;
+  grid-template-columns: var(--tap-large) minmax(0, 1fr) var(--tap-large);
+  gap: var(--space-2);
+}
+
+.count-step {
+  display: grid;
+  place-items: center;
+  min-height: calc(var(--tap-large) * 1.15);
+  padding: 0;
+}
+
+.count-amount-box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-right: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-soft);
+}
+
+.count-amount-box:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.count-amount {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: calc(var(--text-xl) * 1.25);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.count-amount::placeholder {
+  color: var(--color-text-muted);
+  font-size: var(--text-lg);
+  font-weight: 400;
+}
+
+.count-focus-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.count-focus-actions .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.count-focus > .count-focus-actions > .primary {
+  flex: 1;
+  justify-content: center;
+}
+
+.count-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.count-state svg {
+  flex-shrink: 0;
+}
+
+.count-state.counted {
+  color: var(--color-success-text);
+}
+
+.count-state.check {
+  color: var(--color-warning-text);
+  font-weight: 600;
+}
+
+.count-receipt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-success-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
+}
+
+.count-receipt.asks {
+  border-color: var(--color-warning-border);
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+}
+
+.count-receipt p {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.count-receipt p > svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+.count-receipt-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.count-work .count-extra-buttons {
+  margin: 0;
+}
+
+.count-work .count-subform {
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.count-settings > summary,
+.count-all-lines > summary {
+  width: fit-content;
+  min-height: var(--tap);
+  align-content: center;
+  color: var(--color-accent-text);
+  cursor: pointer;
+}
+
+/* The list beside the card scrolls by itself, so the card stays in sight. */
+.count-rows {
+  max-height: max(320px, calc(100vh - 330px));
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.count-list .count-toolbar,
+.count-list .count-chips {
+  margin: 0;
+}
+
+.count-place h3 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  margin: 0;
+  padding: var(--space-2) 0;
+  background: var(--color-surface);
+  font-size: var(--text-md);
+}
+
+.count-place h3.current {
+  color: var(--color-accent-text);
+}
+
+.count-place h3 > span {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+.count-place .count-lines {
+  gap: 0;
+  margin: 0 0 var(--space-3);
+}
+
+.count-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  width: 100%;
+  min-height: var(--tap);
+  padding: var(--space-1) var(--space-3);
+  border: none;
+  border-top: 1px solid var(--color-line);
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+}
+
+.count-row:hover {
+  background: var(--color-surface-sunken);
+}
+
+.count-row.active {
+  border-left-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.count-row-part {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.count-row-part small {
+  display: block;
+  color: var(--color-text-muted);
+}
+
+.count-row-state {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 var(--space-2);
+  max-width: 55%;
+}
+
+.count-save-bar,
+.count-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.count-save-bar {
+  grid-column: 1 / -1;
+}
+
+.count-save-bar > span {
+  flex: 1 1 14rem;
+}
+
+.count-actions .part-picker-hint {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+/* ----- Review and receipt ----- */
+
+.count-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(130px * var(--scale)), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.count-summary > div {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.count-summary dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.count-summary dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.count-summary dd.text {
+  font-family: inherit;
+  font-size: var(--text-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.count-summary > .warning {
+  border-color: var(--color-warning-border);
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+}
+
+.count-summary > .warning dt {
+  color: inherit;
+}
+
+.count-done {
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-success-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-success-soft);
+}
+
+.count-done.cancelled {
+  border-color: var(--color-line);
+  background: var(--color-surface-sunken);
+}
+
+.count-done h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.count-done p {
+  margin: var(--space-1) 0 var(--space-3);
+}
+
+.count-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.count-reasons > select {
+  width: auto;
+}
+
+@media (max-width: 1100px) {
+  .count-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .count-rows {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .count-place h3 {
+    position: static;
+  }
+}
+
+@media (max-width: 700px) {
+  /* Inside a count the screen is for counting: "Alla inventeringar" leads
+     back to the tabs. */
+  .workshop-page:has(.count-view) :is(.page-heading, .workshop-tabs) {
+    display: none;
+  }
+
+
+  .count-view:has(.count-panel) .count-about {
+    display: none;
+  }
+
+  .count-scan {
+    flex-wrap: nowrap;
+    padding: var(--space-3);
+  }
+
+  .count-scan label {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .count-scan .button {
+    flex: 0 0 var(--tap-large);
+    justify-content: center;
+    padding: 0;
+  }
+
+  .count-scan .button > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .count-focus {
+    padding: var(--space-3);
+  }
+
+  .count-actions.waiting {
+    position: static;
+  }
+
+  .count-steps {
+    justify-content: space-between;
+    gap: var(--space-2);
+    width: 100%;
+  }
+
+  .count-progress {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .count-progress progress {
+    grid-column: 1 / -1;
+  }
+
+  .count-row {
+    min-height: var(--tap-large);
+  }
+}
+
+.count-actions > .count-cancel {
+  margin-left: auto;
+  color: var(--color-danger-text);
+}
+
+/* The gap of the view spaces its parts. */
+.count-view > * {
+  margin-block: 0;
+}
+
+.count-view > .count-actions > .count-cancel {
+  margin-left: auto;
+}
+
+.count-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+}

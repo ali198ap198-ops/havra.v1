@@ -1,31 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useSearchParams } from "react-router";
-import type {
-  Part,
-  StockCountCreate,
-  StockCountKind,
-  StockCountSummary,
-  StockLocation,
-  WorkshopUser,
-} from "../shared/types";
-import { workshopErrorMessage } from "../shared/messages";
-import { formatDateTime, userLabel } from "../shared/utils";
+import type { Part, StockCountKind, StockCountSummary, StockLocation, WorkshopUser } from "../shared/types";
+import { byUserLabel, formatDateTime, userLabel } from "../shared/utils";
 import { useUserDirectory } from "../shared/userDirectory";
-import LocationSelect from "./LocationSelect";
 import { locationLabel } from "../shared/locations";
-import { todayIso } from "../shared/lots";
-import { browserStorage, readFlag } from "../shared/storage";
-import {
-  BLIND_DEFAULT_KEY,
-  COUNT_KIND_HINTS,
-  COUNT_KIND_LABELS,
-  COUNT_STATUS_LABELS,
-  DEFAULT_ROLLING_PARTS,
-  MAX_ROLLING_PARTS,
-  defaultCountName,
-  progressText,
-  unknownText,
-} from "./stockCounts";
+import { COUNT_KIND_LABELS, COUNT_STATUS_LABELS, countedProgress, progressText, unknownText } from "./stockCounts";
+import StockCountStart from "./StockCountStart";
 import StockCountView, { type StockCountActions } from "./StockCountView";
 import DataTable from "../shared/DataTable";
 
@@ -42,73 +22,26 @@ type Props = {
   actions: StockCountActions;
 };
 
-// Set under Inställningar, Lager och inventering.
-const blindByDefault = () => readFlag(browserStorage(), BLIND_DEFAULT_KEY, false);
-
 const KINDS: StockCountKind[] = ["full", "rolling", "flagged"];
 
-// Open counts first (in review before counting), then the closed ones,
-// newest first within each.
-const STATUS_ORDER = { review: 0, counting: 1, approved: 2, cancelled: 3 } as const;
+const newestFirst = (a: StockCountSummary, b: StockCountSummary) => Date.parse(b.created_at) - Date.parse(a.created_at);
 
-function StockCountsTab({
-  counts,
-  parts,
-  locations,
-  locationsById,
-  currentUser,
-  canCount,
-  canApprove,
-  actions,
-}: Props) {
+/** The counts: what is counted or waits for review now, as cards to go on
+ * with, and the closed ones as a history. */
+function StockCountsTab({ counts, parts, locations, locationsById, currentUser, canCount, canApprove, actions }: Props) {
   const userDirectory = useUserDirectory();
-  // /lager/inventering?inventering=<id> (a link from the assistant) opens it.
-  const linkedCount = useSearchParams()[0].get("inventering");
-  const [openId, setOpenId] = useState<string | null>(linkedCount);
-  const [seenLink, setSeenLink] = useState(linkedCount);
-  if (linkedCount !== seenLink) {
-    setSeenLink(linkedCount);
-    setOpenId(linkedCount);
-  }
-  const [kind, setKind] = useState<StockCountKind>("full");
-  // Empty: the default name for the kind and today.
-  const [name, setName] = useState("");
-  const [locationId, setLocationId] = useState("");
-  const [rollingParts, setRollingParts] = useState(String(DEFAULT_ROLLING_PARTS));
-  const [blind, setBlind] = useState(blindByDefault);
-  const [notes, setNotes] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  const partsWanted = Number(rollingParts);
-  const partsValid =
-    kind !== "rolling" || (Number.isInteger(partsWanted) && partsWanted >= 1 && partsWanted <= MAX_ROLLING_PARTS);
-  const placeholderName = defaultCountName(kind, todayIso());
-
-  async function handleCreate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (saving || !partsValid) return;
-    setSaving(true);
-    setError("");
-    const payload: StockCountCreate = {
-      name: name.trim() || placeholderName,
-      kind,
-      blind,
-      location_id: locationId || null,
-      parts: kind === "rolling" ? partsWanted : null,
-      notes: notes.trim() || null,
-    };
-    try {
-      const created = await actions.create(payload);
-      setName("");
-      setNotes("");
-      setBlind(blindByDefault());
-      setOpenId(created.id);
-    } catch (err) {
-      setError(workshopErrorMessage(err, "Kunde inte starta inventeringen."));
-    } finally {
-      setSaving(false);
-    }
+  // /lager/inventering?inventering=<id> opens a count, and ?starta=full (or
+  // rolling, flagged) the form for a new one.
+  const [params, setParams] = useSearchParams();
+  const linked = params.get("inventering");
+  const wanted = params.get("starta");
+  const startKind = canCount && wanted !== null ? (KINDS.find((kind) => kind === wanted) ?? "full") : null;
+  const [openId, setOpenId] = useState<string | null>(linked);
+  const [seen, setSeen] = useState(params);
+  if (params !== seen) {
+    setSeen(params);
+    if (linked) setOpenId(linked);
+    else if (wanted !== null) setOpenId(null);
   }
 
   if (openId) {
@@ -123,15 +56,32 @@ function StockCountsTab({
         canCount={canCount}
         canApprove={canApprove}
         actions={actions}
-        onClose={() => setOpenId(null)}
+        onClose={() => {
+          setOpenId(null);
+          setParams({});
+        }}
       />
     );
   }
 
-  const sorted = [...counts].sort(
-    (a, b) =>
-      STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || Date.parse(b.created_at) - Date.parse(a.created_at),
-  );
+  if (startKind) {
+    return (
+      <StockCountStart
+        key={startKind}
+        kind={startKind}
+        locations={locations}
+        actions={actions}
+        onStarted={(count) => {
+          setParams({});
+          setOpenId(count.id);
+        }}
+        onCancel={() => setParams({})}
+      />
+    );
+  }
+
+  const open = counts.filter((count) => count.status === "review" || count.status === "counting").sort(newestFirst);
+  const closed = counts.filter((count) => count.status === "approved" || count.status === "cancelled").sort(newestFirst);
   const scopeName = (id: string | null) => {
     if (!id) return "Alla platser";
     const location = locationsById.get(id);
@@ -139,115 +89,68 @@ function StockCountsTab({
   };
 
   return (
-    <>
-      {canCount && (
-        <form className="panel-card" onSubmit={handleCreate}>
-          <h2>Starta inventering</h2>
-          <p className="part-picker-hint">
-            Flera personer kan räkna samtidigt; allt som räknas läggs ihop per artikel och plats. Lagret ändras
-            först när någon som inte har räknat godkänner inventeringen.
-          </p>
-
-          <div className="count-kinds" role="radiogroup" aria-label="Typ av inventering">
-            {KINDS.map((option) => (
-              <label key={option} className={`count-kind ${kind === option ? "selected" : ""}`}>
-                <input
-                  type="radio"
-                  name="count-kind"
-                  value={option}
-                  checked={kind === option}
-                  onChange={() => setKind(option)}
-                  disabled={saving}
-                />
-                <span>
-                  <strong>{COUNT_KIND_LABELS[option]}</strong>
-                  <span className="part-picker-hint">{COUNT_KIND_HINTS[option]}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-
-          <div className="panel-form-grid">
-            <label>
-              Namn
-              <input
-                className="panel-select"
-                value={name}
-                maxLength={100}
-                placeholder={placeholderName}
-                onChange={(event) => setName(event.target.value)}
-                disabled={saving}
-              />
-            </label>
-
-            <label>
-              Plats
-              <LocationSelect
-                locations={locations}
-                value={locationId}
-                onChange={setLocationId}
-                emptyLabel="Alla platser"
-                disabled={saving}
-              />
-            </label>
-
-            {kind === "rolling" && (
-              <label>
-                Antal artiklar
-                <input
-                  className="panel-select"
-                  type="number"
-                  min={1}
-                  max={MAX_ROLLING_PARTS}
-                  step={1}
-                  value={rollingParts}
-                  onChange={(event) => setRollingParts(event.target.value)}
-                  disabled={saving}
-                  required
-                />
-              </label>
-            )}
-
-            <label>
-              Kommentar (valfri)
-              <input
-                className="panel-select"
-                value={notes}
-                maxLength={2000}
-                onChange={(event) => setNotes(event.target.value)}
-                disabled={saving}
-              />
-            </label>
-          </div>
-
-          <label className="workshop-checkbox">
-            <input
-              type="checkbox"
-              checked={blind}
-              onChange={(event) => setBlind(event.target.checked)}
-              disabled={saving}
-            />
-            Blindräkning: de som räknar ser inte vad systemet förväntar sig
-          </label>
-
-          {!partsValid && (
-            <div className="workshop-warning workshop-form-message">
-              Ange ett heltal mellan 1 och {MAX_ROLLING_PARTS}.
-            </div>
+    <div className="count-home">
+      <section aria-labelledby="count-open-title">
+        <div className="wh-card-head">
+          <h2 id="count-open-title">Pågår nu</h2>
+          {canCount && open.length > 0 && (
+            <button type="button" className="button primary" onClick={() => setParams({ starta: "full" })}>
+              Starta inventering
+            </button>
           )}
-          {error && <div className="document-error workshop-form-message">{error}</div>}
-
-          <button className="panel-primary-button" type="submit" disabled={saving || !partsValid}>
-            {saving ? "Startar..." : "Starta inventering"}
-          </button>
-        </form>
-      )}
-
-      <div className="list-section workshop-detail">
-        <h2>Inventeringar ({counts.length})</h2>
-        {sorted.length === 0 ? (
-          <p>Inga inventeringar än.</p>
+        </div>
+        {open.length === 0 ? (
+          <div className="count-empty">
+            <strong>Ingen inventering pågår</strong>
+            <p>
+              Välj vad som ska räknas, räkna hylla för hylla och skicka till granskning. Saldot ändras först när någon
+              som inte har räknat godkänner.
+            </p>
+            {canCount && (
+              <button type="button" className="button primary" onClick={() => setParams({ starta: "full" })}>
+                Starta inventering
+              </button>
+            )}
+          </div>
         ) : (
+          <ul className="count-cards">
+            {open.map((count) => {
+              const progress = countedProgress(count);
+              const reviews = count.status === "review" && canApprove;
+              const goesOn = count.status === "counting" && canCount;
+              return (
+                <li key={count.id} className="count-card">
+                  <div className="count-card-head">
+                    <strong>{count.name}</strong>
+                    <span className={`count-status ${count.status}`}>{COUNT_STATUS_LABELS[count.status]}</span>
+                  </div>
+                  <span className="wh-muted">
+                    {COUNT_KIND_LABELS[count.kind]}, {scopeName(count.location_id)}
+                    {count.blind ? ", blindräkning" : ""}
+                  </span>
+                  <progress max={Math.max(count.line_count, 1)} value={count.counted_count} aria-label={progress.text} />
+                  <span className="wh-muted">
+                    {progressText(count)}
+                    {count.open_unknown_count > 0 && `, ${unknownText(count.open_unknown_count)}`}. Startad{" "}
+                    {formatDateTime(count.created_at)} av {byUserLabel(count.created_by, currentUser, userDirectory)}.
+                  </span>
+                  <button
+                    type="button"
+                    className={`button ${reviews || goesOn ? "primary" : "secondary"}`}
+                    onClick={() => setOpenId(count.id)}
+                  >
+                    {goesOn ? "Fortsätt räkna" : reviews ? "Granska" : "Visa"}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {closed.length > 0 && (
+        <section className="list-section" aria-labelledby="count-closed-title">
+          <h2 id="count-closed-title">Avslutade inventeringar</h2>
           <div className="data-table-wrap">
             <DataTable className="data-table">
               <thead>
@@ -257,13 +160,13 @@ function StockCountsTab({
                   <th>Plats</th>
                   <th>Status</th>
                   <th>Räknat</th>
-                  <th>Startad</th>
-                  <th>Startad av</th>
+                  <th>Avslutad</th>
+                  <th>Av</th>
                   <th aria-label="Öppna" />
                 </tr>
               </thead>
               <tbody>
-                {sorted.map((count) => (
+                {closed.map((count) => (
                   <tr key={count.id}>
                     <td>
                       <strong>{count.name}</strong>
@@ -274,21 +177,12 @@ function StockCountsTab({
                     <td>
                       <span className={`count-status ${count.status}`}>{COUNT_STATUS_LABELS[count.status]}</span>
                     </td>
-                    <td>
-                      {progressText(count)}
-                      {count.open_unknown_count > 0 && (
-                        <div className="part-picker-hint">{unknownText(count.open_unknown_count)}</div>
-                      )}
-                    </td>
-                    <td>{formatDateTime(count.created_at)}</td>
-                    <td>{userLabel(count.created_by, currentUser, userDirectory)}</td>
+                    <td>{progressText(count)}</td>
+                    <td>{formatDateTime(count.approved_at ?? count.cancelled_at)}</td>
+                    <td>{userLabel(count.approved_by ?? count.cancelled_by, currentUser, userDirectory)}</td>
                     <td>
                       <button type="button" onClick={() => setOpenId(count.id)}>
-                        {count.status === "counting" && canCount
-                          ? "Räkna"
-                          : count.status === "review" && canApprove
-                            ? "Granska"
-                            : "Visa"}
+                        Visa
                       </button>
                     </td>
                   </tr>
@@ -296,9 +190,9 @@ function StockCountsTab({
               </tbody>
             </DataTable>
           </div>
-        )}
-      </div>
-    </>
+        </section>
+      )}
+    </div>
   );
 }
 

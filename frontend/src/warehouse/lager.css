@@ -40,6 +40,21 @@
   font-weight: 600;
 }
 
+/* All of the menu fits on an ordinary laptop without scrolling. */
+@media (min-width: 701px) and (max-height: 1000px) {
+  .sidebar .nav-item {
+    min-height: calc(var(--tap) - 3px);
+  }
+
+  .nav-sub-item {
+    min-height: calc(var(--tap) - 9px);
+  }
+
+  .nav-sub-heading {
+    padding-top: var(--space-1);
+  }
+}
+
 /* With the side menu open on a computer the tabs would say the same thing
    twice. */
 @media (min-width: 701px) {
@@ -53,8 +68,13 @@
   margin-bottom: var(--space-4);
 }
 
+.wh-heading-actions > .button {
+  margin: 0;
+}
+
 .wh-heading-actions {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: var(--space-3);
 }
@@ -512,8 +532,42 @@ details[open] > summary .wh-chevron {
 }
 
 @media (max-width: 700px) {
+  /* The title and "Hämta senaste saldon" (its icon) on one line. */
+  .workshop-page .page-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--space-2);
+    margin-bottom: 0;
+  }
+
+  .workshop-page .page-heading p {
+    font-size: var(--text-sm);
+  }
+
   .wh-heading-actions {
-    width: 100%;
+    display: contents;
+  }
+
+  .workshop-page .workshop-tabs {
+    margin-bottom: var(--space-3);
+  }
+
+  .wh-heading-actions > .wh-reload {
+    width: var(--tap);
+    padding: 0;
+  }
+
+  .wh-reload > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .wh-heading-actions > .primary {
+    grid-column: 1 / -1;
   }
 
   .wh-heading-actions > * {
