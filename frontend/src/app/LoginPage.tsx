@@ -1,4 +1,3 @@
-import { APP_NAME } from "../shared/appName";
 import { useState, type FormEvent } from "react";
 import BrandMark from "./BrandMark";
 import { CONNECTION_ERROR_MESSAGE, loginErrorMessage } from "../api/errors";
@@ -57,7 +56,7 @@ function LoginPage({ session, onSignedIn }: Props) {
     return (
       <main className="login-page">
         <div className="login-card">
-          <BrandMark size={42} />
+          <BrandMark height={64} />
           <h1>Nytt lösenord</h1>
           <PasswordByCode
             request={createAccountRequest(session, onSignedIn)}
@@ -77,8 +76,9 @@ function LoginPage({ session, onSignedIn }: Props) {
   return (
     <main className="login-page">
       <form className="login-card" onSubmit={(event) => void submit(event)}>
-        <BrandMark size={42} />
-        <h1>{APP_NAME}</h1>
+        <h1>
+          <BrandMark height={64} />
+        </h1>
         <p>Logga in för att se dina jobb</p>
 
         <label htmlFor="email">E-postadress</label>

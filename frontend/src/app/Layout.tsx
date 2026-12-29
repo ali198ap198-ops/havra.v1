@@ -166,7 +166,6 @@ function Layout({ user, onLogout }: Props) {
       <aside className={`sidebar ${sidebarOpen ? "" : "closed"}`}>
         <div className="brand">
           <BrandMark />
-          <span>{APP_NAME}</span>
         </div>
         {company.url && (
           <div className="company-mark">
