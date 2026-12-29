@@ -143,6 +143,20 @@ assistenten det i stället för att gissa. Under "Ny i appen?" finns
 exempelfrågor för rollen. Byter en knapp namn eller en sida adress ska
 svaret ändras; `frontend/tests/appGuide.test.ts` säger ifrån.
 
+## Lagret som huvudsak
+
+Lager ligger först i menyn, och alla lagersidor syns där, ordnade efter
+vad man ska göra. Översikten börjar med det som behöver göras. En
+inventering går genom fyra steg: starta, räkna, granska och klart, och
+varje sparat antal ger ett kvitto. En avvikelse på minst 500 kr (eller 10
+enheter när inköpspris saknas) behöver en orsak eller en omräkning innan
+någon kan godkänna; gränsen står i `backend/app/workshop/stock_count_service.py` och är vald
+under bygget. Artikellistan går att sortera och filtrera och öppnar ett
+artikelkort med flikar. Uttag, flytt och inleverans visar saldot före och
+efter på varje plats innan något sparas, och en delleverans visar vad som
+är beställt, mottaget och kvar. Färger, färgkoder och logotyp är desamma.
+Ingen ändring i databasen.
+
 ## Beslut som Ali har tagit
 
 - Ingen frysning inför demon; onsdagen är en presentation.

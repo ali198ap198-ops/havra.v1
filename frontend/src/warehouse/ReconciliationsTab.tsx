@@ -38,6 +38,8 @@ import DateTimeCell from "../shared/DateTimeCell";
 import { balanceAt, flaggedAt, locationForPart, locationLabel } from "../shared/locations";
 import { formatNumber, formatQuantity, parseQuantity, quantityProblem, quantityStep } from "../shared/quantities";
 import LotFields from "./LotFields";
+import ShowAll from "./ShowAll";
+import { RECENT_ROWS } from "./stockChange";
 import { usePartLots } from "./partLots";
 import { EMPTY_LOT_DRAFT, findLot, lotRequest, lotsAt, todayIso, trackingOf, type LotDraft } from "../shared/lots";
 import DataTable from "../shared/DataTable";
@@ -82,6 +84,8 @@ function ReconciliationsTab({
   onReview,
 }: ReconciliationsTabProps) {
   const userDirectory = useUserDirectory();
+  // The reviewed sections opened in full.
+  const [showAll, setShowAll] = useState<Partial<Record<ReconciliationStatus, boolean>>>({});
   const [partId, setPartId] = useState<string | null>(null);
   // The counted location; chosen when the part is, from where it is kept.
   const [locationId, setLocationId] = useState("");
@@ -224,11 +228,10 @@ function ReconciliationsTab({
         <form className="panel-card" onSubmit={handleSubmit}>
           <h2>Registrera lageravstämning</h2>
           <p className="part-picker-hint">
-            Ange det antal som faktiskt finns på platsen, t.ex. en hylla eller en servicebil. Lagret
-            ändras inte förrän avstämningen har godkänts.
+            Skriv antalet som faktiskt finns på platsen. Saldot ändras först när någon annan har godkänt.
           </p>
 
-          <div className="panel-form-grid">
+          <div className="panel-form-grid flow-grid">
             <div className="workshop-field">
               <span>Artikel</span>
               <PartPicker
@@ -335,6 +338,8 @@ function ReconciliationsTab({
       {SECTIONS.map((section) => {
         const items = reconciliations.filter((item) => item.status === section.status);
         const reviewed = section.status !== "pending";
+        if (reviewed && items.length === 0) return null;
+        const open = !reviewed || showAll[section.status] === true;
         // Columns in the pending table, for the warning and confirmation rows
         // that span it: Registrerad, Registrerad av, Artikel, Plats,
         // Förväntat, Räknat, Differens, Kommentar, Status, plus Åtgärd for
@@ -368,7 +373,7 @@ function ReconciliationsTab({
                     </tr>
                   </thead>
                   <tbody>
-                    {items.map((item) => {
+                    {(open ? items : items.slice(0, RECENT_ROWS)).map((item) => {
                       const part = partsById.get(item.part_id);
                       const difference = item.actual_quantity - item.expected_quantity;
                       const stale = isStaleReconciliation(item, part);
@@ -529,6 +534,13 @@ function ReconciliationsTab({
                     })}
                   </tbody>
                 </DataTable>
+                {reviewed && (
+                  <ShowAll
+                    total={items.length}
+                    open={open}
+                    onToggle={() => setShowAll({ ...showAll, [section.status]: !open })}
+                  />
+                )}
               </div>
             )}
           </div>

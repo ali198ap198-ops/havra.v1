@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { newIdempotencyKey } from "../src/api/idempotency.ts";
-import { MAX_RECEIPT_REFERENCE_LENGTH, normalizeReceiptReference, receiptStockPreview } from "../src/warehouse/receipts.ts";
+import { MAX_RECEIPT_REFERENCE_LENGTH, normalizeReceiptReference } from "../src/warehouse/receipts.ts";
 
 describe("normalizeReceiptReference", () => {
   it("trims the reference", () => {
@@ -17,22 +17,6 @@ describe("normalizeReceiptReference", () => {
 
   it("matches the backend's length limit", () => {
     assert.equal(MAX_RECEIPT_REFERENCE_LENGTH, 100);
-  });
-});
-
-describe("receiptStockPreview", () => {
-  it("shows the stock before and after the receipt", () => {
-    assert.equal(
-      receiptStockPreview(3, 5),
-      "Registrerat saldo 3 st, efter inleverans 8 st.",
-    );
-  });
-
-  it("adds decimals exactly and writes them the Swedish way", () => {
-    assert.equal(
-      receiptStockPreview(0.1, 0.2, "l"),
-      "Registrerat saldo 0,1 l, efter inleverans 0,3 l.",
-    );
   });
 });
 

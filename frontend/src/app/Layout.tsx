@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState, useSyncExternalStore } from "react";
+import { Fragment, Suspense, lazy, useState, useSyncExternalStore } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { CircleHelp, Sparkles, X, ClipboardList, Ellipsis, FileText, FileUp, History, Inbox, LogOut, Menu, MessageSquarePlus, MessagesSquare, Monitor, Moon, Package, Settings, Sun, Users, Wrench, type LucideIcon } from "lucide-react";
 import { THEME_LABELS, applyTheme, nextTheme, readTheme, subscribeTheme, type ThemeChoice } from "../design/theme";
@@ -13,7 +13,7 @@ import { useApiQuery } from "../api/query";
 import { helpSeen, markHelpSeen } from "./help";
 import { useCompanyLogo } from "./useCompanyLogo";
 import { WORKSHOP_ROLES, canManageFeedback, roleLabel, type UserRole } from "../shared/roles";
-import { PATHS, activeItem, bottomNavigation, navigationFor, type NavItem, type NavKey } from "./navigation";
+import { PATHS, WAREHOUSE_MENU, activeItem, bottomNavigation, navigationFor, warehousePath, warehouseTab, type NavItem, type NavKey } from "./navigation";
 import { APP_NAME } from "../shared/appName";
 import { personName } from "../shared/utils";
 import { maySendMessages, unreadCount, type StaffThread } from "../messages/staffMessages";
@@ -105,6 +105,11 @@ function Layout({ user, onLogout }: Props) {
     onLogout();
   }
 
+  const closeOnPhone = () => {
+    if (isNarrowScreen()) setSidebarOpen(false);
+  };
+  const openTab = current?.key === "warehouse" ? warehouseTab(pathname.split("/")[2]) : null;
+
   const actions: FrameActions = { reportProblem: () => setFeedbackOpen(true), logout };
 
   const link = (item: NavItem, className: string, iconSize: number, onClick?: () => void) => {
@@ -135,7 +140,7 @@ function Layout({ user, onLogout }: Props) {
   };
 
   return (
-    <div className="app">
+    <div className={`app${sidebarOpen ? " with-menu" : ""}`}>
       <aside className={`sidebar ${sidebarOpen ? "" : "closed"}`}>
         <div className="brand">
           <BrandMark />
@@ -147,11 +152,32 @@ function Layout({ user, onLogout }: Props) {
           </div>
         )}
         <nav aria-label="Meny">
-          {navigation.map((item) =>
-            link(item, "nav-item", 20, () => {
-              if (isNarrowScreen()) setSidebarOpen(false);
-            }),
-          )}
+          {navigation.map((item) => (
+            <Fragment key={item.key}>
+              {link(item, "nav-item", 20, closeOnPhone)}
+              {/* In the warehouse its pages are listed under it, by task. */}
+              {item.key === "warehouse" && current?.key === "warehouse" && (
+                <div className="nav-sub">
+                  {WAREHOUSE_MENU.map((group) => (
+                    <div key={group.heading ?? "main"} role="group" aria-label={group.heading ?? "Lager"}>
+                      {group.heading && <span className="nav-sub-heading">{group.heading}</span>}
+                      {group.items.map(({ tab, label }) => (
+                        <NavLink
+                          key={tab}
+                          to={warehousePath(tab)}
+                          end
+                          className={`nav-sub-item${openTab === tab ? " active" : ""}`}
+                          onClick={closeOnPhone}
+                        >
+                          {label}
+                        </NavLink>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Fragment>
+          ))}
         </nav>
         <div className="sidebar-bottom">
           <NavLink

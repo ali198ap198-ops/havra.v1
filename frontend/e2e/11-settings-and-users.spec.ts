@@ -60,7 +60,7 @@ test('listan på datorn leder till varje grupp, och valen sparas på enheten', a
 
   await page.getByRole('switch', { name: /Blindräkning som standard/ }).check()
   await page.getByLabel('Startsida').selectOption({ label: 'Schema' })
-  await page.goto('/lager/inventering')
+  await page.goto('/lager/inventering?starta=full')
   await expect(page.getByRole('checkbox', { name: /^Blindräkning/ })).toBeChecked()
   await page.goto('/')
   await expect(page).toHaveURL(/\/schema$/)

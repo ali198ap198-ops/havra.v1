@@ -50,11 +50,11 @@ async function statusAs(email: string, method: string, path: string, data?: unkn
 }
 
 const ROLES = [
-  { email: 'admin@demo.se', start: '/arbetsordrar', sees: ['Arbetsordrar', 'Mina jobb', 'Lager', 'Användare', 'Ändringslogg'], hidden: [] },
+  { email: 'admin@demo.se', start: '/lager', sees: ['Arbetsordrar', 'Mina jobb', 'Lager', 'Användare', 'Ändringslogg'], hidden: [] },
   { email: 'kontor@demo.se', start: '/arbetsordrar', sees: ['Arbetsordrar', 'Lager'], hidden: ['Mina jobb', 'Användare', 'Ändringslogg'] },
   { email: 'lager@demo.se', start: '/lager', sees: ['Lager', 'Mina jobb'], hidden: ['Arbetsordrar', 'Användare', 'Ändringslogg'] },
   { email: 'patrik@demo.se', start: '/jobb', sees: ['Mina jobb', 'Lager'], hidden: ['Arbetsordrar', 'Användare'] },
-  { email: 'revisor@demo.se', start: '/arbetsordrar', sees: ['Arbetsordrar', 'Lager'], hidden: ['Mina jobb', 'Användare', 'AI-assistent'] },
+  { email: 'revisor@demo.se', start: '/lager', sees: ['Arbetsordrar', 'Lager'], hidden: ['Mina jobb', 'Användare', 'AI-assistent'] },
 ] as const
 
 for (const role of ROLES) {

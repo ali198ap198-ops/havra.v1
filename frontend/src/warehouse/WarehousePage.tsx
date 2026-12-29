@@ -1,17 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ArrowLeftRight,
-  ClipboardCheck,
-  ClipboardList,
-  LayoutDashboard,
-  ListChecks,
-  MapPin,
-  Package,
-  PackagePlus,
-  ShoppingCart,
-  Truck,
-  Wrench,
-} from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import type {
   ApiRequest,
   Part,
@@ -56,13 +44,13 @@ import WithdrawalsTab from "./WithdrawalsTab";
 import ReconciliationsTab from "./ReconciliationsTab";
 import ReceiptsTab from "./ReceiptsTab";
 import OverviewTab from "./OverviewTab";
-import BriefingPanel from "../ai/BriefingPanel";
-import Suggestions from "../ai/Suggestions";
-import { hasAssistant } from "../ai/assistant";
-import { warehousePath, type WarehouseTab } from "../app/navigation";
-import { useNavigate } from "react-router";
+import WarehouseReports from "./WarehouseReports";
+import StockHistory from "./StockHistory";
+import { WAREHOUSE_MENU, partPath, warehouseMenuItem, warehousePath, type WarehouseTab } from "../app/navigation";
+import { Link, useNavigate } from "react-router";
 import LocationsTab, { type LocationActions } from "./LocationsTab";
 import TransfersTab from "./TransfersTab";
+import { guessSymbology } from "./barcodes";
 import StockCountsTab from "./StockCountsTab";
 import PurchasingTab from "./PurchasingTab";
 import RefillTab from "./RefillTab";
@@ -166,7 +154,6 @@ type WarehousePageProps = {
 
 function WarehousePage({ apiRequest, currentUser, tab, onTab: setTab }: WarehousePageProps) {
   const navigate = useNavigate();
-  const [showMore, setShowMore] = useState(false);
   // Mirrors backend permissions; the backend remains the authority.
   const canPlanJobs = can(currentUser.role, "manage_work_orders");
   const canManageParts = can(currentUser.role, "manage_parts");
@@ -175,7 +162,6 @@ function WarehousePage({ apiRequest, currentUser, tab, onTab: setTab }: Warehous
   const canApprove = can(currentUser.role, "approve_counts");
   const canWithdraw = can(currentUser.role, "work_on_jobs");
   const canMove = can(currentUser.role, "move_stock");
-  const managesStock = canManageParts || canReceive || canCount;
 
   const [data, setData] = useState<WorkshopData>(EMPTY_DATA);
   // `loading` covers only the first load; a manual refresh keeps the tabs
@@ -255,11 +241,12 @@ function WarehousePage({ apiRequest, currentUser, tab, onTab: setTab }: Warehous
   }
 
   async function createPart(payload: PartCreate) {
-    await apiRequest(ENDPOINTS.parts, {
+    const part = (await apiRequest(ENDPOINTS.parts, {
       method: "POST",
       body: JSON.stringify(payload),
-    });
+    })) as Part;
     await refresh("parts");
+    return part;
   }
 
   // Locations. Every change reloads them afterwards, also on failure (a 409
@@ -498,6 +485,21 @@ function WarehousePage({ apiRequest, currentUser, tab, onTab: setTab }: Warehous
       }
     },
     cancel: (countId) => changeCount(countPath(countId, "cancel")),
+    createPart: canManageParts
+      ? async (data, barcode) => {
+          try {
+            const part = (await post(ENDPOINTS.parts, data)) as Part;
+            if (barcode) {
+              // The article is there either way; a code another article has
+              // is told there, not here.
+              await post(`${ENDPOINTS.parts}/${part.id}/barcodes`, { code: barcode, symbology: guessSymbology(barcode), factor: 1 }).catch(() => undefined);
+            }
+            return part;
+          } finally {
+            await refresh("parts");
+          }
+        }
+      : null,
     report: (countId, format) => apiRequest(countPath(countId, `report.${format}`)),
   };
 
@@ -509,111 +511,83 @@ function WarehousePage({ apiRequest, currentUser, tab, onTab: setTab }: Warehous
     (item) => item.status === "pending"
   ).length;
 
-  // Four tabs cover the everyday work; the rest sit under "Mer" so that the
-  // page does not open with nine choices.
-  const tabs: { id: Tab; label: string; icon: typeof Wrench; more?: boolean }[] = [
-    { id: "overview", label: "Översikt", icon: LayoutDashboard },
-    { id: "parts", label: "Artiklar", icon: Package },
-    { id: "receipts", label: "Ta emot varor", icon: PackagePlus },
-    {
-      id: "stock-counts",
-      label: openCounts > 0 ? `Inventering (${openCounts})` : "Inventering",
-      icon: ListChecks,
-    },
-    { id: "purchasing", label: "Inköp", icon: ShoppingCart, more: true },
-    { id: "refill", label: "Fyll på bilar", icon: Truck, more: true },
-    { id: "withdrawals", label: "Uttag till jobb", icon: Wrench, more: true },
-    { id: "transfers", label: "Flytta varor", icon: ArrowLeftRight, more: true },
-    { id: "work-orders", label: "Arbetsordrar", icon: ClipboardList, more: true },
-    { id: "locations", label: "Platser", icon: MapPin, more: true },
-    {
-      id: "reconciliations",
-      label: pendingCount > 0 ? `Avstämning (${pendingCount})` : "Avstämning",
-      icon: ClipboardCheck,
-      more: true,
-    },
-  ];
-  const activeIsMore = tabs.some((item) => item.more && item.id === tab);
-  const visibleTabs = tabs.filter((item) => !item.more || showMore || activeIsMore);
+  // How many wait, on the tab itself.
+  const waiting: Partial<Record<Tab, number>> = { "stock-counts": openCounts, reconciliations: pendingCount };
+  const page = warehouseMenuItem(tab);
+
+  // On a phone the row of tabs slides sideways: the open one is in view.
+  const tabRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = tabRow.current;
+    const active = row?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (row && active) row.scrollLeft = active.offsetLeft - (row.clientWidth - active.clientWidth) / 2;
+  }, [tab]);
 
   return (
     <div className="page workshop-page">
       <div className="page-heading">
         <div>
-          <h1>Lager</h1>
-          <p>
-            {managesStock
-              ? "Varor, saldo och inventering. Det som behöver göras står på översikten."
-              : canWithdraw
-                ? "Ta material till ett jobb, fyll på bilen och se saldot."
-                : "Se varor, saldo och inventeringar."}
-          </p>
+          <h1>{page.title}</h1>
+          <p>{page.about}</p>
         </div>
 
-        <button
-          className="button secondary"
-          onClick={() => void reload()}
-          disabled={loading || refreshing}
-        >
-          {loading || refreshing ? "Hämtar..." : "Uppdatera"}
-        </button>
+        <div className="wh-heading-actions">
+          <button
+            className="button secondary wh-reload"
+            onClick={() => void reload()}
+            disabled={loading || refreshing}
+            title="Hämtar det senaste som andra har registrerat"
+          >
+            <RefreshCw size={15} aria-hidden="true" />
+            <span>{loading || refreshing ? "Hämtar..." : "Hämta senaste saldon"}</span>
+          </button>
+          {tab === "overview" && canCount && (
+            <Link className="button primary" to={`${warehousePath("stock-counts")}?starta=full`}>
+              Starta inventering
+            </Link>
+          )}
+        </div>
       </div>
 
-      <div className="workshop-tabs" role="tablist">
-        {visibleTabs.map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === item.id}
-              className={`workshop-tab ${tab === item.id ? "active" : ""}`}
-              onClick={() => setTab(item.id)}
-            >
-              <Icon size={17} />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-        {!activeIsMore && (
+      {/* The same pages as in the side menu, for a phone and a closed menu. */}
+      <div className="workshop-tabs" role="tablist" aria-label="Lager" ref={tabRow}>
+        {WAREHOUSE_MENU.flatMap((group) => group.items).map((item) => (
           <button
+            key={item.tab}
             type="button"
-            className="workshop-tab more"
-            aria-expanded={showMore}
-            onClick={() => setShowMore((value) => !value)}
+            role="tab"
+            aria-selected={tab === item.tab}
+            className={`workshop-tab ${tab === item.tab ? "active" : ""}`}
+            onClick={() => setTab(item.tab)}
           >
-            <span>{showMore ? "Färre" : "Mer"}</span>
+            {item.label}
+            {(waiting[item.tab] ?? 0) > 0 && ` (${waiting[item.tab]})`}
           </button>
-        )}
+        ))}
       </div>
 
       {loadError && <div className="notice error">{loadError}</div>}
 
       {loading ? (
-        <p>Hämtar verkstadsdata...</p>
+        <p>Hämtar lagret...</p>
       ) : (
         <LotLoaderContext.Provider value={loadLots}>
         <UserDirectoryContext.Provider value={userDirectory}>
           <div hidden={tab !== "overview"}>
-            {tab === "overview" && hasAssistant(currentUser.role) && (
-              <>
-                <BriefingPanel />
-                <Suggestions area="warehouse" />
-              </>
+            {tab === "overview" && (
+              <OverviewTab
+                workOrders={data.workOrders}
+                parts={data.parts}
+                partsById={partsById}
+                locations={data.locations}
+                locationsById={locationsById}
+                receipts={data.receipts}
+                reconciliations={data.reconciliations}
+                stockCounts={data.stockCounts}
+                expiringLots={data.expiringLots}
+                currentUser={currentUser}
+              />
             )}
-            <OverviewTab
-              workOrders={data.workOrders}
-              parts={data.parts}
-              partsById={partsById}
-              locations={data.locations}
-              withdrawals={data.withdrawals}
-              reconciliations={data.reconciliations}
-              stockCounts={data.stockCounts}
-              expiringLots={data.expiringLots}
-              currentUser={currentUser}
-              onNavigate={setTab}
-            />
           </div>
 
           {/* Tabs stay mounted so form state (e.g. the selected work order)
@@ -684,7 +658,7 @@ function WarehousePage({ apiRequest, currentUser, tab, onTab: setTab }: Warehous
                 partsById={partsById}
                 currentUser={currentUser}
                 canPurchase={canManageParts || canReceive}
-                onOpenPart={(partId) => navigate(`${warehousePath("parts")}?artikel=${encodeURIComponent(partId)}`)}
+                onOpenPart={(partId) => navigate(partPath(partId))}
                 onReceive={() => setTab("receipts")}
               />
             )}
@@ -754,6 +728,29 @@ function WarehousePage({ apiRequest, currentUser, tab, onTab: setTab }: Warehous
               onCreate={createReconciliation}
               onReview={reviewReconciliation}
             />
+          </div>
+
+          <div hidden={tab !== "reports"}>
+            {tab === "reports" && (
+              <>
+                <WarehouseReports />
+                <section className="list-section">
+                  <h2>Alla lagerhändelser</h2>
+                  <p className="part-picker-hint">
+                    Varje rad är en förändring av saldot på en plats. Rader ändras eller tas aldrig bort. En rättelse blir
+                    en ny rad.
+                  </p>
+                  <StockHistory
+                    filter={{}}
+                    load={loadMovements}
+                    partsById={partsById}
+                    locationsById={locationsById}
+                    currentUser={currentUser}
+                    version={data.parts}
+                  />
+                </section>
+              </>
+            )}
           </div>
         </UserDirectoryContext.Provider>
         </LotLoaderContext.Provider>

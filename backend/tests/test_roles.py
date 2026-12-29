@@ -268,7 +268,7 @@ CASES = {
     "link unknown goods to a part": (
         {ADMIN, WAREHOUSE},
         lambda s: ("post", f"/workshop/stock-counts/{uuid.uuid4()}/unknowns/{uuid.uuid4()}/resolve",
-                   {"resolution": "dismissed"}),
+                   {"resolution": "dismissed", "comment": "Skräp"}),
     ),
     "send a stock count for review": (
         {ADMIN, WAREHOUSE},

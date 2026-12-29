@@ -24,6 +24,8 @@ import {
   orderText,
   remaining,
   type SuggestionGroup,
+  receivedShare,
+  receivedText,
 } from "./purchasing";
 import DataTable from "../shared/DataTable";
 
@@ -167,8 +169,8 @@ function SuggestionsSection({
   return (
     <>
       <p className="part-picker-hint">
-        Artiklar under miniminivån och delar som ett jobb väntar på. Det som redan är beställt räknas med, så inget beställs två gånger. Föreslaget
-        antal fyller upp till maxnivån.
+        Artiklar under miniminivån och delar som ett jobb väntar på. Det som redan är beställt är avräknat, och
+        antalet fyller upp till maxnivån.
       </p>
       {suppliers.filter((supplier) => !supplier.archived_at).length === 0 && canPurchase && (
         <div className="notice">
@@ -343,11 +345,11 @@ function SuggestionGroupCard({
           )}
           <button
             type="button"
-            className="button"
+            className="button primary"
             disabled={saving || !supplierId || !valid}
             onClick={() => void createOrder()}
           >
-            {saving ? "Skapar..." : `Skapa inköpsorder (${lines.length} rader)`}
+            {saving ? "Skapar..." : `Skapa inköpsorder (${lines.length} ${lines.length === 1 ? "rad" : "rader"})`}
           </button>
         </div>
       )}
@@ -408,7 +410,7 @@ function OrderList({
                 <th>Nr</th>
                 <th>Leverantör</th>
                 <th>Status</th>
-                <th>Rader</th>
+                <th>Mottaget</th>
                 <th>Leverans</th>
               </tr>
             </thead>
@@ -425,7 +427,14 @@ function OrderList({
                     <span className={`status-pill ${ORDER_STATUS_PILL[order.status]}`}>{ORDER_STATUS_LABELS[order.status]}</span>
                     {order.status === "ordered" && order.lines.some((line) => line.received_quantity > 0) && " · delvis mottagen"}
                   </td>
-                  <td>{order.lines.length}</td>
+                  <td>
+                    {receivedText(order)}
+                    {order.status === "ordered" && (
+                      <span className="received-meter" aria-hidden="true">
+                        <span style={{ width: `${receivedShare(order) * 100}%` }} />
+                      </span>
+                    )}
+                  </td>
                   <td>{order.expected_date ?? "–"}</td>
                 </tr>
               ))}
@@ -712,13 +721,13 @@ function OrderDetail({
             </button>
           )}
           {isDraft && (
-            <button type="button" className="button" disabled={busy || !linesValid} onClick={() => void placeOrder()}>
+            <button type="button" className="button primary" disabled={busy || !linesValid} onClick={() => void placeOrder()}>
               Markera som beställd
             </button>
           )}
           {order.status === "ordered" && (
             <>
-              <button type="button" className="button" onClick={onReceive}>
+              <button type="button" className="button primary" onClick={onReceive}>
                 Ta emot varor
               </button>
               <button
@@ -881,7 +890,7 @@ function SuppliersSection({
         </label>
       </div>
       <div className="purchase-actions">
-        <button type="submit" className="button" disabled={busy || !draft.name.trim()}>
+        <button type="submit" className="button primary" disabled={busy || !draft.name.trim()}>
           {busy ? "Sparar..." : "Spara"}
         </button>
         <button type="button" className="link-button" onClick={() => setEditing(null)}>

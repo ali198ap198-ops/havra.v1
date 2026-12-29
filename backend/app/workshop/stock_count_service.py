@@ -68,6 +68,11 @@ COUNT_CLOSED = "The count is approved or cancelled"
 OUTSIDE_COUNT = "The location is not part of the count"
 BELOW_ZERO = "The counted quantity cannot be below zero"
 SELF_APPROVAL = "You counted in this count. Someone else must approve it."
+# A difference this large cannot be approved on one count alone: the line
+# needs a reason, or to be counted again. By value where the purchase price
+# is known, else by quantity.
+LARGE_DIFFERENCE_VALUE = Decimal("500")
+LARGE_DIFFERENCE_QUANTITY = Decimal("10")
 UNKNOWN_RESOLVED = "The item is already linked to a part or dismissed"
 TRACKING_CHANGED = "The part's batch or serial tracking changed after the count was created"
 CANCEL_NOT_ALLOWED = (
@@ -81,6 +86,10 @@ def lines_not_counted(number: int) -> str:
 
 def unknowns_open(number: int) -> str:
     return f"{number} unknown items are not linked to a part or dismissed yet"
+
+
+def reasons_missing(number: int) -> str:
+    return f"{number} lines have a large difference and need a reason or a recount"
 
 
 def counted_since(number: int) -> str:
@@ -207,6 +216,43 @@ def _lines_for(
         for lot_id in in_stock or [lot_id for lot_id, _ in rows]:
             lines.append((part_id, location_id, lot_id))
     return lines
+
+
+def _lines_to_count(
+    db: Session, tenant_id: uuid.UUID, kind: str, location_id: uuid.UUID | None,
+    rolling_parts: int | None, part_ids: list[uuid.UUID] | None = None,
+) -> tuple[list[tuple[uuid.UUID, uuid.UUID, uuid.UUID | None]], int]:
+    """The (part, location, lot) a count started now would have, and how
+    many balances are left out because an open count already has them."""
+    scope = _scope(db, tenant_id, location_id)
+    query = select(StockBalanceDB.part_id, StockBalanceDB.location_id).where(
+        StockBalanceDB.tenant_id == tenant_id,
+    )
+    if kind == "flagged":
+        query = query.where(StockBalanceDB.needs_count)
+    else:
+        query = query.where((StockBalanceDB.quantity != 0) | StockBalanceDB.needs_count)
+    if scope is not None:
+        query = query.where(StockBalanceDB.location_id.in_(scope))
+    if part_ids:
+        query = query.where(StockBalanceDB.part_id.in_(part_ids))
+
+    busy = set(db.execute(
+        select(StockCountLineDB.part_id, StockCountLineDB.location_id)
+        .join(StockCountDB, StockCountDB.id == StockCountLineDB.count_id)
+        .where(StockCountDB.tenant_id == tenant_id, StockCountDB.status.in_(OPEN_STATUSES))
+    ).all())
+    wanted = [(part_id, location_id) for part_id, location_id in db.execute(query)]
+    balances = [balance for balance in wanted if balance not in busy]
+    left_out = len(wanted) - len(balances)
+    if kind == "rolling":
+        chosen = _longest_uncounted(
+            db, tenant_id, {part_id for part_id, _ in balances},
+            rolling_parts if rolling_parts is not None else DEFAULT_ROLLING_PARTS,
+        )
+        balances = [balance for balance in balances if balance[0] in chosen]
+
+    return _lines_for(db, tenant_id, balances), left_out
 
 
 def _lot_for(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, part: PartDB,
@@ -383,6 +429,15 @@ def _value(difference: Decimal | None, price: Decimal | None) -> Decimal | None:
     return (difference * price).quantize(Decimal("0.01"))
 
 
+def _needs_reason(line: StockCountLineDB, difference: Decimal | None, price: Decimal | None) -> bool:
+    if not difference or line.reason is not None or line.round > 1:
+        return False
+    value = _value(difference, price)
+    if value is None:
+        return abs(difference) >= LARGE_DIFFERENCE_QUANTITY
+    return abs(value) >= LARGE_DIFFERENCE_VALUE
+
+
 # -------------------------
 # Responses
 # -------------------------
@@ -465,6 +520,7 @@ def _line_rows(db: Session, count: StockCountDB, lines: list[StockCountLineDB],
             "difference": difference,
             "purchase_price": price,
             "difference_value": _value(difference, price) if visible else None,
+            "needs_reason": _needs_reason(line, difference, price),
             "moved_since": (
                 moved.get(line.id, Decimal("0")) if live and line.expected_sequence is not None else None
             ),
@@ -538,42 +594,28 @@ class StockCountService:
         }
 
     @staticmethod
+    def preview(db: Session, tenant_id: uuid.UUID, kind: str,
+                location_id: uuid.UUID | None, rolling_parts: int | None) -> dict:
+        """How much a count would cover, before it is started."""
+        if location_id is not None:
+            active_location(db, tenant_id, location_id)
+        lines, busy = _lines_to_count(db, tenant_id, kind, location_id, rolling_parts)
+        return {
+            "lines": len(lines),
+            "parts": len({part_id for part_id, _, _ in lines}),
+            "locations": len({place for _, place, _ in lines}),
+            "busy": busy,
+        }
+
+    @staticmethod
     def create_count(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, data) -> StockCountDB:
         try:
             lock_stock_counts(db, tenant_id)
             if data.location_id is not None:
                 active_location(db, tenant_id, data.location_id)
-            scope = _scope(db, tenant_id, data.location_id)
-
-            query = select(StockBalanceDB.part_id, StockBalanceDB.location_id).where(
-                StockBalanceDB.tenant_id == tenant_id,
+            lines, _ = _lines_to_count(
+                db, tenant_id, data.kind, data.location_id, data.parts, data.part_ids,
             )
-            if data.kind == "flagged":
-                query = query.where(StockBalanceDB.needs_count)
-            else:
-                query = query.where((StockBalanceDB.quantity != 0) | StockBalanceDB.needs_count)
-            if scope is not None:
-                query = query.where(StockBalanceDB.location_id.in_(scope))
-            if data.part_ids:
-                query = query.where(StockBalanceDB.part_id.in_(data.part_ids))
-
-            busy = set(db.execute(
-                select(StockCountLineDB.part_id, StockCountLineDB.location_id)
-                .join(StockCountDB, StockCountDB.id == StockCountLineDB.count_id)
-                .where(StockCountDB.tenant_id == tenant_id, StockCountDB.status.in_(OPEN_STATUSES))
-            ).all())
-            balances = [
-                (part_id, location_id) for part_id, location_id in db.execute(query)
-                if (part_id, location_id) not in busy
-            ]
-            if data.kind == "rolling":
-                chosen = _longest_uncounted(
-                    db, tenant_id, {part_id for part_id, _ in balances},
-                    data.parts if data.parts is not None else DEFAULT_ROLLING_PARTS,
-                )
-                balances = [balance for balance in balances if balance[0] in chosen]
-
-            lines = _lines_for(db, tenant_id, balances)
             if not lines:
                 raise conflict(NOTHING_TO_COUNT)
 
@@ -841,6 +883,12 @@ class StockCountService:
                 raise conflict(counted_since(stale))
 
             sums = _counted(db, [line.id for line in lines])
+            unexplained = sum(
+                1 for line in lines
+                if _needs_reason(line, sums[line.id] - line.expected_quantity, parts[line.part_id].purchase_price)
+            )
+            if unexplained:
+                raise conflict(reasons_missing(unexplained))
             adjusted = 0
             value = Decimal("0.00")
             balances = set()

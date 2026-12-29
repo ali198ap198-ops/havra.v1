@@ -35,7 +35,7 @@ const WAREHOUSE: HelpGuide = {
     "Översikten visar bara det som behöver göras, till exempel varor som håller på att ta slut.",
     "Ta emot varor när en leverans kommer: skanna varan och välj hylla.",
     "Inventering betyder att räkna det som finns på hyllorna, så att siffrorna i appen stämmer.",
-    "Under Mer finns resten: fylla på servicebilarna, platser och avstämningar.",
+    "Under Lager i menyn ligger allt efter vad du ska göra: inventering, artiklar, lagerflöden och uppföljning.",
   ],
 };
 

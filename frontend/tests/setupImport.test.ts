@@ -23,7 +23,7 @@ const result = (extra: Partial<SetupResult>): SetupResult => ({
   new_customers: [], opening_balances: 0, balances_kept: 0, saved: false, ...extra,
 });
 
-describe("Lägg upp lagret", () => {
+describe("Importera lagerdata", () => {
   it("says what is missing before the file can be checked", () => {
     assert.deepEqual(mappingProblems("parts", {}), ["Välj vilken kolumn som är artikelnummer."]);
     assert.deepEqual(mappingProblems("parts", { article_number: "Artnr", name: "Artnr" }), [

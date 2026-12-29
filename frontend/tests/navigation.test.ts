@@ -8,6 +8,7 @@ import {
   PATHS,
   PYRAMID_SECTIONS,
   SETTINGS_IDS,
+  WAREHOUSE_MENU,
   WAREHOUSE_TABS,
   activeItem,
   bottomNavigation,
@@ -23,6 +24,7 @@ import {
   settingsPath,
   startChoices,
   startPath,
+  warehouseMenuItem,
   warehousePath,
   warehouseTab,
 } from "../src/app/navigation.ts";
@@ -34,20 +36,20 @@ const labels = (role: UserRole) => navigationFor(role).map((item) => item.label)
 describe("navigationFor", () => {
   it("gives each role only the pages it may use", () => {
     assert.deepEqual(labels("technician"), ["Mina jobb", "Lager", "Meddelanden", "AI-assistent"]);
-    assert.deepEqual(labels("warehouse"), ["Lager", "Mina jobb", "Lägg upp lagret", "Meddelanden", "AI-assistent"]);
-    assert.deepEqual(labels("office"), ["Arbetsordrar", "Lager", "Lägg upp lagret", "Meddelanden", "AI-assistent"]);
-    assert.deepEqual(labels("viewer"), ["Arbetsordrar", "Lager"]);
+    assert.deepEqual(labels("warehouse"), ["Lager", "Importera lagerdata", "Mina jobb", "Meddelanden", "AI-assistent"]);
+    assert.deepEqual(labels("office"), ["Lager", "Importera lagerdata", "Arbetsordrar", "Meddelanden", "AI-assistent"]);
+    assert.deepEqual(labels("viewer"), ["Lager", "Arbetsordrar"]);
     // The administrator has everything: the office's list and "Mina jobb".
-    assert.deepEqual(labels("customer_admin"), ["Arbetsordrar", "Mina jobb", "Lager", "Lägg upp lagret", "Meddelanden", "AI-assistent", "Dokumentation", "Användare", "Ändringslogg", "Rapporterade problem"]);
+    assert.deepEqual(labels("customer_admin"), ["Lager", "Importera lagerdata", "Arbetsordrar", "Mina jobb", "Meddelanden", "AI-assistent", "Dokumentation", "Användare", "Ändringslogg", "Rapporterade problem"]);
     // The workshop manager leads everything but sees no audit log or problem reports.
-    assert.deepEqual(labels("workshop_manager"), ["Arbetsordrar", "Mina jobb", "Lager", "Lägg upp lagret", "Meddelanden", "AI-assistent", "Dokumentation", "Användare"]);
+    assert.deepEqual(labels("workshop_manager"), ["Lager", "Importera lagerdata", "Arbetsordrar", "Mina jobb", "Meddelanden", "AI-assistent", "Dokumentation", "Användare"]);
     // No workshop data for a platform administrator.
     assert.deepEqual(labels("platform_admin"), ["AI-assistent", "Dokumentation", "Användare", "Ändringslogg", "Rapporterade problem"]);
   });
 
-  it("starts every workshop role on its work orders and a platform administrator on the AI", () => {
+  it("starts on the warehouse, except the technician, the office and a platform administrator", () => {
     for (const role of ALL_ROLES) {
-      const expected = role === "platform_admin" ? PATHS.chat : role === "technician" ? PATHS.myJobs : role === "warehouse" ? PATHS.warehouse : PATHS.workOrders;
+      const expected = role === "platform_admin" ? PATHS.chat : role === "technician" ? PATHS.myJobs : role === "office" ? PATHS.workOrders : PATHS.warehouse;
       assert.equal(startPath(role), expected, role);
     }
   });
@@ -79,12 +81,21 @@ describe("bottomNavigation", () => {
     assert.ok(admin.length > 4);
     const bottom = bottomNavigation(admin);
     assert.equal(bottom.more, true);
-    assert.deepEqual(bottom.tabs, admin.slice(0, 3));
+    assert.deepEqual(bottom.tabs.map((item) => item.key), ["warehouse", "jobs", "myJobs"]);
     // The office reads its messages on the phone more often than it sets up the stock.
     assert.deepEqual(
       bottomNavigation(navigationFor("office")).tabs.map((item) => item.key),
-      ["jobs", "warehouse", "messages"],
+      ["warehouse", "jobs", "messages"],
     );
+  });
+});
+
+describe("the warehouse menu", () => {
+  it("lists every page once, so nothing is hidden", () => {
+    const listed = WAREHOUSE_MENU.flatMap((group) => group.items.map((item) => item.tab));
+    assert.deepEqual([...listed].sort(), [...WAREHOUSE_TABS].sort());
+    assert.equal(listed[0], "overview");
+    assert.equal(warehouseMenuItem("stock-counts").label, "Inventering");
   });
 });
 

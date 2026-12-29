@@ -25,12 +25,8 @@ function WarehouseReports() {
   const periodOk = from !== "" && to !== "" && from <= to;
 
   return (
-    <section className="overview-section warehouse-reports">
-      <div className="overview-section-heading">
-        <h3>Rapporter</h3>
-      </div>
-
-      <h4>Lagervärde</h4>
+    <section className="wh-reports">
+      <div className="wh-report"><h2>Lagervärde</h2>
       <p className="part-picker-hint">Saldo per plats och artikel, värderat till dagens inköps- och försäljningspris.</p>
       <div className="download-row">
         {REPORT_FORMATS.map(({ format, label }) => (
@@ -44,7 +40,9 @@ function WarehouseReports() {
         ))}
       </div>
 
-      <h4>Lagerhändelser</h4>
+      </div>
+      <div className="wh-report">
+      <h2>Lagerhändelser</h2>
       <p className="part-picker-hint">
         Varje in- och utleverans, flytt och inventering under perioden, med saldo efter, användare och referens.
       </p>
@@ -71,13 +69,17 @@ function WarehouseReports() {
         ))}
       </div>
 
-      <h4>Svinn på olja och annan lösvara</h4>
+      </div>
+      <div className="wh-report">
+      <h2>Svinn på olja och annan lösvara</h2>
       <p className="part-picker-hint">
         Samma period som ovan. Räkna tanken i en inventering, så visas skillnaden mot det som togs på jobben.
       </p>
       <ShrinkageSection from={from} to={to} />
 
-      <h4>Artiklar som inte används</h4>
+      </div>
+      <div className="wh-report">
+      <h2>Artiklar som inte används</h2>
       <p className="part-picker-hint">Artiklar i lager som ingen har tagit ut på länge, störst lagervärde först.</p>
       <div className="report-period">
         <label>
@@ -101,6 +103,7 @@ function WarehouseReports() {
             <Download size={16} /> Utan uttag ({label})
           </DownloadButton>
         ))}
+      </div>
       </div>
     </section>
   );

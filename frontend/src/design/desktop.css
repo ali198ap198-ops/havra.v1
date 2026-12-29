@@ -567,36 +567,9 @@
     margin: var(--space-3) 0 0;
   }
 
-  .count-kinds {
-    margin: var(--space-2) 0;
-  }
-
-  .count-kind {
-    padding: var(--space-3) var(--space-4);
-  }
-
-  .count-line {
-    padding: 4px var(--space-4);
-  }
-
   .count-lines {
     gap: 4px;
     margin: var(--space-2) 0;
-  }
-
-  .count-line-part {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 var(--space-4);
-  }
-
-  .count-place h3 {
-    margin-top: var(--space-2);
-  }
-
-  .count-step {
-    width: calc(34px * var(--scale));
   }
 
   .checkbox-label.checkbox-label {

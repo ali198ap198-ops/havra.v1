@@ -1,5 +1,8 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ImageOff, ScanBarcode, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, ImageOff, ScanBarcode, Trash2, Upload } from "lucide-react";
+import PartNumbersPanel, { type PartNumberActions } from "./PartNumbersPanel";
+import StockTerms from "./StockTerms";
+import { CARD_TABS, partStates, takenBy, takenText, type CardTab } from "./partList";
 import { available } from "./availability";
 import type { Part, PartAvailability, PartBarcodeCreate, PartUpdate, ReconciliationCreate, StockLocation, Supplier, WorkshopUser } from "../shared/types";
 import ScrapSection from "./ScrapSection";
@@ -42,6 +45,8 @@ export type PartCardActions = {
 
 type Props = {
   part: Part;
+  initialTab: CardTab;
+  numberActions: PartNumberActions;
   partsById: Map<string, Part>;
   locations: StockLocation[];
   locationsById: Map<string, StockLocation>;
@@ -62,6 +67,8 @@ const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 // backend enforces the same permissions.
 function PartCardPanel({
   part,
+  initialTab,
+  numberActions,
   partsById,
   locations,
   locationsById,
@@ -72,6 +79,7 @@ function PartCardPanel({
   availability,
   onClose,
 }: Props) {
+  const [tab, setTab] = useState<CardTab>(initialTab);
   const [draft, setDraft] = useState<PartDraft>(() => draftFromPart(part));
   const suppliers = useApiQuery<Supplier[]>("/workshop/suppliers").data ?? [];
   // Jobs that will probably use it, though nobody has planned it.
@@ -129,7 +137,7 @@ function PartCardPanel({
 
   const sectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    sectionRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    sectionRef.current?.scrollIntoView?.({ block: "nearest" });
   }, []);
 
   // Stable, so the scanner does not restart the camera on every render.
@@ -143,7 +151,8 @@ function PartCardPanel({
   const problems = draftProblems(draft);
   const update = partUpdate(part, draft);
   const unitInfo = { unit: part.unit, whole_units: part.whole_units };
-  const codeProblem = code.trim() ? barcodeProblem(symbology, code) : "";
+  const taken = takenBy(partsById.values(), code);
+  const codeProblem = taken ? takenText(code, taken) : code.trim() ? barcodeProblem(symbology, code) : "";
   const factorValue = parseQuantity(factor, unitInfo);
   const barcodeReady = code.trim() !== "" && !codeProblem && factorValue !== null;
 
@@ -199,21 +208,62 @@ function PartCardPanel({
     void run(() => actions.setImage(part.id, file), "Bilden är sparad.", "Kunde inte spara bilden.");
   }
 
+  const tabs = (Object.keys(CARD_TABS) as CardTab[]).filter(
+    // Nothing to show or change there for this reader.
+    (item) => (item !== "uppgifter" || canManage) && (item !== "sparning" || canManage || trackingOf(part) !== "none"),
+  );
+  const shown = tabs.includes(tab) ? tab : tabs[0];
+  const reserved = availability?.reserved ?? 0;
+
   return (
-    <section ref={sectionRef} className="part-number-panel part-card" aria-label={`Artikelkort för ${part.article_number}`}>
-      <div className="workshop-list-heading">
+    <section ref={sectionRef} className="part-card" aria-label={`Artikelkort för ${part.article_number}`}>
+      <button type="button" className="button ghost back" onClick={onClose}>
+        <ArrowLeft size={16} aria-hidden="true" /> Alla artiklar
+      </button>
+      <div className="part-card-title">
         <h2>
-          Artikelkort – {part.article_number} {part.name}
+          <span>{part.article_number}</span> {part.name}
         </h2>
-        <button type="button" className="button secondary" onClick={onClose}>
-          Stäng
-        </button>
+        {partStates(part, availability, todayIso()).map((state) => (
+          <span key={state.text} className={`part-number-badge ${state.tone}`}>
+            {state.text}
+          </span>
+        ))}
+      </div>
+
+      <dl className="count-summary part-card-stock">
+        <div>
+          <dt>Fysiskt i lager</dt>
+          <dd>{formatQuantity(part.stock_quantity, part.unit)}</dd>
+        </div>
+        <div>
+          <dt>Reserverat</dt>
+          <dd>{formatQuantity(reserved, part.unit)}</dd>
+        </div>
+        <div className={available(part, availability) < 0 ? "warning" : ""}>
+          <dt>Tillgängligt</dt>
+          <dd>{formatQuantity(available(part, availability), part.unit)}</dd>
+        </div>
+        <div>
+          <dt>Beställt</dt>
+          <dd>{formatQuantity(availability?.on_order ?? 0, part.unit)}</dd>
+        </div>
+      </dl>
+      <StockTerms />
+
+      <div className="segmented page-tabs" role="tablist" aria-label="Artikelkortets delar">
+        {tabs.map((item) => (
+          <button key={item} type="button" role="tab" aria-selected={shown === item} onClick={() => setTab(item)}>
+            {CARD_TABS[item]}
+          </button>
+        ))}
       </div>
 
       {error && <div className="document-error workshop-form-message">{error}</div>}
       {success && <div className="workshop-success workshop-form-message">{success}</div>}
 
-      <div className="part-card-top">
+      {shown === "oversikt" && (
+        <div className="part-card-top card">
         <div className="part-card-image">
           {imageUrl ? (
             <img src={imageUrl} alt={part.name} />
@@ -255,42 +305,10 @@ function PartCardPanel({
         </div>
 
         <dl className="part-card-facts">
-          <dt>Lagersaldo</dt>
-          <dd>
-            {formatQuantity(part.stock_quantity, part.unit)}
-            {part.below_minimum && <span className="part-number-badge warn">Under miniminivå</span>}
-            {part.needs_count && <span className="part-number-badge warn">Behöver räknas</span>}
-          </dd>
-          <dt>Reserverat</dt>
-          <dd>
-            {(availability?.reserved ?? 0) === 0 ? (
-              "Inget"
-            ) : (
-              <>
-                {formatQuantity(availability!.reserved, part.unit)} till{" "}
-                {availability!.reserved_for.map((each) => `order ${each.order_number} (${formatQuantity(each.quantity, part.unit)})`).join(", ")}
-              </>
-            )}
-          </dd>
-          {expected.length > 0 && (
+          {part.description && (
             <>
-              <dt>Behövs troligen</dt>
-              <dd>
-                {expected.map((line) => (
-                  <div key={line.work_order_id}>
-                    {needLineText(line, part.unit, todayIso())}
-                    {line.reason && <small> – {line.reason}</small>}
-                  </div>
-                ))}
-              </dd>
-            </>
-          )}
-          <dt>Tillgängligt</dt>
-          <dd>{formatQuantity(available(part, availability), part.unit)}</dd>
-          {(availability?.on_order ?? 0) > 0 && (
-            <>
-              <dt>Beställt</dt>
-              <dd>{formatQuantity(availability!.on_order, part.unit)} på väg</dd>
+              <dt>Beskrivning</dt>
+              <dd>{part.description}</dd>
             </>
           )}
           <dt>Plats</dt>
@@ -298,30 +316,6 @@ function PartCardPanel({
             {part.default_location_id
               ? locationsById.get(part.default_location_id)?.path ?? part.location
               : `Standardplatsen${defaultLocation(locations) ? ` (${defaultLocation(locations)!.path})` : ""}`}
-          </dd>
-          <dt>Saldo per plats</dt>
-          <dd>
-            {part.stock_balances.length === 0 ? (
-              "Inget saldo"
-            ) : (
-              <ul className="part-balances">
-                {part.stock_balances.map((balance) => {
-                  const location = locationsById.get(balance.location_id);
-                  return (
-                    <li key={balance.location_id}>
-                      <span>
-                        {location?.kind === "vehicle" ? `${KIND_LABELS.vehicle}: ` : ""}
-                        {location ? locationLabel(location) : balance.location_code}
-                      </span>
-                      <span className={balance.quantity < 0 ? "workshop-diff negative" : ""}>
-                        {formatQuantity(balance.quantity, part.unit)}
-                      </span>
-                      {balance.needs_count && <span className="part-number-badge warn">Behöver räknas</span>}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
           </dd>
           <dt>Spårning</dt>
           <dd>
@@ -350,11 +344,203 @@ function PartCardPanel({
               <dd>{part.purchase_price === null ? "Inte angivet" : `${formatMoney(part.purchase_price)} per ${part.unit}`}</dd>
             </>
           )}
+          {expected.length > 0 && (
+            <>
+              <dt>Behövs troligen</dt>
+              <dd>
+                {expected.map((line) => (
+                  <div key={line.work_order_id}>
+                    {needLineText(line, part.unit, todayIso())}
+                    {line.reason && <small> – {line.reason}</small>}
+                  </div>
+                ))}
+              </dd>
+            </>
+          )}
         </dl>
-      </div>
+        </div>
+      )}
 
+      {shown === "saldo" && (
+        <div className="card">
+          <h3>Saldo per plats</h3>
+            {part.stock_balances.length === 0 ? (
+              "Inget saldo"
+            ) : (
+              <ul className="part-balances">
+                {part.stock_balances.map((balance) => {
+                  const location = locationsById.get(balance.location_id);
+                  return (
+                    <li key={balance.location_id}>
+                      <span>
+                        {location?.kind === "vehicle" ? `${KIND_LABELS.vehicle}: ` : ""}
+                        {location ? locationLabel(location) : balance.location_code}
+                      </span>
+                      <span className={balance.quantity < 0 ? "workshop-diff negative" : ""}>
+                        {formatQuantity(balance.quantity, part.unit)}
+                      </span>
+                      {balance.needs_count && <span className="part-number-badge warn">Behöver räknas</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          {availability && availability.reserved_for.length > 0 && (
+            <>
+              <h3>Reserverat till</h3>
+              <ul className="part-balances">
+                {availability.reserved_for.map((each) => (
+                  <li key={each.order_number}>
+                    <span>Order {each.order_number}</span>
+                    <span>{formatQuantity(each.quantity, part.unit)}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
       {actions.scrap && <ScrapSection part={part} locationsById={locationsById} onScrap={actions.scrap} />}
 
+        </div>
+      )}
+
+      {shown === "nummer" && (
+        <div className="card">
+      <h3>Streckkoder</h3>
+      <div className="download-row">
+        <LabelsButton kind="parts" ids={[part.id]}>
+          Skriv ut etikett
+        </LabelsButton>
+      </div>
+      {part.barcodes.length === 0 ? (
+        <p className="part-picker-hint">
+          Inga streckkoder. Artikeln hittas på artikelnummer{part.aliases?.length ? " och alias" : ""}.
+        </p>
+      ) : (
+        <div className="data-table-wrap">
+          <DataTable className="data-table">
+            <thead>
+              <tr>
+                <th>Kod</th>
+                <th>Typ</th>
+                <th>Gäller</th>
+                <th>En skanning ger</th>
+                {canManage && <th aria-label="Åtgärder" />}
+              </tr>
+            </thead>
+            <tbody>
+              {part.barcodes.map((barcode) => (
+                <tr key={barcode.id}>
+                  <td className="part-number-cell">
+                    <strong>{barcode.code}</strong>
+                  </td>
+                  <td>{SYMBOLOGY_LABELS[barcode.symbology] ?? barcode.symbology}</td>
+                  <td>{barcode.package ?? "En enhet"}</td>
+                  <td>{formatQuantity(barcode.factor, part.unit)}</td>
+                  {canManage && (
+                    <td>
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          disabled={saving}
+                          aria-label={`Ta bort streckkoden ${barcode.code}`}
+                          onClick={() =>
+                            void run(
+                              () => actions.removeBarcode(part.id, barcode.id),
+                              `Streckkoden ${barcode.code} är borttagen.`,
+                              "Kunde inte ta bort streckkoden.",
+                            )
+                          }
+                        >
+                          <Trash2 size={15} /> Ta bort
+                        </button>
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        </div>
+      )}
+
+      {canManage && (
+        <form className="part-card-form" onSubmit={addBarcode}>
+          <h3>Ny streckkod</h3>
+          <div className="panel-form-grid">
+            <label>
+              Kod
+              <span className="part-card-code">
+                <input
+                  className="panel-select"
+                  value={code}
+                  maxLength={100}
+                  autoComplete="off"
+                  onChange={(event) => {
+                    setCode(event.target.value);
+                    setSymbology(guessSymbology(event.target.value));
+                  }}
+                />
+                <button type="button" className="part-card-button" onClick={() => setScanning(true)}>
+                  <ScanBarcode size={15} /> Skanna
+                </button>
+              </span>
+            </label>
+            <label>
+              Typ
+              <select
+                className="panel-select"
+                value={symbology}
+                onChange={(event) => setSymbology(event.target.value as BarcodeSymbology)}
+              >
+                {Object.entries(SYMBOLOGY_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Förpackning (tom för en enhet)
+              <input
+                className="panel-select"
+                value={packageName}
+                maxLength={30}
+                placeholder="t.ex. kartong"
+                onChange={(event) => setPackageName(event.target.value)}
+              />
+            </label>
+            <label>
+              Antal {part.unit} per skanning
+              <input
+                className="panel-select"
+                inputMode="decimal"
+                value={factor}
+                onChange={(event) => setFactor(event.target.value)}
+              />
+            </label>
+          </div>
+          {(codeProblem || quantityProblem(factor, unitInfo)) && (
+            <div className="workshop-warning workshop-form-message">
+              {codeProblem || quantityProblem(factor, unitInfo)}
+            </div>
+          )}
+          <button className="panel-primary-button" type="submit" disabled={saving || !barcodeReady}>
+            Lägg till streckkod
+          </button>
+        </form>
+      )}
+
+      {scanning && (
+        <Suspense fallback={<p className="job-note">Startar kameran...</p>}>
+          <BarcodeScanner onCode={handleScanned} onClose={closeScanner} />
+        </Suspense>
+      )}
+      <PartNumbersPanel part={part} currentUser={currentUser} canManage={canManage} actions={numberActions} />
+        </div>
+      )}
+
+      {shown === "sparning" && (
+        <div className="card">
       <PartLotsSection
         part={part}
         locationsById={locationsById}
@@ -363,8 +549,12 @@ function PartCardPanel({
         currentUser={currentUser}
       />
 
-      {canManage && (
-        <form className="part-card-form" onSubmit={saveDetails}>
+        </div>
+      )}
+
+      {shown === "uppgifter" && (
+
+        <form className="part-card-form card" onSubmit={saveDetails}>
           <h3>Uppgifter och priser</h3>
           <div className="panel-form-grid">
             <label>
@@ -511,137 +701,8 @@ function PartCardPanel({
         </form>
       )}
 
-      <h3>Streckkoder</h3>
-      <div className="download-row">
-        <LabelsButton kind="parts" ids={[part.id]}>
-          Skriv ut etikett
-        </LabelsButton>
-      </div>
-      {part.barcodes.length === 0 ? (
-        <p className="part-picker-hint">
-          Inga streckkoder. Artikeln hittas på artikelnummer{part.aliases?.length ? " och alias" : ""}.
-        </p>
-      ) : (
-        <div className="data-table-wrap">
-          <DataTable className="data-table">
-            <thead>
-              <tr>
-                <th>Kod</th>
-                <th>Typ</th>
-                <th>Gäller</th>
-                <th>En skanning ger</th>
-                {canManage && <th aria-label="Åtgärder" />}
-              </tr>
-            </thead>
-            <tbody>
-              {part.barcodes.map((barcode) => (
-                <tr key={barcode.id}>
-                  <td className="part-number-cell">
-                    <strong>{barcode.code}</strong>
-                  </td>
-                  <td>{SYMBOLOGY_LABELS[barcode.symbology] ?? barcode.symbology}</td>
-                  <td>{barcode.package ?? "En enhet"}</td>
-                  <td>{formatQuantity(barcode.factor, part.unit)}</td>
-                  {canManage && (
-                    <td>
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          disabled={saving}
-                          aria-label={`Ta bort streckkoden ${barcode.code}`}
-                          onClick={() =>
-                            void run(
-                              () => actions.removeBarcode(part.id, barcode.id),
-                              `Streckkoden ${barcode.code} är borttagen.`,
-                              "Kunde inte ta bort streckkoden.",
-                            )
-                          }
-                        >
-                          <Trash2 size={15} /> Ta bort
-                        </button>
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </DataTable>
-        </div>
-      )}
-
-      {canManage && (
-        <form className="part-card-form" onSubmit={addBarcode}>
-          <h3>Ny streckkod</h3>
-          <div className="panel-form-grid">
-            <label>
-              Kod
-              <span className="part-card-code">
-                <input
-                  className="panel-select"
-                  value={code}
-                  maxLength={100}
-                  autoComplete="off"
-                  onChange={(event) => {
-                    setCode(event.target.value);
-                    setSymbology(guessSymbology(event.target.value));
-                  }}
-                />
-                <button type="button" className="part-card-button" onClick={() => setScanning(true)}>
-                  <ScanBarcode size={15} /> Skanna
-                </button>
-              </span>
-            </label>
-            <label>
-              Typ
-              <select
-                className="panel-select"
-                value={symbology}
-                onChange={(event) => setSymbology(event.target.value as BarcodeSymbology)}
-              >
-                {Object.entries(SYMBOLOGY_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Förpackning (tom för en enhet)
-              <input
-                className="panel-select"
-                value={packageName}
-                maxLength={30}
-                placeholder="t.ex. kartong"
-                onChange={(event) => setPackageName(event.target.value)}
-              />
-            </label>
-            <label>
-              Antal {part.unit} per skanning
-              <input
-                className="panel-select"
-                inputMode="decimal"
-                value={factor}
-                onChange={(event) => setFactor(event.target.value)}
-              />
-            </label>
-          </div>
-          {(codeProblem || quantityProblem(factor, unitInfo)) && (
-            <div className="workshop-warning workshop-form-message">
-              {codeProblem || quantityProblem(factor, unitInfo)}
-            </div>
-          )}
-          <button className="panel-primary-button" type="submit" disabled={saving || !barcodeReady}>
-            Lägg till streckkod
-          </button>
-        </form>
-      )}
-
-      {scanning && (
-        <Suspense fallback={<p className="job-note">Startar kameran...</p>}>
-          <BarcodeScanner onCode={handleScanned} onClose={closeScanner} />
-        </Suspense>
-      )}
-      <h3>Lagerhistorik</h3>
+      {shown === "historik" && (
+        <div className="card">
       <StockHistory
         filter={{ part_id: part.id }}
         load={loadMovements}
@@ -650,6 +711,8 @@ function PartCardPanel({
         currentUser={currentUser}
         version={part}
       />
+        </div>
+      )}
     </section>
   );
 }

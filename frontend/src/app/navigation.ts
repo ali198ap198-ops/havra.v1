@@ -23,7 +23,7 @@ export const PATHS = {
   prices: "/installningar/priser",
   pyramid: "/pyramid",
   warehouse: "/lager",
-  // Lägg upp lagret: the company's own lists read in from a file.
+  // Importera lagerdata: the company's own lists read in from a file.
   setup: "/lagg-upp",
   // Messages between the people in the company.
   messages: "/meddelanden",
@@ -71,6 +71,11 @@ export function maySetUp(role: UserRole): boolean {
 export function navigationFor(role: UserRole): NavItem[] {
   const items: NavItem[] = [];
   if (WORKSHOP_ROLES.includes(role)) {
+    // The warehouse is what the app is for: it is first for everyone except
+    // the technician, whose day is a list of jobs.
+    const warehouse: NavItem = { key: "warehouse", label: "Lager", path: PATHS.warehouse };
+    if (!worksInTheField(role) || role === "warehouse") items.push(warehouse);
+    if (maySetUp(role)) items.push({ key: "setup", label: "Importera lagerdata", path: PATHS.setup });
     items.push(
       worksInTheField(role)
         ? { key: "jobs", label: "Mina jobb", path: PATHS.myJobs, also: [PATHS.phoneCall, PATHS.myTime] }
@@ -79,10 +84,7 @@ export function navigationFor(role: UserRole): NavItem[] {
     // An office role that also works on jobs (the administrator) has both
     // lists, so one account can see and do everything.
     if (!worksInTheField(role) && hasOwnJobs(role)) items.push({ key: "myJobs", label: "Mina jobb", path: PATHS.myJobs, also: [PATHS.phoneCall, PATHS.myTime] });
-    // The warehouse starts in the warehouse; its job list comes second.
-    if (role === "warehouse") items.unshift({ key: "warehouse", label: "Lager", path: PATHS.warehouse });
-    else items.push({ key: "warehouse", label: "Lager", path: PATHS.warehouse });
-    if (maySetUp(role)) items.push({ key: "setup", label: "Lägg upp lagret", path: PATHS.setup });
+    if (!items.includes(warehouse)) items.push(warehouse);
   }
   if (WORKSHOP_ROLES.includes(role) && can(role, "send_messages")) items.push({ key: "messages", label: "Meddelanden", path: PATHS.messages });
   if (canUseAiAssistant(role)) items.push({ key: "chat", label: "AI-assistent", path: PATHS.chat });
@@ -100,20 +102,22 @@ export function activeItem(items: NavItem[], pathname: string): NavItem | undefi
   return items.find((item) => within(item.path) || (item.also ?? []).some(within));
 }
 
-/** Where a user lands after signing in: the work orders for the workshop
- * roles, the AI assistant for a platform administrator. */
 // The tab bar at the bottom of a phone has room for four tabs. With more
 // pages, the first three stay and the fourth tab opens the full menu.
 export const BOTTOM_TABS = 4;
 
 export function bottomNavigation(items: NavItem[]): { tabs: NavItem[]; more: boolean } {
   if (items.length <= BOTTOM_TABS) return { tabs: items, more: false };
-  // Lägg upp lagret is done once, at a computer: it stays under Mer.
+  // Importing the stock is done once, at a computer: it stays under Mer.
   const daily = items.filter((item) => item.key !== "setup");
   return { tabs: daily.slice(0, BOTTOM_TABS - 1), more: true };
 }
 
+/** Where a user lands after signing in: the technician's jobs, the office's
+ * work orders, the warehouse for everyone else in the workshop, and the AI
+ * assistant for a platform administrator. */
 export function startPath(role: UserRole): string {
+  if (role === "office") return PATHS.workOrders;
   return navigationFor(role)[0]?.path ?? PATHS.chat;
 }
 
@@ -223,6 +227,7 @@ export const WAREHOUSE_TABS = [
   "locations",
   "stock-counts",
   "reconciliations",
+  "reports",
 ] as const;
 export type WarehouseTab = (typeof WAREHOUSE_TABS)[number];
 
@@ -238,11 +243,66 @@ const WAREHOUSE_SLUGS: Record<WarehouseTab, string> = {
   locations: "platser",
   "stock-counts": "inventering",
   reconciliations: "avstamning",
+  reports: "rapporter",
 };
+
+// The warehouse's menu: by what is done, nothing hidden. The same groups
+// are under Lager in the side menu and in the row of tabs on a phone.
+export type WarehouseMenuItem = { tab: WarehouseTab; label: string; title: string; about: string };
+
+export const WAREHOUSE_MENU: readonly { heading: string | null; items: readonly WarehouseMenuItem[] }[] = [
+  {
+    heading: null,
+    items: [
+      { tab: "overview", label: "Översikt", title: "Lageröversikt", about: "Det som behöver göras först, och det senaste som hänt i lagret." },
+      { tab: "stock-counts", label: "Inventering", title: "Inventering", about: "Räkna hyllorna. Saldot ändras först när någon har granskat och godkänt." },
+      { tab: "parts", label: "Artiklar", title: "Artiklar", about: "Sök, filtrera och öppna en artikel för saldo, koder och historik." },
+      { tab: "locations", label: "Lagerplatser", title: "Lagerplatser", about: "Lager, hyllor, fack och servicebilar, och vad som ligger där." },
+    ],
+  },
+  {
+    heading: "Lagerflöden",
+    items: [
+      { tab: "receipts", label: "Ta emot varor", title: "Ta emot varor", about: "Lägg in det som levererats. Saldot ökar direkt på platsen du väljer." },
+      { tab: "withdrawals", label: "Uttag till jobb", title: "Uttag till jobb", about: "Ta ut material på en arbetsorder. Saldot minskar direkt på platsen." },
+      { tab: "transfers", label: "Flytta varor", title: "Flytta varor", about: "Flytta mellan två platser. Totalen är oförändrad." },
+      { tab: "refill", label: "Fyll på bilar", title: "Fyll på bilar", about: "Se vad som saknas i servicebilarna och fyll på från lagret." },
+      { tab: "purchasing", label: "Inköp", title: "Inköp", about: "Vad som behöver beställas, och vad som är på väg in." },
+    ],
+  },
+  {
+    heading: "Uppföljning",
+    items: [
+      { tab: "reconciliations", label: "Avstämning", title: "Avstämning", about: "Rätta saldot för en enda artikel. En annan person godkänner." },
+      { tab: "work-orders", label: "Uttag per order", title: "Uttag per order", about: "Vilket material som tagits ut på varje arbetsorder." },
+      { tab: "reports", label: "Rapporter", title: "Rapporter", about: "Lagervärde, lagerhändelser och svinn, att läsa här eller öppna i Excel." },
+    ],
+  },
+];
+
+export function warehouseMenuItem(tab: WarehouseTab): WarehouseMenuItem {
+  for (const group of WAREHOUSE_MENU) {
+    const found = group.items.find((item) => item.tab === tab);
+    if (found) return found;
+  }
+  throw new Error(`No menu item for ${tab}`);
+}
 
 export function warehousePath(tab: WarehouseTab): string {
   const slug = WAREHOUSE_SLUGS[tab];
   return slug ? `${PATHS.warehouse}/${slug}` : PATHS.warehouse;
+}
+
+/** The article list with one article open, or searched for. */
+export function partPath(partId: string): string {
+  return `${warehousePath("parts")}?artikel=${encodeURIComponent(partId)}`;
+}
+export function partSearchPath(query: string): string {
+  return `${warehousePath("parts")}?sok=${encodeURIComponent(query)}`;
+}
+/** The locations with one of them open. */
+export function locationPath(locationId: string): string {
+  return `${warehousePath("locations")}?plats=${encodeURIComponent(locationId)}`;
 }
 
 /** The tab of /lager/<slug>; null for an address that is no tab. */
