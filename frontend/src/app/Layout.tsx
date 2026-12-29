@@ -293,7 +293,7 @@ function Layout({ user, onLogout }: Props) {
           {welcome && (
             <div className="welcome-card" role="note">
               <div>
-                <strong>Ny här?</strong> Se hur appen funkar i några korta steg.
+                <strong>Ny här?</strong> Se en kort film och några steg om hur appen funkar.
               </div>
               <div className="welcome-actions">
                 <button

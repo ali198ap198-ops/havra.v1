@@ -125,9 +125,9 @@ function fakeWorker(network: (request: Request) => Promise<Response>) {
 
 const offline = () => Promise.reject(new TypeError("Failed to fetch"));
 
-test("precacheFiles keeps every built file but source maps and the worker, under base", () => {
+test("precacheFiles keeps every built file but source maps, films and the worker, under base", () => {
   assert.deepEqual(
-    precacheFiles(["sw.js", "index.html", "assets/index-abc.js", "assets/index-abc.js.map", "icons/icon-192.png"], "/"),
+    precacheFiles(["sw.js", "index.html", "assets/index-abc.js", "assets/index-abc.js.map", "assets/havra-film-abc.mp4", "icons/icon-192.png"], "/"),
     ["/assets/index-abc.js", "/icons/icon-192.png", "/index.html"],
   );
   assert.deepEqual(precacheFiles(["index.html"], "/app/"), ["/app/index.html"]);

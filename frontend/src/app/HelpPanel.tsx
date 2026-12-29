@@ -5,6 +5,7 @@ import { hasAssistant } from "../ai/assistant";
 import type { UserRole } from "../shared/roles";
 import { PATHS } from "./navigation";
 import { GLOSSARY, helpFor } from "./help";
+import HelpFilm from "./HelpFilm";
 
 type Props = {
   role: UserRole;
@@ -12,7 +13,7 @@ type Props = {
   onFeedback: () => void;
 };
 
-// "Så funkar det": the steps of the role's everyday work and the words of
+// "Så funkar det": a short film, the steps of the role's everyday work and the words of
 // the trade. Opened from the ? in the top bar or the welcome card.
 function HelpPanel({ role, onClose, onFeedback }: Props) {
   const guide = helpFor(role);
@@ -42,6 +43,7 @@ function HelpPanel({ role, onClose, onFeedback }: Props) {
             <X size={22} aria-hidden="true" />
           </button>
         </div>
+        <HelpFilm />
         <ol className="help-steps">
           {guide.steps.map((step) => (
             <li key={step}>{step}</li>

@@ -144,6 +144,12 @@ assistenten det i stället för att gissa. Under "Ny i appen?" finns
 exempelfrågor för rollen. Byter en knapp namn eller en sida adress ska
 svaret ändras; `frontend/tests/appGuide.test.ts` säger ifrån.
 
+Hjälprutan (frågetecknet och "Ny här?") börjar med en film på 2,5 minuter
+om hur appen funkar, med text och utan ljud. Filen ligger i
+`frontend/src/app/film/` och hämtas först när någon trycker på play. Den
+sparas inte för användning utan täckning, eftersom den är 13 MB. Ändras
+appen mycket behöver filmen spelas in på nytt.
+
 ## Tillförlitlighet: text, klockor, fakturor och många användare
 
 Genomgången av appen hittade 17 fel. De är rättade vid grundorsaken:
