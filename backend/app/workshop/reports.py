@@ -289,7 +289,7 @@ def _emails(db: Session, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
 # -------------------------
 
 MOVEMENT_TEXT = {
-    "opening_balance": "Ingående saldo", "receipt": "Inleverans", "withdrawal": "Uttag", "return": "Retur",
+    "opening_balance": "Ingående saldo", "opening_reversal": "Ingående saldo ångrat", "receipt": "Inleverans", "withdrawal": "Uttag", "return": "Retur",
     "transfer_in": "Flytt in", "transfer_out": "Flytt ut", "count_adjustment": "Avstämning",
     "tracking_change": "Spårning ändrad", "stock_count": "Inventering",
 }

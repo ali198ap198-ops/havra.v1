@@ -125,7 +125,7 @@ def most_deviations(db: Session, actor: WorkshopActor) -> ToolResult:
     return result
 
 
-MOVEMENTS = {"opening_balance": "Startsaldo", "receipt": "Inleverans", "withdrawal": "Uttag", "return": "Retur",
+MOVEMENTS = {"opening_balance": "Startsaldo", "opening_reversal": "Startsaldo ångrat", "receipt": "Inleverans", "withdrawal": "Uttag", "return": "Retur",
              "transfer_out": "Flyttat ut", "transfer_in": "Flyttat in", "count_adjustment": "Rättat vid räkning",
              "stock_count": "Rättat vid inventering", "tracking_change": "Ändrad batchspårning"}
 

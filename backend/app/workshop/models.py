@@ -67,6 +67,7 @@ LOCATION_KINDS = ("warehouse", "zone", "shelf", "bin", "vehicle")
 MOVEMENT_KINDS = (
     "opening_balance", "receipt", "withdrawal", "return",
     "transfer_out", "transfer_in", "count_adjustment", "tracking_change", "stock_count",
+    "opening_reversal",
 )
 
 # How a part's stock is traced: not at all, per batch (lot number, e.g.
@@ -3019,6 +3020,8 @@ class StockCountUnknownDB(Base):
 # point at none).
 MOVEMENT_DOCUMENTS = {
     "opening_balance": None,
+    # Takes back an opening balance when the import that gave it is undone.
+    "opening_reversal": None,
     "receipt": "receipt_id",
     "withdrawal": "withdrawal_id",
     "return": "return_id",
@@ -3059,7 +3062,7 @@ class StockMovementDB(Base):
         ),
         CheckConstraint(
             "(kind IN ('opening_balance', 'receipt', 'return', 'transfer_in') AND quantity > 0)"
-            " OR (kind IN ('withdrawal', 'transfer_out') AND quantity < 0)"
+            " OR (kind IN ('withdrawal', 'transfer_out', 'opening_reversal') AND quantity < 0)"
             " OR (kind IN ('count_adjustment', 'tracking_change', 'stock_count') AND quantity <> 0)",
             name="ck_stock_movements_quantity_sign",
         ),
@@ -3328,6 +3331,98 @@ class IntegrationRunDB(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
     )
+
+
+SETUP_IMPORT_ENTITIES = ("parts", "customers", "machines")
+SETUP_IMPORT_SYSTEMS = ("pyramid", "winbas", "fortnox", "other")
+SETUP_IMPORT_STATUSES = ("done", "partly_undone", "undone")
+SETUP_IMPORT_OBJECTS = ("part", "customer", "machine", "supplier", "location", "barcode", "alias")
+SETUP_IMPORT_OUTCOMES = ("undone", "zeroed", "kept")
+
+
+class SetupImportRunDB(Base):
+    """One list read in on "Importera lagerdata": who, when, which file and
+    columns, what it did and what the stock was before and after. The file
+    itself is not kept, only the rows the user chose to leave out."""
+
+    __tablename__ = "setup_import_runs"
+
+    __table_args__ = (
+        UniqueConstraint("id", "tenant_id", name="uq_setup_import_runs_id_tenant"),
+        CheckConstraint(_in("entity", SETUP_IMPORT_ENTITIES), name="ck_setup_import_runs_entity"),
+        CheckConstraint(_in("system", SETUP_IMPORT_SYSTEMS), name="ck_setup_import_runs_system"),
+        CheckConstraint(_in("status", SETUP_IMPORT_STATUSES), name="ck_setup_import_runs_status"),
+        CheckConstraint("(status = 'done') = (undone_at IS NULL)", name="ck_setup_import_runs_undone"),
+        Index("ix_setup_import_runs_tenant_created_at", "tenant_id", "created_at"),
+        Index("ix_setup_import_runs_tenant_sha256", "tenant_id", "file_sha256"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_setup_import_runs_tenant_id_tenants"), nullable=False,
+    )
+    entity: Mapped[str] = mapped_column(String(20), nullable=False)
+    # The system the file came from, as the user chose or the titles told.
+    system: Mapped[str] = mapped_column(String(20), nullable=False)
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    file_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    # {"field": "column title"}
+    mapping: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    # {"rows", "created", "updated", "unchanged", "skipped", "corrected", ...}
+    counts: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    # {"before": {...}, "after": {...}, "expected": {...}, "unexplained": bool}
+    control: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    # {"headers": [...], "rows": [[line, cell, ...], ...]}
+    skipped: Mapped[dict | None] = mapped_column(JSONB, nullable=True, deferred=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="done")
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_setup_import_runs_created_by_users"), nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+    undone_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_setup_import_runs_undone_by_users"), nullable=True,
+    )
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SetupImportChangeDB(Base):
+    """One thing an import created or changed, with the values before and
+    after: what an undo goes by. `object_id` has no foreign key, since an
+    undo removes what the import created."""
+
+    __tablename__ = "setup_import_changes"
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["run_id", "tenant_id"], ["setup_import_runs.id", "setup_import_runs.tenant_id"],
+            name="fk_setup_import_changes_run_same_tenant", ondelete="CASCADE",
+        ),
+        CheckConstraint(_in("object_type", SETUP_IMPORT_OBJECTS), name="ck_setup_import_changes_object_type"),
+        CheckConstraint(
+            f"outcome IS NULL OR {_in('outcome', SETUP_IMPORT_OUTCOMES)}", name="ck_setup_import_changes_outcome",
+        ),
+        Index("ix_setup_import_changes_run_id", "run_id", "position"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_setup_import_changes_tenant_id_tenants"),
+        nullable=False,
+    )
+    run_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    object_type: Mapped[str] = mapped_column(String(10), nullable=False)
+    object_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    label: Mapped[str] = mapped_column(String(400), nullable=False)
+    created: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    # {"unit_price": {"from": "100.00", "to": "120.00"}}
+    fields: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    # What an undo did with it, and why it was kept.
+    outcome: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
 
 class IntegrationRunOrderDB(Base):

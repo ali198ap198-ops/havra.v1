@@ -12,9 +12,14 @@ is stored between the steps:
 3. save: the same, saved. One bad row and nothing is saved.
 
 Empty cells never clear a value. Opening balances are set only for new
-articles, at the main store; an article that already exists keeps its
-balance (a stock count changes it). Machines are linked to their owner by
-customer number or name, and an owner that does not exist yet is created.
+articles, at their location in the file or else the main store; an article
+that already exists keeps its balance (a stock count changes it). Machines
+are linked to their owner by customer number or name, and an owner that
+does not exist yet is created; so are suppliers and shelves.
+
+Rows can be corrected or left out by the user, each one by name: nothing
+is left out by the app itself. Every save is kept as a run
+(setup_runs.py), with the stock before and after, and can be undone.
 """
 
 import csv
@@ -26,20 +31,23 @@ import zipfile
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from datetime import date, datetime
 
 from fastapi import HTTPException, status
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.audit.service import AuditAction, record
-from app.workshop import duplicates, ledger
-from app.workshop.common import CONCURRENCY_SQLSTATES, conflict, sqlstate
+from app.workshop import duplicates, ledger, setup_runs
+from app.workshop.barcodes import barcode_problem
+from app.workshop.common import CONCURRENCY_SQLSTATES, conflict, now, sqlstate
 from app.workshop.integration.fields import Field
 from app.workshop.integration.files import Problem
 from app.workshop.integration.service import (
+    _ARTICLE_NUMBER,
     _apply_parts,
     _keys,
     _logged,
@@ -48,7 +56,17 @@ from app.workshop.integration.service import (
 from app.workshop.integration.settings import default_config
 from app.workshop.integration.values import ValueProblem, read
 from app.workshop.locations_service import ensure_default_location
-from app.workshop.models import CustomerDB, MachineDB, PartDB
+from app.workshop.models import (
+    CustomerDB,
+    MachineDB,
+    PartBarcodeDB,
+    PartDB,
+    PartNumberDB,
+    StockLocationDB,
+    SupplierDB,
+)
+from app.workshop.schemas import LocationCode
+from app.workshop.setup_runs import plain_value
 
 
 # A whole company's list in one file, larger than the ERP import's files
@@ -66,6 +84,9 @@ SAMPLE_ROWS = 5
 # Problems and examples returned; the counts cover them all.
 MAX_PROBLEMS = 50
 MAX_EXAMPLES = 25
+MAX_WARNINGS = 50
+# A price that changes this much is pointed out: a missing decimal comma.
+PRICE_JUMP = 5
 
 ENTITIES = ("parts", "customers", "machines")
 
@@ -79,6 +100,8 @@ COLUMN_TWICE = "The column {column!r} is chosen for two fields"
 UNKNOWN_FIELD = "Unknown field {field!r}"
 MISSING_FIELD = "Choose a column for {field!r}"
 MISSING_ONE_OF = "Choose a column for one of {fields}"
+UNKNOWN_CORRECTION = "A correction names a row or a column that is not in the file"
+ALREADY_IMPORTED = "The file has already been imported; confirm that it should be imported again"
 CHANGED_DURING_IMPORT = "The data changed during the import; nothing was saved. Try again"
 
 
@@ -131,6 +154,24 @@ PART_FIELDS = (
     _f("min_level", "quantity", names=(
         "bestallningspunkt", "bestpunkt", "bestpkt", "minsaldo", "minlager", "minantal", "minimilager",
         "sakerhetslager", "min", "minimum", "reorderpoint")),
+    _f("max_level", "quantity", names=(
+        "maxlagerantal", "maxlager", "maxsaldo", "maxantal", "maximilager", "maximum", "max")),
+    _f("location", max_length=30, names=(
+        "lagerplacering", "lagerplats", "hyllplats", "lagerplatskod", "placering", "hylla", "plats", "fack",
+        "location", "bin")),
+    _f("supplier_name", max_length=255, names=(
+        "leverantorsnamn", "levnamn", "huvudleverantor", "leverantor", "supplier", "vendor")),
+    _f("supplier_article_number", max_length=100, names=(
+        "leverantorensartikelnummer", "leverantorensartikelnr", "leverantorsartikelnummer",
+        "leverantorsartikelnr", "levartikelnummer", "levartikelnr", "levartnr", "bestallningsnummer",
+        "bestallningsnr", "supplierpartnumber")),
+    _f("lead_time_days", "quantity", names=(
+        "ledtid", "ledtiddagar", "leveranstid", "leveranstiddagar", "leadtime")),
+    _f("barcode", max_length=100, names=(
+        "streckkod", "eankod", "eannr", "eannummer", "ean", "gtin", "barcode")),
+    _f("old_number", max_length=100, names=(
+        "gammaltartikelnummer", "gammaltartikelnr", "gammaltartnr", "tidigareartikelnummer", "tidigareartikelnr",
+        "alternativtartikelnummer", "alternativtartikelnr", "ersattartikelnummer", "alias", "gammaltnummer")),
 )
 
 CUSTOMER_FIELDS = (
@@ -189,7 +230,7 @@ SETUP_FIELDS = {"parts": PART_FIELDS, "customers": CUSTOMER_FIELDS, "machines": 
 # title starts or ends with one of its names: "Leverantörens artikelnummer"
 # is not ours, "Orderantal" is no balance, "Prisändringsdatum" no price.
 _NOT = {
-    "article_number": ("lev", "alternativ", "ean", "kund", "streck"),
+    "article_number": ("lev", "alternativ", "ean", "kund", "streck", "gammal", "tidigare", "ersatt"),
     "name": ("lev", "kund", "lagerplats", "grupp", "kontakt", "anvandar"),
     "description": ("lev",),
     "unit_price": ("datum", "valuta", "faktor", "andr", "kalkyl", "kost"),
@@ -197,6 +238,10 @@ _NOT = {
     "quantity": ("order", "bestallt", "reserv", "tillverk", "max", "min", "punkt", "varde", "pris",
                  "forpack", "datum"),
     "min_level": ("max",),
+    "max_level": ("min", "datum"),
+    "location": ("typ", "datum", "saldo", "antal"),
+    "supplier_name": ("artikel", "art", "nr", "nummer", "kod", "ref", "datum", "pris"),
+    "barcode": ("typ",),
     "customer_number": ("lev", "org", "person", "tel", "post", "fax", "mobil"),
     "name_customers": ("lev", "kontakt", "anvandar", "fil"),
     "org_number": (),
@@ -210,7 +255,8 @@ _NOT = {
 _WHOLE_ONLY = {"nummer", "nr", "kod", "id", "namn", "name", "pris", "antal", "lager", "art", "artikel",
                "text", "typ", "ar", "min", "reg", "mk", "kund", "maskin", "mail", "tel", "info", "ort",
                "stad", "enh", "eh", "vin", "minimum", "year", "make", "model", "brand", "unit", "cost",
-               "stock", "price", "foretag", "firma", "modell"}
+               "stock", "price", "foretag", "firma", "modell", "max", "plats", "fack", "bin", "ean", "alias",
+               "hylla", "location"}
 
 # Titles that tell which system wrote the file.
 _SOURCES = {
@@ -345,6 +391,13 @@ def recognise(table: "Table") -> dict:
     for entity in ENTITIES:
         suggestions[entity] = _assign(entity, table.headers)
         guessed[entity] = _by_content(table, entity, suggestions[entity])
+    supplier = suggestions["parts"].get("supplier_name")
+    if supplier:
+        # The supplier's number in the old system says nothing here: a
+        # supplier called "55" would be created.
+        values = _column_values(table, supplier)
+        if values and all(value.replace(" ", "").isdigit() for value in values):
+            suggestions["parts"]["supplier_name"] = None
     return {"entity": _entity(suggestions), "source": source, "suggestions": suggestions, "guessed": guessed}
 
 
@@ -719,7 +772,8 @@ def _plan_customers(db: Session, tenant_id: uuid.UUID, rows: list[tuple[int, dic
 def _apply_customers(db: Session, tenant_id: uuid.UUID, plan: list[dict]) -> None:
     for change in plan:
         if change["action"] == "created":
-            db.add(CustomerDB(tenant_id=tenant_id, **change["_values"]))
+            change["_customer"] = CustomerDB(tenant_id=tenant_id, **change["_values"])
+            db.add(change["_customer"])
         elif change["action"] in ("updated", "linked"):
             for name in change["fields"]:
                 setattr(change["_customer"], name, change["_values"][name])
@@ -865,14 +919,15 @@ def _apply_machines(db: Session, tenant_id: uuid.UUID, plan: list[dict], owners:
     for owner in owners:
         customer = CustomerDB(tenant_id=tenant_id, name=owner["name"], customer_number=owner["customer_number"])
         db.add(customer)
-        created[owner["_key"]] = customer
+        created[owner["_key"]] = owner["_customer"] = customer
     db.flush()
     for change in plan:
         owner = change["_owner"] or created.get(change["_new_owner"])
         values = dict(change["_values"])
         values.pop("customer_id", None)
         if change["action"] == "created":
-            db.add(MachineDB(tenant_id=tenant_id, customer_id=owner.id, **values))
+            change["_machine"] = MachineDB(tenant_id=tenant_id, customer_id=owner.id, **values)
+            db.add(change["_machine"])
         elif change["action"] == "updated":
             machine = change["_machine"]
             for field, value in values.items():
@@ -881,148 +936,458 @@ def _apply_machines(db: Session, tenant_id: uuid.UUID, plan: list[dict], owners:
     db.flush()
 
 
-def _plan_setup_parts(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, rows: list[tuple[int, dict]],
+# What the file can say about an article besides the ERP's fields
+# (integration/fields.py): numbers and texts kept on the article itself,
+# and things of their own that belong to it.
+_OWN = ("min_level", "max_level", "supplier_article_number", "lead_time_days")
+_BESIDE = ("quantity", "location", "supplier_name", "barcode", "old_number")
+_LOCATION_CODE = TypeAdapter(LocationCode)
+
+
+def _pairs(db: Session, key, value, table_filter, keys: list[str]) -> dict:
+    return dict(db.execute(select(key, value).where(*table_filter, key.in_(keys))).all()) if keys else {}
+
+
+@dataclass
+class _Beside:
+    """What the rows' extra columns refer to, looked up in one go."""
+
+    keys: dict[str, str]
+    numbers: dict[str, uuid.UUID]
+    barcodes: dict[str, uuid.UUID]
+    suppliers: dict[str, SupplierDB]
+    supplier_names: dict[uuid.UUID, str]
+    locations: dict[str, StockLocationDB]
+    location_codes: dict[uuid.UUID, str]
+    main: StockLocationDB | None
+
+
+def _look_up(db: Session, tenant_id: uuid.UUID, extras: dict[int, dict]) -> _Beside:
+    def given(name: str) -> list[str]:
+        return [values[name] for values in extras.values() if name in values]
+
+    keys = _keys(db, given("supplier_name") + given("barcode") + given("old_number"))
+    codes = sorted({keys[value] for value in given("barcode")})
+    old = sorted({keys[value] for value in given("old_number")})
+    active = (PartNumberDB.tenant_id == tenant_id, PartNumberDB.retired_at.is_(None))
+    printed = (PartBarcodeDB.tenant_id == tenant_id,)
+    suppliers = list(db.scalars(select(SupplierDB).where(SupplierDB.tenant_id == tenant_id)))
+    locations = list(db.scalars(select(StockLocationDB).where(StockLocationDB.tenant_id == tenant_id)))
+    return _Beside(
+        keys=keys,
+        numbers={**_pairs(db, PartNumberDB.normalized_number, PartNumberDB.part_id, active, codes),
+                 **_pairs(db, PartNumberDB.normalized_number, PartNumberDB.part_id, active, old)},
+        barcodes={**_pairs(db, PartBarcodeDB.normalized_code, PartBarcodeDB.part_id, printed, codes),
+                  **_pairs(db, PartBarcodeDB.normalized_code, PartBarcodeDB.part_id, printed, old)},
+        suppliers={supplier.name_key: supplier for supplier in suppliers},
+        supplier_names={supplier.id: supplier.name for supplier in suppliers},
+        locations={location.code: location for location in locations if location.archived_at is None},
+        location_codes={location.id: location.code for location in locations},
+        main=next((location for location in locations if location.is_default), None),
+    )
+
+
+def _beside_value(name: str, value, whole: bool) -> tuple[object, str | None]:
+    """The value as kept, and what is wrong with it."""
+    if name in ("quantity", "min_level", "max_level"):
+        if value < 0:
+            return value, "negative"
+        if whole and value != value.to_integral_value():
+            return value, "not_whole"
+    elif name == "lead_time_days":
+        if value != value.to_integral_value() or not 0 <= value <= 365:
+            return value, "invalid_days"
+        return int(value), None
+    elif name == "location":
+        try:
+            return _LOCATION_CODE.validate_python(value), None
+        except ValidationError:
+            return value, "invalid_location"
+    elif name in ("barcode", "old_number"):
+        try:
+            return _ARTICLE_NUMBER.validate_python(value), None
+        except ValidationError:
+            return value, "invalid_article_number"
+    return value, None
+
+
+def _plan_setup_parts(db: Session, tenant_id: uuid.UUID, rows: list[tuple[int, dict]],
                       problems: list[Problem], lock: bool) -> tuple[list[dict], dict]:
-    """The ERP import's plan for the articles, plus opening balances and
-    order points. Returns the plan and what happens to balances."""
-    quantities, minimums = {}, {}
+    """The ERP import's plan for the articles, plus opening balances,
+    levels, supplier, shelf, barcode and earlier number. Returns the plan
+    and what else happens."""
+    extras = {}
     for row, values in rows:
-        if "quantity" in values:
-            quantities[row] = values.pop("quantity")
-        if "min_level" in values:
-            minimums[row] = values.pop("min_level")
+        extras[row] = {name: values.pop(name) for name in (*_OWN, *_BESIDE) if name in values}
         if "article_number" not in values:
             problems.append(Problem("required", row=row, field="article_number"))
     plan = _plan_parts(db, tenant_id, rows, problems, _CONFIG, lock=lock)
-    balances = {"opening": 0, "kept": 0}
+    beside = _look_up(db, tenant_id, extras)
+    in_file = {key.upper() for key in (change["key"].strip() for change in plan)}
+    reopened = setup_runs.taken_back(db, tenant_id, [
+        change["_part"].id for change in plan
+        if change["_part"] is not None and extras[change["row"]].get("quantity")
+    ])
+    summary: dict = {"opening": 0, "kept": 0, "suppliers": {}, "locations": {}}
+    codes_seen: set[str] = set()
+
     for change in plan:
-        row = change["row"]
-        quantity, minimum = quantities.get(row), minimums.get(row)
-        part = change["_part"]
-        if change["action"] == "created":
-            whole = change["fields"]["whole_units"]["to"]
-        else:
-            whole = part.whole_units
-        for name, value in (("quantity", quantity), ("min_level", minimum)):
-            if value is None:
-                continue
-            if value < 0:
-                problems.append(Problem("negative", row=row, field=name, value=_logged(value)))
-            elif whole and value != value.to_integral_value():
-                problems.append(Problem("not_whole", row=row, field=name, value=_logged(value)))
-        if minimum is not None and minimum >= 0:
-            current = part.min_level if part is not None else None
-            maximum = part.max_level if part is not None else None
-            if maximum is not None and minimum > maximum:
-                problems.append(Problem("over_max_level", row=row, field="min_level", value=_logged(minimum)))
-            elif current != minimum:
-                change["fields"]["min_level"] = {"from": _logged(current), "to": _logged(minimum)}
-                change["_min_level"] = minimum
-                if change["action"] == "unchanged":
-                    change["action"] = "updated"
-        if quantity:
-            if change["action"] == "created":
-                if quantity > 0:
-                    change["fields"]["quantity"] = {"from": None, "to": _logged(quantity)}
-                    change["_quantity"] = quantity
-                    balances["opening"] += 1
+        row, part, fields = change["row"], change["_part"], change["fields"]
+        whole = fields["whole_units"]["to"] if part is None else part.whole_units
+        values, change["_set"] = {}, {}
+        for name, raw in extras[row].items():
+            value, wrong = _beside_value(name, raw, whole)
+            if wrong:
+                problems.append(Problem(wrong, row=row, field=name, value=str(plain_value(value))))
             else:
-                balances["kept"] += 1
-    return plan, balances
+                values[name] = value
+
+        for name in _OWN:
+            current = getattr(part, name) if part is not None else None
+            if name in values and current != values[name]:
+                fields[name] = {"from": plain_value(current), "to": plain_value(values[name])}
+                change["_set"][name] = values[name]
+        lowest = values.get("min_level", part.min_level if part is not None else None)
+        highest = values.get("max_level", part.max_level if part is not None else None)
+        if lowest is not None and highest is not None and lowest > highest:
+            problems.append(Problem("over_max_level", row=row, field="min_level", value=str(plain_value(lowest))))
+
+        if "supplier_name" in values:
+            name = values["supplier_name"]
+            key = beside.keys[name]
+            supplier = beside.suppliers.get(key)
+            if supplier is not None and supplier.archived_at is not None:
+                problems.append(Problem("supplier_archived", row=row, field="supplier_name", value=name))
+            elif part is None or supplier is None or part.supplier_id != supplier.id:
+                current = beside.supplier_names.get(part.supplier_id) if part is not None else None
+                fields["supplier_name"] = {"from": current, "to": supplier.name if supplier else name}
+                change["_supplier"] = key
+                if supplier is None:
+                    summary["suppliers"].setdefault(key, name)
+
+        location = None
+        if "location" in values:
+            code = values["location"]
+            location = beside.locations.get(code)
+            if location is not None and location.kind == "vehicle":
+                problems.append(Problem("location_is_vehicle", row=row, field="location", value=code))
+            elif location is None and (
+                    beside.main is not None and beside.main.kind not in ("warehouse", "zone")):
+                problems.append(Problem("unknown_location", row=row, field="location", value=code))
+            else:
+                if location is None:
+                    summary["locations"][code] = None
+                if part is None or location is None or part.default_location_id != location.id:
+                    current = beside.location_codes.get(part.default_location_id) if part is not None else None
+                    fields["location"] = {"from": current, "to": code}
+                    change["_location"] = code
+
+        for name, taken in (("barcode", "barcode_taken"), ("old_number", "number_taken")):
+            if name not in values:
+                continue
+            key = beside.keys[values[name]] if values[name] in beside.keys else values[name].upper()
+            owner = beside.numbers.get(key) or beside.barcodes.get(key)
+            if part is not None and owner == part.id:
+                continue
+            if key == change["key"].strip().upper():
+                # The file repeats the article number: nothing to add.
+                continue
+            if key in codes_seen:
+                problems.append(Problem("duplicate_key", row=row, field=name, value=values[name]))
+            elif owner is not None or key in in_file:
+                problems.append(Problem(taken, row=row, field=name, value=values[name]))
+            else:
+                codes_seen.add(key)
+                fields[name] = {"from": None, "to": values[name]}
+                change[f"_{name}"] = values[name]
+
+        quantity = values.get("quantity")
+        if quantity:
+            if part is None or part.id in reopened:
+                fields["quantity"] = {"from": None, "to": plain_value(quantity)}
+                change["_quantity"] = quantity
+                summary["opening"] += 1
+            else:
+                summary["kept"] += 1
+        if change["action"] == "unchanged" and fields:
+            change["action"] = "updated"
+    return plan, summary
 
 
-def _apply_setup_parts(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, plan: list[dict]) -> None:
-    for change in plan:
-        if change["action"] == "updated" and "_min_level" in change:
-            # min_level is not one of the ERP's fields: set here.
-            change["_part"].min_level = change["_min_level"]
-            change["fields"].pop("min_level", None)
-    changed_fields = {id(change): dict(change["fields"]) for change in plan}
-    for change in plan:
-        change["fields"] = {name: value for name, value in change["fields"].items()
-                            if name not in ("quantity", "min_level")}
-    _apply_parts(db, tenant_id, user_id, None, plan, _CONFIG)
-    for change in plan:
-        change["fields"] = changed_fields[id(change)]
-    created = [change for change in plan if change["action"] == "created"]
-    if not created:
-        return
-    numbers = [change["_values"]["article_number"] for change in created]
-    parts = {part.article_number: part for part in db.scalars(
-        select(PartDB).where(PartDB.tenant_id == tenant_id, PartDB.article_number.in_(numbers))
-    )}
-    opening = {}
-    for change in created:
-        part = parts[change["_values"]["article_number"]]
-        if "_min_level" in change:
-            part.min_level = change["_min_level"]
-        if "_quantity" in change:
-            opening[part.id] = change["_quantity"]
+def _apply_beside(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, summary: dict,
+                  record_change) -> tuple[dict, dict]:
+    """The suppliers and shelves the file names that do not exist yet."""
+    suppliers = {supplier.name_key: supplier for supplier in db.scalars(
+        select(SupplierDB).where(SupplierDB.tenant_id == tenant_id))}
+    new_suppliers = {key: SupplierDB(tenant_id=tenant_id, name=name) for key, name in summary["suppliers"].items()}
+    locations = {location.code: location for location in db.scalars(
+        select(StockLocationDB).where(StockLocationDB.tenant_id == tenant_id, StockLocationDB.archived_at.is_(None)))}
+    main = ensure_default_location(db, tenant_id)
+    new_locations = {code: StockLocationDB(tenant_id=tenant_id, kind="shelf", code=code, name=f"Hylla {code}",
+                                           parent_id=main.id, created_by=user_id)
+                     for code in summary["locations"]}
+    db.add_all([*new_suppliers.values(), *new_locations.values()])
     db.flush()
-    if opening:
-        location = ensure_default_location(db, tenant_id)
-        ledger.post_opening_balances(db, tenant_id=tenant_id, location_id=location.id, quantities=opening,
+    for supplier in new_suppliers.values():
+        record_change("supplier", supplier.id, supplier.name, True, {"name": (None, supplier.name)})
+    for location in new_locations.values():
+        record_change("location", location.id, location.code, True, {"name": (None, location.name)})
+    return {**suppliers, **new_suppliers}, {**locations, **new_locations}
+
+
+def _apply_setup_parts(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, plan: list[dict], summary: dict,
+                       record_change) -> None:
+    suppliers, locations = _apply_beside(db, tenant_id, user_id, summary, record_change)
+    shown = {id(change): change["fields"] for change in plan}
+    before = {}
+    for change in plan:
+        part = change["_part"]
+        # Only the ERP's own fields are for _apply_parts.
+        change["fields"] = {name: value for name, value in change["fields"].items()
+                            if name not in (*_OWN, *_BESIDE)}
+        if part is not None:
+            before[part.id] = {name: getattr(part, name) for name in
+                               (*change["fields"], *_OWN, "supplier_id", "default_location_id")}
+    _apply_parts(db, tenant_id, user_id, None, plan, _CONFIG)
+    created = [change["_values"]["article_number"] for change in plan if change["action"] == "created"]
+    parts = {part.article_number: part for part in db.scalars(
+        select(PartDB).where(PartDB.tenant_id == tenant_id, PartDB.article_number.in_(created))
+    )} if created else {}
+    main = ensure_default_location(db, tenant_id)
+    opening: dict[uuid.UUID, dict[uuid.UUID, Decimal]] = defaultdict(dict)
+    codes = []
+    at = now()
+    for change in plan:
+        change["fields"] = shown[id(change)]
+        if change["action"] == "unchanged":
+            continue
+        new = change["action"] == "created"
+        part = parts[change["_values"]["article_number"]] if new else change["_part"]
+        for name, value in change["_set"].items():
+            setattr(part, name, value)
+        if "_supplier" in change:
+            part.supplier_id = suppliers[change["_supplier"]].id
+        if "_location" in change:
+            part.default_location_id = locations[change["_location"]].id
+        label = f"{part.article_number} {part.name}"
+        # The values an undo compares with and goes back to.
+        old = before.get(part.id, {})
+        names = ("name", "unit", "unit_price", "purchase_price", "description", *_OWN, "supplier_id",
+                 "default_location_id") if new else tuple(old)
+        changed = {name: (old.get(name), getattr(part, name)) for name in names if old.get(name) != getattr(part, name)}
+        if "_quantity" in change:
+            place = part.default_location_id or main.id
+            opening[place][part.id] = change["_quantity"]
+            changed["opening_balance"] = (place, change["_quantity"])
+        record_change("part", part.id, label, new, changed)
+        if "_barcode" in change:
+            code = change["_barcode"]
+            codes.append(("barcode", label, PartBarcodeDB(
+                id=uuid.uuid4(), tenant_id=tenant_id, part_id=part.id, code=code,
+                symbology="ean13" if len(code) == 13 and barcode_problem("ean13", code) is None else "other",
+                factor=Decimal("1"), created_by=user_id, created_at=at)))
+        if "_old_number" in change:
+            codes.append(("alias", label, PartNumberDB(
+                id=uuid.uuid4(), tenant_id=tenant_id, part_id=part.id, number=change["_old_number"], kind="alias",
+                note="Från import", created_by=user_id, created_at=at)))
+    db.add_all([code for _, _, code in codes])
+    db.flush()
+    for kind, label, code in codes:
+        text = code.code if kind == "barcode" else code.number
+        record_change(kind, code.id, f"{text} ({label})", True, {"part_id": (None, code.part_id)})
+    for location_id, quantities in opening.items():
+        ledger.post_opening_balances(db, tenant_id=tenant_id, location_id=location_id, quantities=quantities,
                                      user_id=user_id)
+
+
+def _part_warnings(db: Session, tenant_id: uuid.UUID, plan: list[dict]) -> list[Problem]:
+    """What can be read but looks wrong, for the user to judge."""
+    warnings = []
+    bare = {}
+    for number in db.scalars(select(PartDB.article_number).where(PartDB.tenant_id == tenant_id)):
+        bare[re.sub(r"[\s\-./]", "", number).upper().lstrip("0")] = number
+    for change in plan:
+        row, fields = change["row"], change["fields"]
+
+        def warn(code, field, value):
+            warnings.append(Problem(code, row=row, field=field, value=str(value)))  # noqa: B023
+
+        if change["action"] == "created":
+            similar = bare.get(re.sub(r"[\s\-./]", "", change["key"]).upper().lstrip("0"))
+            if similar:
+                warn("similar_number", "article_number", f"{change['key']} / {similar}")
+            if fields["unit"]["to"].strip().lower() not in _UNITS:
+                warn("unusual_unit", "unit", fields["unit"]["to"])
+        price, cost = change["_values"].get("unit_price"), change["_values"].get("purchase_price")
+        if price and cost and cost > price:
+            warn("cost_over_price", "purchase_price", plain_value(cost))
+        for name in ("unit_price", "purchase_price"):
+            old = getattr(change["_part"], name) if change["_part"] is not None else None
+            new = change["_values"].get(name)
+            if old and new and (new >= old * PRICE_JUMP or new * PRICE_JUMP <= old):
+                warn("price_jump", name, f"{plain_value(old)} / {plain_value(new)}")
+    return warnings
 
 
 # -------------------------
 # Check and save
 # -------------------------
 
+_BROKEN = re.compile("\ufffd|Ã[¤¥¶„…–]|Â ")
+
+
+def _broken_text(rows: list[tuple[int, dict]]) -> list[Problem]:
+    """Letters that were lost when the file was saved with another
+    encoding than it says."""
+    return [Problem("broken_letters", row=row, field=name, value=value[:100])
+            for row, values in rows for name, value in values.items()
+            if isinstance(value, str) and _BROKEN.search(value)]
+
+
+def _corrected(table: Table, mapping: dict[str, str], corrections: dict[int, dict[str, str]]) -> None:
+    """The user's corrections put in the cells of their rows."""
+    if not corrections:
+        return
+    lines = {line: index for index, (line, _) in enumerate(table.rows)}
+    for line, values in corrections.items():
+        if line not in lines or any(name not in mapping for name in values):
+            raise HTTPException(status_code=422, detail=UNKNOWN_CORRECTION)
+        cells = list(table.rows[lines[line]][1])
+        for name, text in values.items():
+            cells[table.headers.index(mapping[name])] = text.strip() or None
+        table.rows[lines[line]] = (line, cells)
+
+
+def _expected(before: dict, plan: list[dict], balances: dict[uuid.UUID, Decimal]) -> dict:
+    """What the stock should be after the import, from what it was and
+    what the plan does: number of articles, units and purchase value."""
+    def worth(quantity: Decimal, price: Decimal | None) -> Decimal:
+        return (quantity * (price or 0)).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+    parts, quantity, value = before["parts"], before["quantity"], before["value"]
+    for change in plan:
+        if change["action"] == "unchanged":
+            continue
+        part, new = change["_part"], change.get("_quantity", Decimal("0"))
+        # Read before the plan is carried out.
+        old_price = part.purchase_price if part is not None else None
+        price = change["_values"].get("purchase_price", old_price)
+        held = balances.get(part.id, Decimal("0")) if part is not None else Decimal("0")
+        parts += part is None
+        quantity += new
+        value += worth(held + new, price) - worth(held, old_price)
+    return {"parts": parts, "quantity": quantity, "value": value}
+
+
 def run(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, entity: str, content: bytes,
-        mapping: dict[str, str | None], save: bool, file_name: str | None = None) -> dict:
+        mapping: dict[str, str | None], save: bool, file_name: str | None = None, *,
+        exclude: set[int] | None = None, corrections: dict[int, dict[str, str]] | None = None,
+        again: bool = False, system: str | None = None, all_problems: bool = False) -> dict:
     """Steps 2 and 3: what the file does with these columns; saved only
-    when `save` and nothing is wrong."""
+    when `save` and nothing is wrong. `exclude`: the lines of the file the
+    user leaves out. `corrections`: new texts per line and field. `again`:
+    the user knows that the same file has been imported before."""
     table = read_table(content)
     chosen = check_mapping(table, entity, mapping)
+    _corrected(table, chosen, corrections or {})
+    skipped = [(line, cells) for line, cells in table.rows if line in (exclude or set())]
+    total = len(table.rows)
+    table.rows = [(line, cells) for line, cells in table.rows if line not in (exclude or set())]
     problems: list[Problem] = []
     rows = _rows(table, entity, chosen, problems)
+    warnings = _broken_text(rows)
     extra: dict = {}
     owners: list[dict] = []
     try:
+        if save:
+            setup_runs.one_at_a_time(db, tenant_id)
+        earlier = setup_runs.earlier_import(db, tenant_id, entity, content)
+        if save and earlier is not None and not again:
+            raise conflict(ALREADY_IMPORTED)
         if entity == "parts":
-            plan, extra = _plan_setup_parts(db, tenant_id, user_id, rows, problems, lock=save)
+            plan, extra = _plan_setup_parts(db, tenant_id, rows, problems, lock=save)
+            warnings += _part_warnings(db, tenant_id, plan)
         elif entity == "customers":
             plan = _plan_customers(db, tenant_id, rows, problems, lock=save)
         else:
             plan, owners = _plan_machines(db, tenant_id, rows, problems, lock=save)
-            extra = {"new_customers": len(owners)}
         counts = Counter(change["action"] for change in plan)
         problems.sort(key=lambda item: (item.row or 0, item.field or ""))
+        warnings.sort(key=lambda item: (item.row or 0, item.field or ""))
         result = {
             "entity": entity,
-            "rows": len(table.rows),
+            "rows": total,
             "created": counts["created"],
             "updated": counts["updated"] + counts["linked"],
             "unchanged": counts["unchanged"],
+            "skipped": len(skipped),
+            "corrected": len(corrections or {}),
             "errors": len(problems),
-            "problems": [problem.as_dict() for problem in problems[:MAX_PROBLEMS]],
+            "error_rows": sorted({problem.row for problem in problems if problem.row}),
+            "problems": [problem.as_dict() for problem in (problems if all_problems else problems[:MAX_PROBLEMS])],
+            "warning_count": len(warnings),
+            "warnings": [warning.as_dict() for warning in (warnings if all_problems else warnings[:MAX_WARNINGS])],
             "examples": [
                 {key: value for key, value in change.items() if not key.startswith("_")}
                 for change in plan if change["action"] != "unchanged"
             ][:MAX_EXAMPLES],
             "new_customers": [owner["name"] for owner in owners][:MAX_EXAMPLES],
+            "new_suppliers": list(extra.get("suppliers", {}).values())[:MAX_EXAMPLES],
+            "new_locations": list(extra.get("locations", {}))[:MAX_EXAMPLES],
             "opening_balances": extra.get("opening", 0),
             "balances_kept": extra.get("kept", 0),
+            "already_imported": earlier,
             "saved": False,
+            "run_id": None,
+            "control": None,
         }
         if not save or problems:
             db.rollback()
             return result
+
+        changes = setup_runs.Changes()
+        before = setup_runs.totals(db, tenant_id, entity)
         if entity == "parts":
-            _apply_setup_parts(db, tenant_id, user_id, plan)
+            expected = _expected(before, plan, setup_runs.balances(db, tenant_id, [
+                change["_part"].id for change in plan
+                if change["_part"] is not None and change["action"] != "unchanged"
+            ]))
+            _apply_setup_parts(db, tenant_id, user_id, plan, extra, changes.add)
         elif entity == "customers":
+            old = {id(change): {name: getattr(change["_customer"], name) for name in change["fields"]}
+                   if change["_customer"] else {} for change in plan}
+            expected = {"customers": before["customers"] + counts["created"]}
             _apply_customers(db, tenant_id, plan)
+            _record(changes, "customer", "_customer", plan, old)
         else:
+            old = {id(change): {name: getattr(change["_machine"], name) for name in change["fields"]}
+                   if change["_machine"] else {} for change in plan}
+            expected = {"machines": before["machines"] + counts["created"],
+                        "customers": before["customers"] + len(owners)}
             _apply_machines(db, tenant_id, plan, owners)
+            for owner in owners:
+                customer = owner["_customer"]
+                changes.add("customer", customer.id, customer.name, True,
+                            {"name": (None, customer.name), "customer_number": (None, customer.customer_number)})
+            _record(changes, "machine", "_machine", plan, old)
+        control = setup_runs.control(before, expected, setup_runs.totals(db, tenant_id, entity))
+        run_id = setup_runs.save(
+            db, tenant_id, user_id, entity=entity, system=system or recognise(table)["source"] or "other",
+            file_name=file_name, content=content, mapping=chosen, control=control, changes=changes,
+            counts={name: result[name] for name in (
+                "rows", "created", "updated", "unchanged", "skipped", "corrected", "opening_balances",
+                "balances_kept")}
+            | {"new_customers": len(owners), "new_suppliers": len(extra.get("suppliers", {})),
+               "new_locations": len(extra.get("locations", {})), "warnings": len(warnings)},
+            skipped={"headers": table.headers, "rows": [[line, *cells] for line, cells in skipped]} if skipped else None,
+        )
         record(db, AuditAction.SETUP_IMPORTED, tenant_id=tenant_id, actor_id=user_id,
-               entity_type="setup_import", entity_id=None,
+               entity_type="setup_import", entity_id=run_id,
                details={"entity": entity, "file_name": (file_name or "")[:255], "rows": result["rows"],
-                        "created": result["created"], "updated": result["updated"],
+                        "created": result["created"], "updated": result["updated"], "skipped": len(skipped),
                         "new_customers": len(owners), "opening_balances": result["opening_balances"]})
         db.commit()
-        result["saved"] = True
-        return result
+        return {**result, "saved": True, "run_id": str(run_id), "control": control}
     except (IntegrityError, OperationalError) as error:
         db.rollback()
         if isinstance(error, OperationalError) and sqlstate(error) not in CONCURRENCY_SQLSTATES:
@@ -1031,6 +1396,20 @@ def run(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, entity: str, cont
     except Exception:
         db.rollback()
         raise
+
+
+def _record(changes: "setup_runs.Changes", kind: str, key: str, plan: list[dict], old: dict[int, dict]) -> None:
+    """The customers or machines of a carried out plan, for the run."""
+    for change in plan:
+        if change["action"] == "unchanged":
+            continue
+        thing, new = change[key], change["action"] == "created"
+        names = [name for name in change["_values"] if hasattr(thing, name)] if new else list(change["fields"])
+        if kind == "machine" and new:
+            names.append("customer_id")
+        was = old[id(change)]
+        changes.add(kind, thing.id, " ".join(part for part in (change["key"], change["name"]) if part), new,
+                    {name: (was.get(name), getattr(thing, name)) for name in names})
 
 
 def field_names() -> dict[str, list[dict]]:

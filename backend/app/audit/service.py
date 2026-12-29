@@ -80,6 +80,7 @@ class AuditAction(str, Enum):
     INTEGRATION_SETTINGS_CHANGED = "integration.settings_changed"
     INTEGRATION_IMPORTED = "integration.imported"
     SETUP_IMPORTED = "setup_import.saved"
+    SETUP_IMPORT_UNDONE = "setup_import.undone"
     INTEGRATION_EXPORTED = "integration.exported"
     PURCHASE_ORDER_ORDERED = "purchase_order.ordered"
     PURCHASE_ORDER_CANCELLED = "purchase_order.cancelled"

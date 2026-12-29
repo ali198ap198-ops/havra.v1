@@ -98,7 +98,7 @@ def recommended(db: Session, tenant_id: uuid.UUID, *, prices: bool, limit: int =
     events = dict(db.execute(
         select(StockMovementDB.part_id, func.count())
         .where(StockMovementDB.tenant_id == tenant_id, StockMovementDB.created_at >= at - timedelta(days=BUSY_DAYS),
-               StockMovementDB.kind.not_in((*COUNTED, "opening_balance", "tracking_change")))
+               StockMovementDB.kind.not_in((*COUNTED, "opening_balance", "opening_reversal", "tracking_change")))
         .group_by(StockMovementDB.part_id)).all())
     soon: dict[uuid.UUID, list[str]] = {}
     for part_id, need in foresight.needs(db, tenant_id).items():
