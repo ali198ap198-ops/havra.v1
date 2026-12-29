@@ -252,10 +252,13 @@ def detail(db: Session, actor: WorkshopActor, deviation_id: uuid.UUID) -> dict:
         .order_by(DeviationEventDB.created_at.desc(), DeviationEventDB.id)
     ))
     people = _people(db, {each.user_id for each in events})
+    colleagues = db.scalars(select(UserDB).where(UserDB.tenant_id == actor.tenant_id, UserDB.is_active).order_by(UserDB.email))
     return {
         **_rows(db, actor, [row])[0],
         "events": [{"id": each.id, "kind": each.kind, "comment": each.comment, "details": each.details,
                     "user_name": people.get(each.user_id), "created_at": each.created_at} for each in events],
+        "people": [{"id": user.id, "name": billing.person_name(user.email)} for user in colleagues
+                   if may_handle(user.role, row.kind)],
     }
 
 

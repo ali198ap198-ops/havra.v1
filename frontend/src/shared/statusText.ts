@@ -7,6 +7,7 @@
 import { MOVEMENT_LABELS } from "./locations.ts";
 import { BACKORDER_LABELS, REVIEW_LABELS, STAGE_LABELS, STATUS_LABELS } from "./jobLogic.ts";
 import { RECONCILIATION_STATUS_LABELS } from "./utils.ts";
+import { DECISION_LABELS, DEVIATION_STATUS_LABELS, EVENT_LABELS, SEVERITY_LABELS } from "../deviations/deviations.ts";
 import { ORDER_STATUS_LABELS } from "../warehouse/purchasing.ts";
 import { COUNT_REASON_LABELS, COUNT_STATUS_LABELS } from "../warehouse/stockCounts.ts";
 
@@ -20,6 +21,10 @@ export const STATUS_TEXTS = {
   count_reason: COUNT_REASON_LABELS,
   reconciliation: RECONCILIATION_STATUS_LABELS,
   movement: MOVEMENT_LABELS,
+  deviation: DEVIATION_STATUS_LABELS,
+  deviation_severity: SEVERITY_LABELS,
+  deviation_event: EVENT_LABELS,
+  material_decision: DECISION_LABELS,
   invoice: { invoice: "Faktura", void: "Makulering", credit: "Kredit" },
 } as const satisfies Record<string, Record<string, string>>;
 

@@ -21,8 +21,11 @@ export const PATHS = {
   settings: "/installningar",
   company: "/installningar/foretaget",
   prices: "/installningar/priser",
+  serviceTemplates: "/installningar/servicemallar",
   pyramid: "/pyramid",
   warehouse: "/lager",
+  // What does not add up in the stock and on the orders.
+  deviations: "/avvikelser",
   // Importera lagerdata: the company's own lists read in from a file.
   setup: "/lagg-upp",
   // Messages between the people in the company.
@@ -34,7 +37,7 @@ export const PATHS = {
   feedback: "/feedback",
 } as const;
 
-export type NavKey = "jobs" | "myJobs" | "warehouse" | "setup" | "messages" | "chat" | "documents" | "users" | "audit" | "feedback";
+export type NavKey = "jobs" | "myJobs" | "warehouse" | "deviations" | "setup" | "messages" | "chat" | "documents" | "users" | "audit" | "feedback";
 
 export type NavItem = {
   key: NavKey;
@@ -87,6 +90,8 @@ export function navigationFor(role: UserRole): NavItem[] {
     if (!items.includes(warehouse)) items.push(warehouse);
   }
   if (WORKSHOP_ROLES.includes(role) && can(role, "send_messages")) items.push({ key: "messages", label: "Meddelanden", path: PATHS.messages });
+  // It shows amounts: for the roles that see prices.
+  if (WORKSHOP_ROLES.includes(role) && can(role, "view_prices")) items.push({ key: "deviations", label: "Avvikelser", path: PATHS.deviations });
   if (canUseAiAssistant(role)) items.push({ key: "chat", label: "AI-assistent", path: PATHS.chat });
   if (canManageDocuments(role)) items.push({ key: "documents", label: "Dokumentation", path: PATHS.documents });
   if (canManageUsers(role)) items.push({ key: "users", label: "Användare", path: PATHS.users });

@@ -57,6 +57,7 @@ export const AUDIT_FILTERS: ReadonlyArray<{ label: string; actions: readonly str
       "work_order.released",
       "work_order.emailed",
       "work_order.charge_removed",
+      "work_order.material_added",
       "work_order.campaign_changed",
       "work_order.hold_added",
       "work_order.hold_changed",
@@ -298,6 +299,11 @@ export function describeEntry(entry: AuditEntry): string {
       return (
         `Ändrade priset på ${text(d.article_number)} på order ${text(d.order_number)} från ${kronor(d.from)} till ${kronor(d.to)}` +
         (d.own_price ? "" : " (listpriset)")
+      );
+    case "work_order.material_added":
+      return (
+        `Lade till glömt material på order ${text(d.order_number)}: ${text(d.quantity)} av ${text(d.article_number)}, ` +
+        (d.charged === false ? "utan debitering" : `debiteras ${kronor(d.amount)}`)
       );
     case "work_order.text_adjusted":
       return `Ändrade texten till kunden på order ${text(d.order_number)}`;

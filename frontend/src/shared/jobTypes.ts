@@ -1,3 +1,4 @@
+import type { JobCheck, JobTemplate } from "./serviceTemplates.ts";
 import type { DocumentLot, PartBalance, Tracking } from "./types";
 
 // Mirrors the job flow in backend/app/workshop/schemas.py. Decimals arrive
@@ -103,7 +104,7 @@ export type ReviewKind = "submitted" | "returned" | "approved" | "approval_withd
 // What may make the invoice wrong (GET .../billing-check). "info" is only
 // shown, "confirm" is confirmed by whoever approves, "stop" is corrected
 // first.
-export type BillingWarning = { code: string; level: "info" | "confirm" | "stop"; text: string };
+export type BillingWarning = { code: string; level: "info" | "confirm" | "stop"; text: string; deviation_id?: string | null };
 
 // An invoice of the order, or what took one back: a void of one that never
 // left the company, a credit of one that did.
@@ -345,6 +346,10 @@ export type JobDetail = {
   // Every invoice and correction of the order, oldest first; empty for a
   // role that does not see prices.
   invoices?: InvoiceVersion[];
+  // The service template it follows, and what to check. Missing in a job a
+  // phone saved before this was added.
+  template?: JobTemplate | null;
+  checks?: JobCheck[];
 };
 
 export type InvoiceFacts = {

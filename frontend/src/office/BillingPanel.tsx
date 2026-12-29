@@ -4,6 +4,7 @@ import type { ApiRequest, WorkshopUser } from "../shared/types";
 import { byUserLabel, formatDateTime, type UserDirectory } from "../shared/utils";
 import { statusText } from "../shared/statusText";
 import DownloadButton from "../shared/DownloadButton";
+import WarningList from "../deviations/WarningList";
 import PriceHistory from "./PriceHistory";
 import { formatQuantity } from "../shared/quantities";
 import { CHARGE_UNITS, formatClock, formatMoney, waitsFor } from "../shared/jobLogic";
@@ -280,11 +281,7 @@ function BillingPanel({ apiRequest, detail, basis, busy, isOffice, canInvoice, c
       {warnings.length > 0 && (
         <div className="job-note warn billing-check" role="status">
           <strong>Kontrollera innan ni fakturerar</strong>
-          <ul>
-            {warnings.map((warning) => (
-              <li key={`${warning.code}:${warning.text}`}>{warning.text}</li>
-            ))}
-          </ul>
+          <WarningList warnings={warnings} busy={busy} act={act} />
           <small>Bara för kontoret. Står aldrig på kundens underlag.</small>
         </div>
       )}

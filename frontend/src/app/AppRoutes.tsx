@@ -25,6 +25,8 @@ const SettingsPage = lazy(() => import("../settings/SettingsPage"));
 const SettingsFrame = lazy(() => import("../settings/SettingsFrame"));
 const CompanyPage = lazy(() => import("../office/CompanyPage"));
 const PricesPage = lazy(() => import("../office/PricesPage"));
+const DeviationsPage = lazy(() => import("../deviations/DeviationsPage"));
+const TemplatesPage = lazy(() => import("../office/TemplatesPage"));
 const SetupImportPage = lazy(() => import("../setup/SetupImportPage"));
 
 type Props = { user: AppUser; onLogout: () => void };
@@ -87,6 +89,12 @@ function SettingsRoute({ user }: { user: AppUser }) {
         <PricesPage apiRequest={request} currentUser={user} />
       </SettingsFrame>
     );
+  if (section === "servicemallar" && groups.includes("billing"))
+    return (
+      <SettingsFrame groups={groups} open="billing" title="Servicemallar">
+        <TemplatesPage />
+      </SettingsFrame>
+    );
   return <NotFound user={user} />;
 }
 
@@ -133,6 +141,7 @@ function AppRoutes({ user, onLogout }: Props) {
         <Route path="pyramid/:section?" element={only(office, <OfficeRoute user={user} view="pyramid" />)} />
 
         <Route path="lager/:tab?" element={only(workshop, <WarehouseRoute user={user} />)} />
+        <Route path="avvikelser/:deviationId?" element={only(workshop && can(user.role, "view_prices"), <DeviationsPage role={user.role} />)} />
         <Route path="lagg-upp" element={only(maySetUp(user.role), <SetupRoute user={user} />)} />
 
         <Route path="meddelanden/:thread?" element={only(maySendMessages(user.role), <MessagesPage />)} />

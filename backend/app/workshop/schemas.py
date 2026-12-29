@@ -2334,8 +2334,15 @@ class DeviationEvent(BaseModel):
     created_at: datetime
 
 
+class DeviationPerson(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
 class DeviationDetail(DeviationResponse):
     events: list[DeviationEvent]
+    # Those who may be given it.
+    people: list[DeviationPerson]
 
 
 class DeviationGroup(BaseModel):

@@ -174,9 +174,10 @@ function SettingsPage({ currentUser, groups }: Props) {
       {has("billing") && (
         <Group group="billing" hint="Vad ni tar betalt, och hur underlagen når ert affärssystem.">
           <OpenRow to={PATHS.prices} label="Priser och kampanjer" hint="Timpris, restid, moms, servicebil, påslag och rabatter" />
+          <OpenRow to={PATHS.serviceTemplates} label="Servicemallar" hint="Material, tid och kontrollpunkter för oljebyte, årsservice och andra vanliga jobb" />
           <OpenRow to={pyramidPath("settings")} label="Filen till affärssystemet" hint="Vilka kolumner Pyramid eller ett annat system får, som CSV eller XML" />
           {maySetUp(role) && <OpenRow to={PATHS.setup} label="Importera lagerdata" hint="Läs in artiklar, kunder och maskiner från Winbas, Pyramid, Excel eller CSV" />}
-          <InfoRow label="Kontroll före fakturering" hint="Alltid på: varnar för många timmar utan material, rader på 0 kr, låg marginal och färre timmar än klockan visade." />
+          <InfoRow label="Kontroll före fakturering" hint="Alltid på: varnar för material som verkar glömt, många timmar utan material, rader på 0 kr, låg marginal och färre timmar än klockan visade." />
         </Group>
       )}
 

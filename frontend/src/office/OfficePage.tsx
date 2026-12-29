@@ -21,6 +21,7 @@ import { activeMachines } from "./registryLogic";
 import { PRIORITIES, PRIORITY_LABELS, flagsPriority, campaignText, campaignsFor, formatHours, officeGroups, plannedText, waitsFor } from "../shared/jobLogic";
 import { todayIso } from "../shared/lots";
 import type { Campaign, Customer, Job, Machine, Person, Priority, StockPart } from "../shared/jobTypes";
+import type { ServiceTemplate } from "../shared/serviceTemplates";
 import { buildUserDirectory, personName } from "../shared/utils";
 import BriefingPanel from "../ai/BriefingPanel";
 import Suggestions from "../ai/Suggestions";
@@ -331,6 +332,16 @@ function NewJobForm({
   const [reference, setReference] = useState("");
   const campaigns = campaignsFor(useApiQuery<Campaign[]>("/workshop/campaigns").data ?? NONE, todayIso());
   const [campaignId, setCampaignId] = useState("");
+  const templates = useApiQuery<ServiceTemplate[]>("/workshop/service-templates").data ?? NONE;
+  const [templateId, setTemplateId] = useState("");
+  // Looked up when the description is written, not for every letter.
+  const [described, setDescribed] = useState("");
+  const suggested =
+    useApiQuery<ServiceTemplate[]>(
+      templates.length > 0 && described
+        ? `/workshop/service-templates/suggested?${new URLSearchParams({ text: described, ...(machineId ? { machine_id: machineId } : {}) }).toString()}`
+        : null,
+    ).data ?? NONE;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -356,6 +367,7 @@ function NewJobForm({
           planned_date: plannedDate || null,
           customer_reference: reference.trim() || null,
           campaign_id: campaignId || null,
+          template_id: templateId || null,
         }),
       })) as Job;
       await onCreated(job);
@@ -394,9 +406,36 @@ function NewJobForm({
           rows={3}
           value={description}
           onChange={(event) => setDescription(event.target.value)}
+          onBlur={() => setDescribed(description.trim().slice(0, 2000))}
           placeholder="Vad ska göras? T.ex. 500-timmarsservice, läcker hydraulolja."
         />
       </label>
+      {templates.length > 0 && (
+        <div className="job-field">
+          <label className="job-field">
+            <span>Servicemall (valfri)</span>
+            <select value={templateId} onChange={(event) => setTemplateId(event.target.value)}>
+              <option value="">Ingen mall</option>
+              {templates.map((template) => (
+                <option key={template.id} value={template.id}>
+                  {template.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!templateId && suggested.length > 0 && (
+            <p className="job-note">
+              Passar uppdraget:{" "}
+              {suggested.map((template) => (
+                <button key={template.id} type="button" className="button secondary small" onClick={() => setTemplateId(template.id)}>
+                  Använd {template.name}
+                </button>
+              ))}
+            </p>
+          )}
+          {templateId && <p className="job-note">Mallens material planeras på ordern, och kontrollpunkterna läggs till.</p>}
+        </div>
+      )}
       <label className="job-field">
         <span>Tekniker</span>
         <select value={assignee} onChange={(event) => setAssignee(event.target.value)}>

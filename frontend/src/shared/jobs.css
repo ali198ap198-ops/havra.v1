@@ -1320,3 +1320,45 @@ a.job-list-item {
   align-items: center;
   gap: var(--space-2);
 }
+
+/* Service templates: the check points of a job, and the template form. */
+.check-points {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.check-points .job-check {
+  align-items: flex-start;
+}
+
+.template-parts li {
+  align-items: center;
+}
+
+.template-part {
+  flex: 1 1 12rem;
+}
+
+.template-amount {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.template-amount input {
+  width: 5rem;
+}
+
+.template-alternative {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-left: var(--space-6);
+}
+
+.job-field .part-picker input {
+  width: 100%;
+}

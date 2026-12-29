@@ -31,6 +31,7 @@ import MachineHistory from "./MachineHistory";
 import type { AdjustSession } from "./SessionEditor";
 import PartAdder from "./PartAdder";
 import PhoneCallPanel from "./PhoneCallPanel";
+import JobTemplateCard from "./JobTemplateCard";
 import ServiceKitCard from "./ServiceKitCard";
 import LineAmount from "./LineAmount";
 import BillingPanel from "../office/BillingPanel";
@@ -854,7 +855,19 @@ function JobView({
           />
         )}
 
-        {!closed && machine && (
+        <JobTemplateCard
+          detail={detail}
+          jobPath={jobPath}
+          mayChoose={isOffice && !closed && job.kind !== "phone_support"}
+          mayTick={mayWork}
+          busy={busy}
+          currentUser={currentUser}
+          directory={directory}
+          request={apiRequest}
+          act={act}
+        />
+
+        {!closed && machine && !detail.template && (
           <ServiceKitCard
             jobPath={jobPath}
             lines={detail.lines}
@@ -1188,6 +1201,9 @@ function JobView({
             workText={text}
             queuedPhotos={projected.pendingPhotos.length}
             busy={busy}
+            findMissing={(work_text) =>
+              apiRequest(`${jobPath}/material-check`, { method: "POST", body: JSON.stringify({ work_text }) }) as Promise<{ text: string }[]>
+            }
             onSubmit={() => act(complete, "Kunde inte skicka arbetsordern.", "Klart! Ordern ligger nu hos kontoret för granskning.")}
           />
         )}
@@ -1220,6 +1236,7 @@ function JobView({
             currentUser={currentUser}
             directory={directory}
             check={check}
+            act={act}
             onApprove={(confirmed) =>
               act(
                 () =>

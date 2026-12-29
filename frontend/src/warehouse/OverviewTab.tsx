@@ -212,7 +212,10 @@ function OverviewTab({
       <div className="wh-columns">
         <div className="wh-main">
           <section className="card" aria-labelledby="wh-attention-title">
-            <h2 id="wh-attention-title">Kräver åtgärd</h2>
+            <div className="wh-card-head">
+              <h2 id="wh-attention-title">Kräver åtgärd</h2>
+              {seesPrices && <Link to={PATHS.deviations}>Alla avvikelser</Link>}
+            </div>
             {rows.length === 0 ? (
               <p className="wh-calm">
                 <CircleCheck size={18} aria-hidden="true" /> Inget behöver göras i lagret just nu.

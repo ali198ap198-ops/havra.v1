@@ -36,13 +36,13 @@ const labels = (role: UserRole) => navigationFor(role).map((item) => item.label)
 describe("navigationFor", () => {
   it("gives each role only the pages it may use", () => {
     assert.deepEqual(labels("technician"), ["Mina jobb", "Lager", "Meddelanden", "AI-assistent"]);
-    assert.deepEqual(labels("warehouse"), ["Lager", "Importera lagerdata", "Mina jobb", "Meddelanden", "AI-assistent"]);
-    assert.deepEqual(labels("office"), ["Lager", "Importera lagerdata", "Arbetsordrar", "Meddelanden", "AI-assistent"]);
-    assert.deepEqual(labels("viewer"), ["Lager", "Arbetsordrar"]);
+    assert.deepEqual(labels("warehouse"), ["Lager", "Importera lagerdata", "Mina jobb", "Meddelanden", "Avvikelser", "AI-assistent"]);
+    assert.deepEqual(labels("office"), ["Lager", "Importera lagerdata", "Arbetsordrar", "Meddelanden", "Avvikelser", "AI-assistent"]);
+    assert.deepEqual(labels("viewer"), ["Lager", "Arbetsordrar", "Avvikelser"]);
     // The administrator has everything: the office's list and "Mina jobb".
-    assert.deepEqual(labels("customer_admin"), ["Lager", "Importera lagerdata", "Arbetsordrar", "Mina jobb", "Meddelanden", "AI-assistent", "Dokumentation", "Användare", "Ändringslogg", "Rapporterade problem"]);
+    assert.deepEqual(labels("customer_admin"), ["Lager", "Importera lagerdata", "Arbetsordrar", "Mina jobb", "Meddelanden", "Avvikelser", "AI-assistent", "Dokumentation", "Användare", "Ändringslogg", "Rapporterade problem"]);
     // The workshop manager leads everything but sees no audit log or problem reports.
-    assert.deepEqual(labels("workshop_manager"), ["Lager", "Importera lagerdata", "Arbetsordrar", "Mina jobb", "Meddelanden", "AI-assistent", "Dokumentation", "Användare"]);
+    assert.deepEqual(labels("workshop_manager"), ["Lager", "Importera lagerdata", "Arbetsordrar", "Mina jobb", "Meddelanden", "Avvikelser", "AI-assistent", "Dokumentation", "Användare"]);
     // No workshop data for a platform administrator.
     assert.deepEqual(labels("platform_admin"), ["AI-assistent", "Dokumentation", "Användare", "Ändringslogg", "Rapporterade problem"]);
   });
