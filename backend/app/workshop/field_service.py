@@ -329,6 +329,7 @@ class FieldService:
                     entity_type="work_order", entity_id=work_order.id,
                     details={"order_number": work_order.order_number, "kind": charge.kind, "changes": changes},
                 )
+                approval.recheck(db, work_order, user_id)
             commit(db)
             db.refresh(charge)
             return _priced(db, tenant_id, work_order, charge)

@@ -148,6 +148,9 @@ export type Part = {
   supplier_id?: string | null;
   supplier_article_number?: string | null;
   lead_time_days?: number | null;
+  min_order_quantity?: number | null;
+  discontinued?: boolean;
+  replacement_number?: string | null;
   below_minimum: boolean;
   // Where the part is kept: receipts and counts go there by default.
   default_location_id: string | null;
@@ -214,6 +217,9 @@ export type PartCreate = {
   supplier_id?: string | null;
   supplier_article_number?: string | null;
   lead_time_days?: number | null;
+  min_order_quantity?: number | null;
+  discontinued?: boolean;
+  replacement_number?: string | null;
   // Where the initial stock goes; the company's default when left out.
   default_location_id?: string | null;
   // A tracked part starts without stock: it comes in with receipts.
@@ -242,6 +248,9 @@ export type PartUpdate = Partial<{
   supplier_id: string | null;
   supplier_article_number: string | null;
   lead_time_days: number | null;
+  min_order_quantity: number | null;
+  discontinued: boolean;
+  replacement_number: string | null;
   default_location_id: string | null;
   tracks_best_before: boolean;
 }>;
@@ -410,6 +419,7 @@ export type StockTransferCreate = {
 
 export type MovementKind =
   | "opening_balance"
+  | "opening_reversal"
   | "receipt"
   | "withdrawal"
   | "return"
@@ -476,7 +486,59 @@ export type StockCountCreate = {
   location_id: string | null;
   // Rolling counts only: how many parts.
   parts?: number | null;
+  // Only these parts, e.g. the recommended ones.
+  part_ids?: string[] | null;
   notes?: string | null;
+};
+
+export type CountRisk = "high" | "medium" | "low";
+
+// GET /workshop/stock-counts/recommended: what ought to be counted, and why.
+export type RecommendedPart = {
+  part_id: string;
+  article_number: string;
+  name: string;
+  unit: string;
+  stock: number;
+  locations: string[];
+  risk: CountRisk;
+  reasons: string[];
+  last_counted: string | null;
+  // At the purchase price, or the sales price for a part without one.
+  amount: string | null;
+  amount_basis: "purchase" | "sales" | null;
+  lines: number;
+};
+export type RecommendedCount = {
+  rows: RecommendedPart[];
+  total: number;
+  // From the workshop's own counts; null without enough of them.
+  seconds_per_line: number | null;
+  estimated_minutes: number | null;
+};
+
+// GET /workshop/stock-counts/analysis: shortages and surpluses apart.
+export type CountFigures = {
+  lines: number;
+  wrong: number;
+  accuracy_percent: string | null;
+  short_value: string;
+  over_value: string;
+  net_value: string;
+  absolute_value: string;
+  without_price: number;
+};
+export type CountDifference = CountFigures & { id: string | null; label: string };
+export type CountAnalysis = CountFigures & {
+  months_back: number;
+  counts: number;
+  recurring_parts: number;
+  median_minutes: number | null;
+  parts: CountDifference[];
+  places: CountDifference[];
+  sites: CountDifference[];
+  reasons: CountDifference[];
+  months: CountDifference[];
 };
 
 // What was counted: of a line, or of a part found where the count did not
@@ -675,6 +737,38 @@ export type PurchaseSuggestion = {
   supplier_article_number: string | null;
   purchase_price: string | null;
   lead_time_days: number | null;
+  reasons: PurchaseReason[];
+  // The pace of the last months; null with too little to go by.
+  per_week: number | null;
+  // How the coming weeks differed from these last year.
+  season_factor: number | null;
+  out_on: string | null;
+  // If ordered today; null without a registered lead time.
+  delivery_on: string | null;
+  expected_on: string | null;
+  amount: string | null;
+  jobs: { work_order_id: string; order_number: string; planned_date: string | null; quantity: number }[];
+  min_order_quantity: number | null;
+  discontinued: boolean;
+  replacement_number: string | null;
+  // Others the part has been bought from, latest first.
+  other_suppliers: { supplier_id: string; supplier_name: string; unit_price: string | null; ordered_at: string | null }[];
+};
+
+export type PurchaseReason = "orders_wait" | "reserved" | "below_minimum" | "runs_out";
+
+// GET /workshop/parts/{id}/history
+export type PartHistory = {
+  prices: {
+    created_at: string;
+    actor_email: string | null;
+    price: "sales" | "purchase";
+    before: string | null;
+    after: string | null;
+    price_file: string | null;
+    undone: boolean;
+  }[];
+  machines: { machine_id: string; machine_number: string; name: string; orders: number; quantity: number; last_used: string }[];
 };
 
 // What of a part is spoken for and on its way (GET /workshop/stock-availability).
@@ -766,7 +860,7 @@ export type PlannedPart = {
   on_job: number;
 };
 
-// GET /workshop/pick-list?date=YYYY-MM-DD
+// GET /workshop/pick-list?date=YYYY-MM-DD&days=1
 export type PickLine = {
   part_id: string;
   article_number: string;
@@ -778,9 +872,27 @@ export type PickLine = {
   van_stock: number | null;
   source_location_id: string;
   source_stock: number;
+  // What the source has left once jobs planned earlier have got theirs.
+  available: number;
+  missing: number;
+  // Where the missing quantity lies: other shelves, then other vans.
+  elsewhere: { location_id: string; quantity: number }[];
+};
+
+// GET /workshop/locations/{id}/unused
+export type UnusedPart = {
+  part_id: string;
+  article_number: string;
+  name: string;
+  unit: string;
+  stock: number;
+  needed: number;
+  surplus: number;
+  target_location_id: string;
 };
 
 export type PickListJob = {
+  planned_date: string;
   work_order_id: string;
   order_number: string;
   description: string | null;
@@ -788,4 +900,103 @@ export type PickListJob = {
   assigned_to: string | null;
   van_location_id: string | null;
   lines: PickLine[];
+};
+
+// GET /workshop/reports/insights: the company's key figures now.
+export type KeyFigures = {
+  created_at: string;
+  history_from: string | null;
+  stock_value: string;
+  without_purchase_price: number;
+  accuracy_percent: string | null;
+  accuracy_lines: number;
+  unused: { months: number; parts: number; stock_value: string; without_price: number }[];
+  open_deviations: number;
+  deviation_value: string;
+  deviations_without_value: number;
+  // null for a role that does not invoice.
+  billing: { possible_amount: string; added_amount: string; invoiced_amount: string } | null;
+  late_risks: number;
+  open_jobs: number;
+  short_parts: number;
+  short_jobs: number;
+  approval_hours: string | null;
+  approvals: number;
+  waiting_approval: number;
+  expired_batches: number;
+  expired_value: string;
+  expiring_batches: number;
+  expiring_value: string;
+  expiry_days: number;
+};
+
+export type FoundCounts = {
+  identified: number;
+  open: number;
+  confirmed: number;
+  fixed: number;
+  gone: number;
+  dismissed: number;
+};
+
+export type WorkTask = "invoice_bases" | "material_checks" | "purchase_lines" | "imported_rows";
+
+// GET /workshop/reports/value: Värdet av Havra.
+export type ValueReport = FoundCounts & {
+  created_at: string;
+  company: string;
+  months: number;
+  date_from: string;
+  groups: (FoundCounts & { group: string; title: string })[];
+  material_warnings: number;
+  material_added: number;
+  // Never added together.
+  potential_amount: string;
+  confirmed_amount: string;
+  invoiced_amount: string;
+  // null: no economy system tells it.
+  paid_amount: string | null;
+  work_done: { task: WorkTask; count: number }[];
+  accuracy_percent: string | null;
+  accuracy_lines: number;
+  accuracy_months: { month: string; accuracy_percent: string | null; lines: number }[];
+};
+
+export type ChemicalAttention = "expired" | "no_sheet" | "not_read" | "review_due" | "review_soon" | "expiring";
+
+export type ChemicalSheet = {
+  id: string;
+  version_date: string;
+  source: string;
+  file_name: string;
+  file_size: number;
+  uploaded_by: string;
+  uploaded_at: string;
+};
+
+// GET /workshop/chemicals
+export type Chemical = {
+  id: string;
+  part_id: string;
+  article_number: string;
+  name: string;
+  unit: string;
+  quantity: number;
+  places: { location_id: string; location: string; quantity: number }[];
+  lots: { lot_id: string; number: string; best_before: string | null; location: string; quantity: number }[];
+  manufacturer: string | null;
+  notes: string | null;
+  review_due: string | null;
+  // As somebody has read in verified_sheet_id.
+  pictograms: string[];
+  storage_info: string | null;
+  protective_equipment: string | null;
+  verified_sheet_id: string | null;
+  verified_by: string | null;
+  verified_at: string | null;
+  // Newest first.
+  sheets: ChemicalSheet[];
+  current_sheet_id: string | null;
+  archived_at: string | null;
+  attention: ChemicalAttention[];
 };

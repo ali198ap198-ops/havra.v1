@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import {
   basisGroups,
   basisText,
+  campaignEffect,
   chargeChange,
   decimalInput,
   formatPercent,
@@ -17,6 +18,7 @@ import {
   partPriceChange,
   pricesForm,
   pricesPayload,
+  rowDiscountText,
   workDoneText,
 } from "../src/office/billingLogic.ts";
 import type { InvoiceBasis, InvoiceBasisLine, Prices } from "../src/shared/jobTypes";
@@ -274,5 +276,26 @@ describe("basisGroups", () => {
   it("leaves out a category with no rows", () => {
     const groups = basisGroups([line({ kind: "labor", ref_id: null, description: "Arbete" })]);
     assert.deepEqual(groups.map((group) => group.category), ["labor"]);
+  });
+});
+
+describe("a campaign on an order", () => {
+  const labor = line({ kind: "labor", ref_id: null, description: "Arbete", quantity: 2, unit: "h", unit_price: "895.00",
+    gross_amount: "1790.00", discount_percent: "10.00", discount_amount: "179.00", discount_source: "campaign", amount: "1611.00" });
+  const travel = line({ kind: "mileage", gross_amount: "70.00", discount_amount: "0.00", discount_source: null, amount: "70.00" });
+  const part = line({ gross_amount: "99.99", discount_percent: "10.00", discount_amount: "10.00", discount_source: "campaign", amount: "89.99" });
+
+  it("says which rows it is on and what it takes off", () => {
+    assert.deepEqual(campaignEffect({ lines: [labor, travel, part, part] }), {
+      on: "arbetet och 2 artikelrader", gross: 1989.98, off: 199, net: 1790.98, kept: null,
+    });
+    assert.equal(plain(rowDiscountText(part)), "ordinarie 99,99 kr, rabatt 10 % (−10 kr)");
+  });
+
+  it("leaves the customer's own larger discount alone", () => {
+    const own = line({ ...part, discount_percent: "15.00", discount_source: "customer" });
+    const effect = campaignEffect({ lines: [labor, own] });
+    assert.equal(effect.on, "arbetet");
+    assert.match(effect.kept ?? "", /15.%, som är större/);
   });
 });

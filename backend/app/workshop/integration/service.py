@@ -42,6 +42,7 @@ from app.workshop.integration.settings import IntegrationConfig, default_config
 from app.workshop.integration.values import ValueProblem, read
 from app.workshop.models import (
     CustomerDB,
+    EconomyInvoiceDB,
     IntegrationRunDB,
     IntegrationRunOrderDB,
     IntegrationSettingsDB,
@@ -614,6 +615,12 @@ def _local_date(moment: datetime | None) -> date | None:
     return moment.astimezone(ZoneInfo(settings.WORKSHOP_TIMEZONE)).date() if moment else None
 
 
+def _in_economy_system(basis_id):
+    """SQL: whether the basis has gone to Fortnox (economy/service.py): then
+    it is not put in a file for the ERP too."""
+    return exists().where(EconomyInvoiceDB.basis_id == basis_id)
+
+
 def _exported(basis_id):
     """SQL: whether an export has contained the basis with this id."""
     return exists().where(IntegrationRunOrderDB.basis_id == basis_id)
@@ -629,6 +636,7 @@ def _pending(db: Session, tenant_id: uuid.UUID, start: date):
               & (InvoiceBasisDB.tenant_id == WorkOrderDB.tenant_id))
         .where(
             WorkOrderDB.tenant_id == tenant_id, ~_exported(InvoiceBasisDB.id),
+            ~_in_economy_system(InvoiceBasisDB.id),
             or_(
                 and_(InvoiceBasisDB.kind == "invoice", InvoiceBasisDB.created_at >= _invoiced_from(start),
                      ~billing.taken_back()),

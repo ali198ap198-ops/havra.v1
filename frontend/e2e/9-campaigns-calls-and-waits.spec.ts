@@ -76,7 +76,7 @@ test('kontoret: kampanj med ett tryck, och fakturan väntar tills allt har kommi
   await expect(page.getByRole('heading', { name: /Klara för granskning/ })).toBeVisible()
   await page.goto(`/arbetsordrar/${order.id}`)
 
-  await page.getByRole('button', { name: 'Vinterkampanj 10 %' }).click()
+  await page.getByRole('button', { name: /^Lägg på Vinterkampanj, 10 %/ }).click()
   await expect(page.getByText('10 % rabatt på arbete och artiklar')).toBeVisible()
   const invoice = page.getByRole('button', { name: 'Markera fakturerad' })
   await expect(invoice).toBeDisabled()

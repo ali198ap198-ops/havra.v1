@@ -204,3 +204,19 @@ def test_request_id_is_cleared_after_the_request(client):
     client.get("/health")
 
     assert request_id_var.get() is None
+
+
+def test_the_production_log_does_not_quote_what_was_saved():
+    import json
+    import logging
+    import sys
+
+    from app.core.logging import JsonFormatter
+
+    message = "\n".join(["duplicate key value", "DETAIL:  Key (name)=(Anna Karlsson) already exists."])
+    try:
+        raise ValueError(message)
+    except ValueError:
+        line = logging.LogRecord("x", logging.ERROR, "x.py", 1, "unhandled error", None, sys.exc_info())
+    entry = json.loads(JsonFormatter().format(line))
+    assert "duplicate key value" in entry["exception"] and "Anna" not in entry["exception"]

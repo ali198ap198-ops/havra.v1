@@ -45,6 +45,47 @@ export function groupSuggestions(suggestions: PurchaseSuggestion[]): SuggestionG
   });
 }
 
+const day = (iso: string) =>
+  new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString("sv-SE", { day: "numeric", month: "short" });
+
+/** Why the app proposes to order a part and by when, one sentence each.
+ * The pace and the dates are forecasts and say so. */
+export function suggestionWhy(item: PurchaseSuggestion): string[] {
+  const lines: string[] = [];
+  const amount = (quantity: number) => formatQuantity(quantity, item.unit);
+  if (item.reasons.includes("orders_wait")) {
+    const jobs = item.jobs.map(
+      (job) => `${job.order_number} (${amount(job.quantity)}${job.planned_date ? `, planerad ${day(job.planned_date)}` : ""})`,
+    );
+    lines.push(jobs.length ? `Behövs till order ${jobs.join(", ")}.` : "En arbetsorder väntar på delen.");
+  }
+  if (item.reasons.includes("reserved")) lines.push("Reservationerna är större än det som finns i lagret.");
+  if (item.reasons.includes("below_minimum")) lines.push("Under miniminivån.");
+  if (item.per_week !== null && item.out_on) {
+    const season = item.season_factor !== null && Number(item.season_factor) !== 1
+      ? ` Takten är justerad efter samma veckor förra året (gånger ${String(item.season_factor).replace(".", ",")}).`
+      : "";
+    const empty = item.stock <= 0 ? "" : ` och räcker till ungefär ${day(item.out_on)}`;
+    lines.push(`Går åt cirka ${amount(Number(item.per_week))} i veckan${empty}.${season}`);
+  }
+  if (item.expected_on) lines.push(`Det som redan är beställt väntas ${day(item.expected_on)}.`);
+  if (item.delivery_on) lines.push(`Beställt i dag är det här omkring ${day(item.delivery_on)}.`);
+  if (item.min_order_quantity !== null) lines.push(`Leverantören säljer minst ${amount(item.min_order_quantity)}.`);
+  return lines;
+}
+
+/** The registered purchase prices of the chosen lines together; how many
+ * lack a price is told beside it. */
+export function orderCost(lines: { quantity: number | null; price: string | null }[]): { total: number; missing: number } {
+  let total = 0;
+  let missing = 0;
+  for (const line of lines) {
+    if (line.price === null) missing += 1;
+    else total += Math.round((line.quantity ?? 0) * Number(line.price) * 100) / 100;
+  }
+  return { total: Math.round(total * 100) / 100, missing };
+}
+
 /** What is still to come on an order line (never below zero). */
 export function remaining(line: { quantity: number; received_quantity: number }): number {
   return Math.max(0, Math.round((line.quantity - line.received_quantity) * 1000) / 1000);

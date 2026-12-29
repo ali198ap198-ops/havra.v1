@@ -27,8 +27,15 @@ MONEY_FIELDS = frozenset({
     "unit_price", "list_price", "purchase_price", "amount", "difference_value", "missing_value",
     "hourly_rate", "travel_rate", "callout_fee", "mileage_rate", "parts_markup_percent",
     "parts_discount_percent", "labor_discount_percent", "discount_percent", "percent", "vat_percent",
+    # An article's price before and after a change.
+    "before", "after",
     "labor_amount", "parts_amount", "charges_amount", "net_amount", "vat_amount", "total_amount",
-    "expected_amount", "basis",
+    "gross_amount", "discount_amount", "expected_amount", "basis",
+    # Deviations: what missing material may be worth, was added and invoiced.
+    # The count analysis: what was missing and over, and what that adds up to.
+    "short_value", "over_value", "net_value", "absolute_value",
+    "stock_value", "deviation_value", "expired_value", "expiring_value", "potential_amount", "paid_amount",
+    "confirmed_amount", "possible_amount", "added_amount", "invoiced_amount",
 })
 
 

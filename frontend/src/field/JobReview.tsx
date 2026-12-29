@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { AlertTriangle, Check, CornerUpLeft, Undo2 } from "lucide-react";
+import WarningList from "../deviations/WarningList";
+import type { Act } from "../deviations/MaterialActions";
 import type { BillingCheck } from "../office/useBillingCheck";
 import { REVIEW_LABELS, formatMoney, type JobStage } from "../shared/jobLogic";
 import type { JobDetail } from "../shared/jobTypes";
@@ -15,6 +17,8 @@ type Props = {
   directory: UserDirectory;
   // What the backend found that may make the invoice wrong.
   check: BillingCheck;
+  // Runs a change, reloads the job and shows the outcome.
+  act: Act;
   // The warnings that ask for it are confirmed.
   onApprove: (confirmed: boolean) => Promise<boolean>;
   onWithdraw: () => Promise<boolean>;
@@ -23,7 +27,7 @@ type Props = {
 
 // Between the technician and the invoice: the office approves the order or
 // asks for what is missing. The history says who did what, and why.
-function JobReview({ detail, stage, isOffice, busy, currentUser, directory, check, onApprove, onWithdraw, onReturn }: Props) {
+function JobReview({ detail, stage, isOffice, busy, currentUser, directory, check, act, onApprove, onWithdraw, onReturn }: Props) {
   const [asking, setAsking] = useState(false);
   const [comment, setComment] = useState("");
   // The warnings confirmed, as text: new warnings are confirmed again.
@@ -73,11 +77,7 @@ function JobReview({ detail, stage, isOffice, busy, currentUser, directory, chec
           <strong>
             <AlertTriangle size={16} aria-hidden="true" /> Stämmer det här?
           </strong>
-          <ul>
-            {toConfirm.map((each) => (
-              <li key={each.text}>{each.text}</li>
-            ))}
-          </ul>
+          <WarningList warnings={toConfirm} busy={busy} act={act} />
           <label className="job-check">
             <input type="checkbox" checked={isConfirmed} onChange={(event) => setConfirmed(event.target.checked ? confirmKey : "")} />
             Jag har kontrollerat det här och det stämmer

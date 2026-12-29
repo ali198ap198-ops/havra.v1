@@ -1,4 +1,4 @@
-// Importera lagerdata: the warehouse reads in its own stock list and the office
+// Import och integrationer: the warehouse reads in its own stock list and the office
 // a list of machines whose owner does not exist yet. The app suggests the
 // columns, checks the whole file and saves only when asked.
 import { expect, test } from '@playwright/test'
@@ -8,8 +8,8 @@ const csv = (...lines: string[]) => Buffer.from(`${lines.join('\r\n')}\r\n`, 'ut
 
 test('lagret läser in en egen lagerlista med startsaldo', async ({ browser }) => {
   const { context, page } = await signIn(browser, 'lager@demo.se', { viewport: { width: 1280, height: 900 } })
-  await page.getByRole('link', { name: 'Importera lagerdata' }).first().click()
-  await expect(page.getByRole('heading', { name: 'Importera lagerdata' })).toBeVisible()
+  await page.getByRole('link', { name: 'Importera data' }).first().click()
+  await expect(page.getByRole('heading', { name: 'Import och integrationer' })).toBeVisible()
 
   await page.getByLabel('Välj fil').setInputFiles({
     name: 'lager.csv',

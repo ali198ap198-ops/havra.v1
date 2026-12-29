@@ -21,6 +21,7 @@ from sqlalchemy import (
     Identity,
     Index,
     UniqueConstraint,
+    false,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -67,6 +68,7 @@ LOCATION_KINDS = ("warehouse", "zone", "shelf", "bin", "vehicle")
 MOVEMENT_KINDS = (
     "opening_balance", "receipt", "withdrawal", "return",
     "transfer_out", "transfer_in", "count_adjustment", "tracking_change", "stock_count",
+    "opening_reversal",
 )
 
 # How a part's stock is traced: not at all, per batch (lot number, e.g.
@@ -156,6 +158,11 @@ class WorkOrderDB(Base):
             ["work_orders.id", "work_orders.tenant_id"],
             name="fk_work_orders_interrupted_same_tenant",
         ),
+        ForeignKeyConstraint(
+            ["template_id", "tenant_id"],
+            ["service_templates.id", "service_templates.tenant_id"],
+            name="fk_work_orders_template_same_tenant",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -209,6 +216,9 @@ class WorkOrderDB(Base):
     # The campaign whose discount the order has. A campaign's terms never
     # change once made, so the order needs no copy of them.
     campaign_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+    # The service template the job follows: what it is expected to use.
+    template_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
     # The technician the job is assigned to.
     assigned_to: Mapped[uuid.UUID | None] = mapped_column(
@@ -1188,6 +1198,15 @@ class PartDB(Base):
             name="ck_parts_supplier_article_number",
         ),
         CheckConstraint(
+            "min_order_quantity IS NULL OR min_order_quantity > 0",
+            name="ck_parts_min_order_quantity",
+        ),
+        CheckConstraint(
+            "replacement_number IS NULL OR (replacement_number = btrim(replacement_number) "
+            "AND replacement_number <> '')",
+            name="ck_parts_replacement_number",
+        ),
+        CheckConstraint(
             "unit_price >= 0",
             name="ck_parts_unit_price_nonnegative",
         ),
@@ -1296,6 +1315,12 @@ class PartDB(Base):
 
     # Days from ordering to delivery, as a note for the buyer.
     lead_time_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The smallest quantity the supplier sells.
+    min_order_quantity: Mapped[Decimal | None] = mapped_column(QUANTITY, nullable=True)
+    # The supplier no longer sells the article, and the number it names
+    # instead. Another article: whether it fits is for a person to say.
+    discontinued: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    replacement_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     # File name of the part's image under STORAGE_DIR/part-images/<tenant>.
     # A new name for every upload, so a replaced image is never served
@@ -3011,6 +3036,8 @@ class StockCountUnknownDB(Base):
 # point at none).
 MOVEMENT_DOCUMENTS = {
     "opening_balance": None,
+    # Takes back an opening balance when the import that gave it is undone.
+    "opening_reversal": None,
     "receipt": "receipt_id",
     "withdrawal": "withdrawal_id",
     "return": "return_id",
@@ -3051,7 +3078,7 @@ class StockMovementDB(Base):
         ),
         CheckConstraint(
             "(kind IN ('opening_balance', 'receipt', 'return', 'transfer_in') AND quantity > 0)"
-            " OR (kind IN ('withdrawal', 'transfer_out') AND quantity < 0)"
+            " OR (kind IN ('withdrawal', 'transfer_out', 'opening_reversal') AND quantity < 0)"
             " OR (kind IN ('count_adjustment', 'tracking_change', 'stock_count') AND quantity <> 0)",
             name="ck_stock_movements_quantity_sign",
         ),
@@ -3320,6 +3347,204 @@ class IntegrationRunDB(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
     )
+
+
+ECONOMY_SYSTEMS = ("fortnox",)
+ECONOMY_INVOICE_STATES = ("sending", "uncertain", "draft", "booked", "paid", "cancelled")
+
+
+class EconomyConnectionDB(Base):
+    """A company's connection to its economy system. The tokens are
+    encrypted (economy/secrets.py); `verified_at` is set only when the
+    system has answered with the company's own name."""
+
+    __tablename__ = "economy_connections"
+
+    __table_args__ = (
+        CheckConstraint(_in("system", ECONOMY_SYSTEMS), name="ck_economy_connections_system"),
+        CheckConstraint("(access_token IS NULL) = (refresh_token IS NULL)", name="ck_economy_connections_tokens"),
+        CheckConstraint("verified_at IS NULL OR access_token IS NOT NULL", name="ck_economy_connections_verified"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_economy_connections_tenant_id_tenants"),
+        primary_key=True,
+    )
+    system: Mapped[str] = mapped_column(String(20), primary_key=True)
+    # A connection being made: the state sent along (hashed), the PKCE
+    # verifier (encrypted) and until when it holds.
+    pending_state: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    pending_verifier: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pending_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    access_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    refresh_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    company_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    company_org_number: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    connected_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_economy_connections_connected_by_users"), nullable=True,
+    )
+    last_error: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    last_error_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class EconomyInvoiceDB(Base):
+    """An invoice basis given to the economy system. One row per basis,
+    written before it is sent: the same basis can never be sent twice."""
+
+    __tablename__ = "economy_invoices"
+
+    __table_args__ = (
+        UniqueConstraint("basis_id", name="uq_economy_invoices_basis_id"),
+        ForeignKeyConstraint(
+            ["basis_id", "tenant_id"], ["invoice_bases.id", "invoice_bases.tenant_id"],
+            name="fk_economy_invoices_basis_same_tenant",
+        ),
+        CheckConstraint(_in("system", ECONOMY_SYSTEMS), name="ck_economy_invoices_system"),
+        CheckConstraint(_in("state", ECONOMY_INVOICE_STATES), name="ck_economy_invoices_state"),
+        CheckConstraint("(state IN ('sending', 'uncertain')) = (number IS NULL)", name="ck_economy_invoices_number"),
+        Index("ix_economy_invoices_tenant_created_at", "tenant_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_economy_invoices_tenant_id_tenants"), nullable=False,
+    )
+    system: Mapped[str] = mapped_column(String(20), nullable=False)
+    basis_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    order_number: Mapped[str] = mapped_column(String(100), nullable=False)
+    state: Mapped[str] = mapped_column(String(15), nullable=False)
+    number: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_economy_invoices_created_by_users"), nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class EconomyEventDB(Base):
+    """The history of a connection: what was done, by whom and how it went.
+    Never a token or a secret."""
+
+    __tablename__ = "economy_events"
+
+    __table_args__ = (
+        CheckConstraint(_in("system", ECONOMY_SYSTEMS), name="ck_economy_events_system"),
+        Index("ix_economy_events_tenant_created_at", "tenant_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_economy_events_tenant_id_tenants"), nullable=False,
+    )
+    system: Mapped[str] = mapped_column(String(20), nullable=False)
+    action: Mapped[str] = mapped_column(String(30), nullable=False)
+    # Empty when it went well, else the error's code and the system's words.
+    error: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    detail: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_economy_events_created_by_users"), nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+
+
+SETUP_IMPORT_ENTITIES = ("parts", "customers", "machines", "prices")
+SETUP_IMPORT_SYSTEMS = ("pyramid", "winbas", "fortnox", "other")
+SETUP_IMPORT_STATUSES = ("done", "partly_undone", "undone")
+SETUP_IMPORT_OBJECTS = ("part", "customer", "machine", "supplier", "location", "barcode", "alias")
+SETUP_IMPORT_OUTCOMES = ("undone", "zeroed", "kept")
+
+
+class SetupImportRunDB(Base):
+    """One list read in on "Import och integrationer": who, when, which file and
+    columns, what it did and what the stock was before and after. The file
+    itself is not kept, only the rows the user chose to leave out."""
+
+    __tablename__ = "setup_import_runs"
+
+    __table_args__ = (
+        UniqueConstraint("id", "tenant_id", name="uq_setup_import_runs_id_tenant"),
+        CheckConstraint(_in("entity", SETUP_IMPORT_ENTITIES), name="ck_setup_import_runs_entity"),
+        CheckConstraint(_in("system", SETUP_IMPORT_SYSTEMS), name="ck_setup_import_runs_system"),
+        CheckConstraint(_in("status", SETUP_IMPORT_STATUSES), name="ck_setup_import_runs_status"),
+        CheckConstraint("(status = 'done') = (undone_at IS NULL)", name="ck_setup_import_runs_undone"),
+        Index("ix_setup_import_runs_tenant_created_at", "tenant_id", "created_at"),
+        Index("ix_setup_import_runs_tenant_sha256", "tenant_id", "file_sha256"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_setup_import_runs_tenant_id_tenants"), nullable=False,
+    )
+    entity: Mapped[str] = mapped_column(String(20), nullable=False)
+    # The system the file came from, as the user chose or the titles told.
+    system: Mapped[str] = mapped_column(String(20), nullable=False)
+    # Whose price file it was.
+    supplier_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    file_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    # {"field": "column title"}
+    mapping: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    # {"rows", "created", "updated", "unchanged", "skipped", "corrected", ...}
+    counts: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    # {"before": {...}, "after": {...}, "expected": {...}, "unexplained": bool}
+    control: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    # {"headers": [...], "rows": [[line, cell, ...], ...]}
+    skipped: Mapped[dict | None] = mapped_column(JSONB, nullable=True, deferred=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="done")
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_setup_import_runs_created_by_users"), nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+    undone_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_setup_import_runs_undone_by_users"), nullable=True,
+    )
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SetupImportChangeDB(Base):
+    """One thing an import created or changed, with the values before and
+    after: what an undo goes by. `object_id` has no foreign key, since an
+    undo removes what the import created."""
+
+    __tablename__ = "setup_import_changes"
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["run_id", "tenant_id"], ["setup_import_runs.id", "setup_import_runs.tenant_id"],
+            name="fk_setup_import_changes_run_same_tenant", ondelete="CASCADE",
+        ),
+        CheckConstraint(_in("object_type", SETUP_IMPORT_OBJECTS), name="ck_setup_import_changes_object_type"),
+        CheckConstraint(
+            f"outcome IS NULL OR {_in('outcome', SETUP_IMPORT_OUTCOMES)}", name="ck_setup_import_changes_outcome",
+        ),
+        Index("ix_setup_import_changes_run_id", "run_id", "position"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_setup_import_changes_tenant_id_tenants"),
+        nullable=False,
+    )
+    run_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    object_type: Mapped[str] = mapped_column(String(10), nullable=False)
+    object_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    label: Mapped[str] = mapped_column(String(400), nullable=False)
+    created: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    # {"unit_price": {"from": "100.00", "to": "120.00"}}
+    fields: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    # What an undo did with it, and why it was kept.
+    outcome: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
 
 class IntegrationRunOrderDB(Base):
@@ -3674,3 +3899,360 @@ class StaffMessageReadDB(Base):
     )
     thread: Mapped[str] = mapped_column(String(36), primary_key=True)
     read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+# -------------------------
+# Service templates
+# -------------------------
+
+# How work after a template is charged. "normal": hours and material as on
+# any order. "fixed_price" and "agreement": the material is part of a price
+# agreed beforehand, so it is booked but never missing from the invoice.
+TEMPLATE_BILLING = ("normal", "fixed_price", "agreement")
+
+
+class ServiceTemplateDB(Base):
+    """What a kind of job normally takes: an oil change, a 1000-hour
+    service. Used when the job is planned (material and check points) and
+    after it (what is missing on the order)."""
+
+    __tablename__ = "service_templates"
+
+    __table_args__ = (
+        UniqueConstraint("id", "tenant_id", name="uq_service_templates_id_tenant"),
+        CheckConstraint("btrim(name) <> ''", name="ck_service_templates_name"),
+        CheckConstraint(_in("billing", TEMPLATE_BILLING), name="ck_service_templates_billing"),
+        CheckConstraint("interval_hours IS NULL OR interval_hours > 0", name="ck_service_templates_interval"),
+        CheckConstraint("expected_hours IS NULL OR expected_hours > 0", name="ck_service_templates_hours"),
+        Index("uq_service_templates_active_name", "tenant_id", text("lower(name)"), unique=True,
+              postgresql_where=text("archived_at IS NULL")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_service_templates_tenant_id_tenants"), nullable=False,
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Suggested for an order that names this interval, or one of the words.
+    interval_hours: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    keywords: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    # Makes, models or types it is for; found in the machine's model.
+    # Empty: every machine.
+    machines: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    expected_hours: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
+    billing: Mapped[str] = mapped_column(String(20), nullable=False, default="normal", server_default="normal")
+    checkpoints: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_service_templates_created_by_users"), nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    parts: Mapped[list["ServiceTemplatePartDB"]] = relationship(
+        viewonly=True, lazy="selectin", order_by="ServiceTemplatePartDB.position",
+        primaryjoin="and_(ServiceTemplatePartDB.template_id == ServiceTemplateDB.id, "
+                    "ServiceTemplatePartDB.tenant_id == ServiceTemplateDB.tenant_id)",
+        foreign_keys="[ServiceTemplatePartDB.template_id, ServiceTemplatePartDB.tenant_id]",
+    )
+
+
+class ServiceTemplatePartDB(Base):
+    """A part a template expects, or one that may be used instead of it
+    (`replaces_id`: the expected part's row)."""
+
+    __tablename__ = "service_template_parts"
+
+    __table_args__ = (
+        UniqueConstraint("id", "tenant_id", "template_id", name="uq_service_template_parts_id_tenant_template"),
+        UniqueConstraint("template_id", "part_id", name="uq_service_template_parts_part"),
+        ForeignKeyConstraint(
+            ["template_id", "tenant_id"], ["service_templates.id", "service_templates.tenant_id"],
+            name="fk_service_template_parts_template_same_tenant", ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["part_id", "tenant_id"], ["parts.id", "parts.tenant_id"],
+            name="fk_service_template_parts_part_same_tenant",
+        ),
+        ForeignKeyConstraint(
+            ["replaces_id", "tenant_id", "template_id"],
+            ["service_template_parts.id", "service_template_parts.tenant_id", "service_template_parts.template_id"],
+            name="fk_service_template_parts_replaces_same_template", ondelete="CASCADE",
+        ),
+        CheckConstraint("quantity > 0", name="ck_service_template_parts_quantity"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    template_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    part_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(QUANTITY, nullable=False)
+    replaces_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
+class WorkOrderCheckDB(Base):
+    """A check point on a job, from its template: ticked off by whoever
+    does the job."""
+
+    __tablename__ = "work_order_checks"
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["work_order_id", "tenant_id"], ["work_orders.id", "work_orders.tenant_id"],
+            name="fk_work_order_checks_order_same_tenant",
+        ),
+        CheckConstraint("btrim(text) <> ''", name="ck_work_order_checks_text"),
+        CheckConstraint("(done_at IS NULL) = (done_by IS NULL)", name="ck_work_order_checks_done"),
+        Index("ix_work_order_checks_order", "work_order_id", "position"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_work_order_checks_tenant_id_tenants"), nullable=False,
+    )
+    work_order_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    text: Mapped[str] = mapped_column(String(200), nullable=False)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    done_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_order_checks_done_by_users"), nullable=True,
+    )
+
+
+# -------------------------
+# Deviations (avvikelser)
+# -------------------------
+
+DEVIATION_STATUSES = ("open", "investigating", "resolved", "dismissed")
+DEVIATION_SEVERITIES = ("critical", "high", "medium", "low", "info")
+DEVIATION_CONFIDENCES = ("high", "medium", "low")
+# "found": first seen or reported. "changed": what it is about changed.
+# "returned": it was gone, or settled, and is there again. "cleared": what
+# it was about is no longer so, seen by the app.
+DEVIATION_EVENTS = (
+    "found", "changed", "returned", "cleared", "comment", "assigned", "cause", "investigating", "resolved",
+    "dismissed", "reopened", "recount", "material_added",
+)
+# What was decided about material that seems to be missing on an order.
+MATERIAL_DECISIONS = (
+    "added", "not_used", "fixed_price", "agreement", "customer_supplied", "other_order", "rejected",
+)
+
+
+class DeviationDB(Base):
+    """Something in the stock or on an order that does not add up.
+
+    Found by app/workshop/deviations, which computes everything from the
+    workshop's own records, or reported by a person. `key` says what it is
+    about and is the same every time it is found, so one thing is one row
+    however often it is looked for. `signature` is what it looked like:
+    a settled one opens again only when that has changed."""
+
+    __tablename__ = "deviations"
+
+    __table_args__ = (
+        UniqueConstraint("id", "tenant_id", name="uq_deviations_id_tenant"),
+        UniqueConstraint("tenant_id", "key", name="uq_deviations_tenant_key"),
+        CheckConstraint(_in("status", DEVIATION_STATUSES), name="ck_deviations_status"),
+        CheckConstraint(_in("severity", DEVIATION_SEVERITIES), name="ck_deviations_severity"),
+        CheckConstraint(f"confidence IS NULL OR {_in('confidence', DEVIATION_CONFIDENCES)}",
+                        name="ck_deviations_confidence"),
+        CheckConstraint(f"decision IS NULL OR {_in('decision', MATERIAL_DECISIONS)}", name="ck_deviations_decision"),
+        CheckConstraint(f"cause IS NULL OR {_in('cause', COUNT_REASONS)}", name="ck_deviations_cause"),
+        CheckConstraint("occurrences >= 1", name="ck_deviations_occurrences"),
+        ForeignKeyConstraint(["part_id", "tenant_id"], ["parts.id", "parts.tenant_id"],
+                             name="fk_deviations_part_same_tenant"),
+        ForeignKeyConstraint(["work_order_id", "tenant_id"], ["work_orders.id", "work_orders.tenant_id"],
+                             name="fk_deviations_work_order_same_tenant"),
+        ForeignKeyConstraint(["machine_id", "tenant_id"], ["machines.id", "machines.tenant_id"],
+                             name="fk_deviations_machine_same_tenant"),
+        ForeignKeyConstraint(["location_id", "tenant_id"], ["stock_locations.id", "stock_locations.tenant_id"],
+                             name="fk_deviations_location_same_tenant"),
+        Index("ix_deviations_tenant_status", "tenant_id", "status"),
+        Index("ix_deviations_work_order", "work_order_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_deviations_tenant_id_tenants"), nullable=False,
+    )
+    kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    key: Mapped[str] = mapped_column(String(200), nullable=False)
+    signature: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    title: Mapped[str] = mapped_column(String(250), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    severity: Mapped[str] = mapped_column(String(10), nullable=False)
+    # Why it has that severity, in words.
+    reasons: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    status: Mapped[str] = mapped_column(String(15), nullable=False, default="open")
+    part_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    work_order_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    machine_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    location_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    quantity: Mapped[Decimal | None] = mapped_column(QUANTITY, nullable=True)
+    # What it may be worth, and what that is counted at: "purchase" or
+    # "sales" (the part's prices). Possible money, never money earned.
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    amount_basis: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    # What the order's invoice grew by when missing material was added.
+    confirmed_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    confidence: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    # The records it was made from, the causes it can have and what to do.
+    sources: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    causes: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    action: Mapped[str | None] = mapped_column(Text, nullable=True)
+    assigned_to: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_deviations_assigned_to_users"), nullable=True,
+    )
+    # The cause somebody found, one of the stock count's reasons.
+    cause: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    decision: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_deviations_decided_by_users"), nullable=True,
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Reported by a person; those the app found have nobody.
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_deviations_created_by_users"), nullable=True,
+    )
+    detected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+    # Set while what it was about is no longer so.
+    cleared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # How many times it has come back, with the first.
+    occurrences: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+
+
+class DeviationEventDB(Base):
+    """What happened to a deviation. Rows are never changed."""
+
+    __tablename__ = "deviation_events"
+
+    __table_args__ = (
+        CheckConstraint(_in("kind", DEVIATION_EVENTS), name="ck_deviation_events_kind"),
+        ForeignKeyConstraint(["deviation_id", "tenant_id"], ["deviations.id", "deviations.tenant_id"],
+                             name="fk_deviation_events_deviation_same_tenant"),
+        Index("ix_deviation_events_deviation", "deviation_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_deviation_events_tenant_id_tenants"), nullable=False,
+    )
+    deviation_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    details: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    # Nobody: seen by the app.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_deviation_events_user_id_users"), nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+
+
+# The nine hazard pictograms of the CLP regulation, by their codes.
+HAZARD_PICTOGRAMS = ("GHS01", "GHS02", "GHS03", "GHS04", "GHS05", "GHS06", "GHS07", "GHS08", "GHS09")
+
+
+class ChemicalDB(Base):
+    """An article that is a chemical product. Where it is, how much, its
+    batches and their dates are the article's own.
+
+    What is said about hazards, storage and protection is what a person
+    has read in one safety data sheet, `verified_sheet_id`: never without
+    a sheet, and out of date when a newer sheet has come."""
+
+    __tablename__ = "chemicals"
+
+    __table_args__ = (
+        UniqueConstraint("id", "tenant_id", name="uq_chemicals_id_tenant"),
+        UniqueConstraint("tenant_id", "part_id", name="uq_chemicals_tenant_part"),
+        ForeignKeyConstraint(["part_id", "tenant_id"], ["parts.id", "parts.tenant_id"], name="fk_chemicals_part_same_tenant"),
+        CheckConstraint(
+            "(verified_sheet_id IS NULL) = (verified_by IS NULL) AND (verified_sheet_id IS NULL) = (verified_at IS NULL)",
+            name="ck_chemicals_verified",
+        ),
+        CheckConstraint(
+            "verified_sheet_id IS NOT NULL"
+            " OR (pictograms = '[]'::jsonb AND storage_info IS NULL AND protective_equipment IS NULL)",
+            name="ck_chemicals_safety_from_sheet",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_chemicals_tenant_id_tenants"), nullable=False,
+    )
+    part_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    manufacturer: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # When somebody should check that the sheet is still the latest.
+    review_due: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    # As written in the sheet.
+    pictograms: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    storage_info: Mapped[str | None] = mapped_column(Text, nullable=True)
+    protective_equipment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Kept on the same chemical by the service; the two tables point at
+    # each other, so the key is added after both exist.
+    verified_sheet_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("chemical_sheets.id", name="fk_chemicals_verified_sheet_id_chemical_sheets", use_alter=True),
+        nullable=True,
+    )
+    verified_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_chemicals_verified_by_users"), nullable=True,
+    )
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_chemicals_created_by_users"), nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+
+
+class ChemicalSheetDB(Base):
+    """A safety data sheet as it was given. Rows and files are never
+    changed or removed: older sheets are the history."""
+
+    __tablename__ = "chemical_sheets"
+
+    __table_args__ = (
+        ForeignKeyConstraint(["chemical_id", "tenant_id"], ["chemicals.id", "chemicals.tenant_id"],
+                             name="fk_chemical_sheets_chemical_same_tenant"),
+        UniqueConstraint("chemical_id", "sha256", name="uq_chemical_sheets_chemical_file"),
+        CheckConstraint("btrim(source) <> ''", name="ck_chemical_sheets_source"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_chemical_sheets_tenant_id_tenants"), nullable=False,
+    )
+    chemical_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    # As the sheet itself says.
+    version_date: Mapped[date] = mapped_column(Date, nullable=False)
+    # Where it was fetched: the supplier's or the manufacturer's page.
+    source: Mapped[str] = mapped_column(String(300), nullable=False)
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Under STORAGE_DIR/chemical-sheets/<tenant id>/.
+    stored_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    uploaded_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_chemical_sheets_uploaded_by_users"), nullable=False,
+    )
+    uploaded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )

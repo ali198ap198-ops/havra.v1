@@ -11,6 +11,8 @@ type Props = {
   workText: string;
   queuedPhotos: number;
   busy: boolean;
+  // Material the text or the template names that is not on the order.
+  findMissing: (workText: string) => Promise<{ text: string }[]>;
   onSubmit: () => Promise<boolean>;
 };
 
@@ -18,16 +20,29 @@ const count = (number: number, one: string, many: string) => (number === 1 ? `1 
 
 // Klar: first what the order holds and what may be missing, then the press
 // that sends it to the office for review.
-function SubmitJob({ detail, seconds, workText, queuedPhotos, busy, onSubmit }: Props) {
+function SubmitJob({ detail, seconds, workText, queuedPhotos, busy, findMissing, onSubmit }: Props) {
   const [checking, setChecking] = useState(false);
+  const [material, setMaterial] = useState<string[]>([]);
   if (!checking) {
     return (
-      <button type="button" className="button primary huge" disabled={busy} onClick={() => setChecking(true)}>
+      <button type="button" className="button primary huge" disabled={busy} onClick={() => {
+          setChecking(true);
+          setMaterial([]);
+          // Without a connection the office's own check finds it.
+          findMissing(workText).then(
+            (found) => setMaterial(found.map((each) => each.text)),
+            () => undefined,
+          );
+        }}
+      >
         Klar – granska och skicka
       </button>
     );
   }
   const missing = missingBeforeSubmit(detail, seconds, workText, queuedPhotos);
+  missing.push(...material);
+  const unchecked = (detail.checks ?? []).filter((check) => !check.done_at);
+  if (unchecked.length > 0) missing.push(`Kontrollpunkter som inte är avbockade: ${unchecked.map((check) => check.text).join(", ")}.`);
   const longest = forgottenClock(detail.sessions, seconds - detail.work_order.worked_seconds);
   if (longest !== null) {
     missing.unshift(`${forgottenClockText(longest)} Glömdes den på? Rätta tiden under Arbetspass först.`);

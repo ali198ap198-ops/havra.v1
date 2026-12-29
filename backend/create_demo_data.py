@@ -12,7 +12,7 @@ card has history (work, travel and a part from the van), an oil change
 waiting in the office's billing queue (travel, a call-out, mileage, a
 filter and loose oil), a winter campaign, a part ordered home for a job, a
 finished job that waits for a supplier's invoice, a 1000-hour service with
-the same service done before, and a stock count of zone
+the same service done before, two service templates, and a stock count of zone
 B that the warehouse worker has counted (two differences and an unknown
 item) and that waits for the administrator's approval, so the whole flow
 can be tried at once. All data is made up.
@@ -38,7 +38,7 @@ from app.database import SessionLocal
 from app.security.permissions import UserRole
 from app.security.user_service import user_service
 from app.tenants.db_models import TenantDB
-from app.workshop import backorders, billing, campaigns_service, ledger, lots, schemas
+from app.workshop import backorders, billing, campaigns_service, ledger, lots, schemas, templates_service
 from app.workshop.field_service import field_service
 from app.workshop.locations_service import ensure_default_location
 from app.workshop.models import (
@@ -243,6 +243,15 @@ CUSTOMER_TERMS = {
         "terms": "Ramavtal 2026: 30 dagar netto, 10 % rabatt på reservdelar.",
     },
 }
+
+# What the common jobs take. Choosing one on an order plans its material.
+TEMPLATES = [
+    {"name": "1000-timmarsservice", "interval_hours": 1000, "keywords": ["1000 timmar"], "expected_hours": "2",
+     "checkpoints": ["Oljor och filter bytta", "Slangar och kopplingar", "Leder smorda", "Provkörd"],
+     "parts": [("40-0610", "1"), ("40-0520", "1")]},
+    {"name": "Bromsservice", "keywords": ["broms"], "expected_hours": "1.5",
+     "checkpoints": ["Skivorna mätta", "Bromsvätska kontrollerad", "Provbromsad"], "parts": [("10-4415", "1")]},
+]
 
 # Jobs already done: an earlier brake job on the Scania, invoiced, for its
 # machine card; and an oil change on the tractor finished today, waiting
@@ -578,6 +587,10 @@ def main() -> None:
             assigned_to=users[technician].id,
         ))
         _waits_and_campaign(db, tenant.id, office, created_orders, parts, today)
+        for template in TEMPLATES:
+            templates_service.save(db, tenant.id, office, schemas.ServiceTemplateSave(**{
+                **template, "parts": [{"part_id": parts[article].id, "quantity": quantity}
+                                      for article, quantity in template["parts"]]}))
         _messages(db, tenant.id, users)
         _count_zone_b(db, tenant.id, warehouse_worker, zones["B"].id, places[COUNT_UNKNOWN[0]].id)
     except Exception:

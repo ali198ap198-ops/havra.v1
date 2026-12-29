@@ -7,6 +7,8 @@ import { isActive, locationLabel } from "../shared/locations.ts";
 import { expiryState } from "../shared/lots.ts";
 import { formatQuantity, roundQuantity } from "../shared/quantities.ts";
 import type {
+  Chemical,
+  ChemicalAttention,
   Part,
   PurchaseOrder,
   Reconciliation,
@@ -17,6 +19,7 @@ import type {
   StockReceipt,
   WorkOrder,
 } from "../shared/types";
+import { ATTENTION } from "./chemicals.ts";
 import { partForEnter, searchParts, type PartSearchIndex } from "./partSearch.ts";
 import { scanKey } from "./stockCounts.ts";
 
@@ -67,7 +70,7 @@ export function stockValue(parts: Part[]): { value: number; withoutPrice: number
 
 export type AttentionItem = { id: string; name: string; note: string; path: string };
 export type Attention = {
-  key: "expired" | "negative" | "review" | "recount" | "low" | "late" | "expiring";
+  key: "expired" | "negative" | "review" | "recount" | "chemicals" | "low" | "late" | "expiring";
   // danger: wrong or unusable stock. warning: someone waits, or it runs out.
   tone: "danger" | "warning" | "info";
   title: string;
@@ -85,6 +88,7 @@ type AttentionInput = {
   reconciliations: Reconciliation[];
   stockCounts: StockCountSummary[];
   purchaseOrders: PurchaseOrder[];
+  chemicals?: Chemical[];
   today: string;
 };
 
@@ -93,8 +97,11 @@ const many = (count: number, one: string, more: string) => `${count} ${count ===
 /** What needs doing in the warehouse, the greatest risk first: stock that
  * must not be used, balances that cannot be right, differences someone
  * must decide on, then what runs out or is late. One row per kind. */
+// Batches that go out have a row of their own.
+const SHEET_REMINDERS: ChemicalAttention[] = ["no_sheet", "not_read", "review_due", "review_soon"];
+
 export function attention(input: AttentionInput): Attention[] {
-  const { parts, locationsById, expiringLots, reconciliations, stockCounts, purchaseOrders, today } = input;
+  const { parts, locationsById, expiringLots, reconciliations, stockCounts, purchaseOrders, chemicals, today } = input;
   const partsById = new Map(parts.map((part) => [part.id, part]));
   const rows: Attention[] = [];
   const add = (row: Attention) => {
@@ -188,6 +195,25 @@ export function attention(input: AttentionInput): Attention[] {
     items: recount,
   });
 
+  const sheets = (chemicals ?? []).filter((each) => each.attention.some((code) => SHEET_REMINDERS.includes(code)));
+  add({
+    key: "chemicals",
+    tone: "warning",
+    title: many(sheets.length, "kemikalie behöver sitt säkerhetsdatablad", "kemikalier behöver sina säkerhetsdatablad"),
+    detail: "Bladet saknas, är inte läst eller ska granskas.",
+    action: "Till kemikalier",
+    path: warehousePath("chemicals"),
+    items: sheets.map((each) => ({
+      id: each.id,
+      name: `${each.article_number} ${each.name}`,
+      note: each.attention
+        .filter((code) => SHEET_REMINDERS.includes(code))
+        .map((code) => ATTENTION[code].text.toLowerCase())
+        .join(", "),
+      path: `${warehousePath("chemicals")}?kemikalie=${each.id}`,
+    })),
+  });
+
   const low = lowStockParts(parts);
   add({
     key: "low",
@@ -269,6 +295,7 @@ type EventInput = {
 
 const EVENT_LABELS: Record<StockMovement["kind"], { label: string; tone: StockEvent["tone"] }> = {
   opening_balance: { label: "Ingående saldo", tone: "in" },
+  opening_reversal: { label: "Ingående saldo ångrat", tone: "out" },
   receipt: { label: "Inleverans", tone: "in" },
   withdrawal: { label: "Uttag", tone: "out" },
   return: { label: "Retur", tone: "in" },
@@ -282,7 +309,7 @@ const EVENT_LABELS: Record<StockMovement["kind"], { label: string; tone: StockEv
 // The rows of the ledger that were one thing to the person who did it: a
 // transfer is two rows, a withdrawal one per batch, a count one per line.
 function eventKey(row: StockMovement): string {
-  if (row.kind === "opening_balance") return `opening|${row.user_id ?? ""}|${row.created_at.slice(0, 13)}`;
+  if (row.kind === "opening_balance" || row.kind === "opening_reversal") return `${row.kind}|${row.user_id ?? ""}|${row.created_at.slice(0, 13)}`;
   const source =
     row.transfer_id ?? row.receipt_id ?? row.withdrawal_id ?? row.return_id ?? row.stock_count_id ??
     row.reconciliation_id ?? row.tracking_change_id ?? row.id;

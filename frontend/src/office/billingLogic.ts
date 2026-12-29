@@ -1,7 +1,7 @@
 // Pure helpers for prices and the invoice basis (backend/app/workshop/
 // billing.py), tested in tests/billing.test.ts.
 
-import type { ChargeKind, Customer, InvoiceBasis, InvoiceBasisLine, InvoiceFacts, Job, JobCharge, JobLine, Prices } from "../shared/jobTypes";
+import type { Campaign, ChargeKind, Customer, InvoiceBasis, InvoiceBasisLine, InvoiceFacts, Job, JobCharge, JobLine, Prices } from "../shared/jobTypes";
 import { formatMoney, parseChargeQuantity } from "../shared/jobLogic.ts";
 import { formatQuantity } from "../shared/quantities.ts";
 
@@ -116,7 +116,11 @@ export function lineText(line: InvoiceBasisLine): string {
   const name = line.article_number ? `${line.description} (${line.article_number})` : line.description;
   const quantity = formatQuantity(line.quantity, line.unit);
   if (line.unit_price === null || line.amount === null) return `${name} ${quantity} – pris saknas`;
-  const discount = Number(line.discount_percent) > 0 ? `, rabatt ${formatPercent(line.discount_percent)}` : "";
+  const off = Number(line.discount_amount ?? 0);
+  const discount =
+    Number(line.discount_percent) > 0
+      ? `, rabatt ${formatPercent(line.discount_percent)}${off ? ` (${formatMoney(-off)})` : ""}`
+      : "";
   return `${name} ${quantity} à ${formatMoney(line.unit_price)}${discount} = ${formatMoney(line.amount)}`;
 }
 
@@ -234,6 +238,9 @@ export function basisText(input: {
         ? group.lines.map(lineText)
         : [`${group.title}: ${formatMoney(group.subtotal)}`, ...group.lines.map((line) => `  ${lineText(line)}`)],
     ),
+    ...(Number(basis.discount_amount ?? 0) !== 0
+      ? [`Summa till ordinarie pris: ${formatMoney(basis.gross_amount)}`, `Rabatt: ${formatMoney(-Number(basis.discount_amount))}`]
+      : []),
     `Summa exkl. moms: ${formatMoney(basis.net_amount)}`,
     `Moms ${formatPercent(basis.vat_percent)}: ${formatMoney(basis.vat_amount)}`,
     `Att betala: ${formatMoney(basis.total_amount)}`,
@@ -334,4 +341,49 @@ export function discountText(basis: Pick<InvoiceBasis, "parts_discount_percent" 
   return [labor > 0 && `${formatPercent(labor)} rabatt på arbete`, parts > 0 && `${formatPercent(parts)} rabatt på artiklar`]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** Whose discount a row has: the campaign's name, or the customer's own. */
+export function discountTitle(line: Pick<InvoiceBasisLine, "discount_source">, campaign: Pick<Campaign, "name"> | null): string {
+  if (line.discount_source === "campaign") return campaign?.name ?? "Kampanj";
+  return line.discount_source === "customer" ? "Kundens rabatt" : "Rabatt";
+}
+
+/** "ordinarie 3 580 kr, rabatt 10 % (−358 kr)"; the amount after it is in
+ * the row's own column. */
+export function rowDiscountText(
+  line: Pick<InvoiceBasisLine, "gross_amount" | "discount_percent" | "discount_amount" | "amount">,
+): string {
+  if (line.gross_amount == null || line.discount_amount == null) return `rabatt ${formatPercent(line.discount_percent)}`;
+  return `ordinarie ${formatMoney(line.gross_amount)}, rabatt ${formatPercent(line.discount_percent)} (${formatMoney(-Number(line.discount_amount))})`;
+}
+
+/** What the campaign on an order does: which rows it is on, what they cost
+ * without it, and what it takes off. Rows where the customer's own discount
+ * is larger keep that one, and are named apart. */
+export function campaignEffect(basis: Pick<InvoiceBasis, "lines">): {
+  on: string;
+  gross: number;
+  off: number;
+  net: number;
+  kept: string | null;
+} {
+  const rows = basis.lines.filter((line) => line.discount_source === "campaign");
+  const sum = (field: "gross_amount" | "discount_amount" | "amount") =>
+    rows.reduce((total, line) => total + Math.round(Number(line[field] ?? 0) * 100), 0) / 100;
+  const parts = rows.filter((line) => line.kind === "part").length;
+  const on = [
+    rows.some((line) => line.kind === "labor") && "arbetet",
+    parts > 0 && (parts === 1 ? "1 artikelrad" : `${parts} artikelrader`),
+  ].filter(Boolean).join(" och ");
+  const own = basis.lines.filter((line) => line.discount_source === "customer");
+  return {
+    on,
+    gross: sum("gross_amount"),
+    off: sum("discount_amount"),
+    net: sum("amount"),
+    kept: own.length > 0
+      ? `Artiklarna behåller kundens egen rabatt ${formatPercent(own[0]!.discount_percent)}, som är större. Rabatterna läggs aldrig ihop.`
+      : null,
+  };
 }

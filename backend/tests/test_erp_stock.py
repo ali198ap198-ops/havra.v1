@@ -68,8 +68,8 @@ def test_live_deviations_use_the_erp_file(shop):
     ok(upload_stock(as_, stock_csv("BR-1;5")), 201)
     live = ok(as_("office").get("/assistant/briefing"))["live"]["stock"]
     assert live["erp"]["available"] is True and live["counts"]["erp_diffs"] == 1
-    item = next(i for i in live["stock"]["items"] if i["kind"] == "erp_diff") if "stock" in live else \
-        next(i for i in live["items"] if i["kind"] == "erp_diff")
+    item = next(i for i in live["stock"]["items"] if i["kind"] == "erp_difference") if "stock" in live else \
+        next(i for i in live["items"] if i["kind"] == "erp_difference")
     assert "Havra 2, affärssystemet 5 (-3 st)" in item["text"] and "-300,00" in item["text"]
     tech = ok(as_("tech").get("/assistant/briefing"))["live"]["stock"]
     assert all("kr" not in i["text"] for i in tech["items"])
@@ -102,7 +102,7 @@ def test_material_planned_on_open_orders_beyond_stock_is_flagged(shop):
     ok(as_("office").put(f"/workshop/work-orders/{order['id']}/planned-parts",
                          json={"lines": [{"part_id": part["id"], "quantity": 4}]}))
     live = ok(as_("office").get("/assistant/briefing"))["live"]["stock"]
-    item = next(i for i in live["items"] if i["kind"] == "booked_shortage")
+    item = next(i for i in live["items"] if i["kind"] == "planned_shortage")
     assert "4 st planerat på 1 öppna ordrar, 1 i lager (saknas 3)" in item["text"]
     assert save  # settings helper available for profile tests
 

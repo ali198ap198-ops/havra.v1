@@ -7,8 +7,8 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.workshop import labels, reports, schemas
-from app.workshop.dependencies import WorkshopActor, price_viewer, viewer
+from app.workshop import insights, labels, reports, schemas
+from app.workshop.dependencies import WorkshopActor, invoicer, price_viewer, viewer
 from app.workshop.downloads import attachment
 from app.workshop.price_access import WorkshopRoute
 
@@ -64,6 +64,26 @@ def get_shrinkage(
     """Oil and other goods that go missing: per part, what went to jobs and
     to the workshop's own use, and what the counts found missing."""
     return reports.shrinkage(db, actor.tenant_id, date_from, date_to)
+
+
+@router.get("/insights", response_model=schemas.KeyFigures)
+def get_insights(
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(price_viewer),
+):
+    """The company's key figures now. What may be missing on invoices is
+    told only to whoever invoices."""
+    return insights.key_figures(db, actor)
+
+
+@router.get("/value", response_model=schemas.ValueReport)
+def get_value_report(
+    months: int = Query(default=12, ge=1, le=36),
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(invoicer),
+):
+    """What the app has found over the last months and what became of it."""
+    return insights.value_report(db, actor.tenant_id, months)
 
 
 @router.get("/labels/parts.pdf", response_class=Response)

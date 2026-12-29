@@ -37,7 +37,7 @@ PRICES_HIDDEN = "Priser och lagervärden visas inte för din roll."
 
 WANTS_TO_ORDER = r"beställ|köpa (in|hem)|inköp(?!s?pris)|ta(r)? slut|på väg att ta slut"
 WANTS_USAGE = r"går åt|gått åt|åtgång|förbruk|(används|använts|använder|tas|säljs) mest|mest (använd|uttag|såld)|populär"
-WANTS_IDLE = r"st(år|ått|å) still|ligg(er|a) still|legat (still|kvar|länge)|utan uttag|dött lager|döda varor|inkurans|trögrör|rör(t|s)? sig inte|inte (rörts|använts)"
+WANTS_IDLE = r"st(år|ått|å) still|ligg(er|a) still|legat (still|kvar|länge)|utan uttag|dött lager|döda varor|inkurans|trögrör|rör(t|s)? sig inte|inte (rörts|använts|använt|tagit ut)|långsam\w*"
 WANTS_VALUE = r"bind(er|a|s)?\b.*(pengar|kapital)|(pengar|kapital)\b.*\b(bind|bund|lager|lagret)|lagervärde|lagrets värde|(lager|lagret)\b.*\bvär(t|d|de)\b|vär(t|d|de)\b.*\b(lager|lagret)"
 # The rest of the stock's state is asked for as well.
 ALSO_STATE = r"inventer|negativ|minimi|parti|batch|bäst före|utgå|servicebil|\bbil(en)?\b|saldo"
@@ -143,15 +143,26 @@ def most_used(db: Session, actor: WorkshopActor) -> ToolResult:
     return result
 
 
-def standing_still(db: Session, actor: WorkshopActor) -> ToolResult:
-    """Parts in stock nobody has taken for IDLE_MONTHS, the largest value
+def idle_months(question: str) -> int:
+    """The period the question names, in months."""
+    text = question.lower()
+    named = re.search(r"(\d{1,2}|ett|en|två|tre|halvt)\s+(år|månad)", text)
+    if not named:
+        return IDLE_MONTHS
+    count = {"ett": 1, "en": 1, "två": 2, "tre": 3, "halvt": 0}.get(named.group(1))
+    count = int(named.group(1)) if count is None else count
+    return min(max(count * 12 if named.group(2) == "år" else count, 1), 120) if count else IDLE_MONTHS
+
+
+def standing_still(db: Session, actor: WorkshopActor, months: int = IDLE_MONTHS) -> ToolResult:
+    """Parts in stock nobody has taken for that long, the largest value
     first; the values only for roles that see prices."""
     prices = has_permission(actor.role, Permission.VIEW_PRICES)
-    rows = reports.slow_movers_table(db, actor.tenant_id, IDLE_MONTHS).rows
+    rows = reports.slow_movers_table(db, actor.tenant_id, months).rows
     if not prices:
         # The order would tell which of them cost the most.
         rows = sorted(rows, key=lambda row: row[0].upper())
-    result = ToolResult("standing_still", f"Står still (inget uttag på {IDLE_MONTHS} månader)")
+    result = ToolResult("standing_still", f"Står still (inget uttag på {months} {'månad' if months == 1 else 'månader'})")
     result.add(f"Artiklar i lager utan uttag: {len(rows)}")
     if prices and rows:
         result.add(f"Sammanlagt värde till inköpspris: {kronor(sum((row[7] or ZERO for row in rows), ZERO))}")
@@ -206,7 +217,7 @@ def answers(db: Session, actor: WorkshopActor, question: str) -> tuple[list[Tool
     if wants(WANTS_USAGE):
         results.append(most_used(db, actor))
     if wants(WANTS_IDLE):
-        results.append(standing_still(db, actor))
+        results.append(standing_still(db, actor, idle_months(question)))
     elif wants(WANTS_VALUE):
         if has_permission(actor.role, Permission.VIEW_PRICES):
             results.append(tied_up(db, actor))

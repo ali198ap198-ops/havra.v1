@@ -1112,6 +1112,39 @@ only permissions, not the tenant requirement, so a platform administrator
 still sees "AI-assistent" and "Dokumentation" (and lands on "AI-assistent"
 after login) and gets the error above.
 
+### Deviations, templates, imports and insights (the work of 2026-12-29)
+
+What was built, what is not and what it depends on is in
+[`HAVRA_DEVELOPMENT_STATUS.md`](HAVRA_DEVELOPMENT_STATUS.md). Where it is:
+
+- **Deviations** (`workshop/deviations/`, `routers/deviations.py`,
+  `frontend/src/deviations/`): one row per thing that does not add up.
+  `sync` finds them; the page Avvikelser, the assistant and the check before
+  invoicing read the same rows. `notes.py` reads material out of a
+  technician's text with rules, never with a model.
+- **Service templates** (`templates_service.py`, `office/TemplatesPage.tsx`):
+  planned material and check points of a kind of job. A template charges
+  nothing by itself.
+- **Import och integrationer** (`setup_import.py`, `setup_runs.py`,
+  `supplier_prices.py`, `frontend/src/setup/`): dry run, history, undo,
+  export, and suppliers' price files.
+- **Fortnox** (`workshop/economy/`): `adapter.py` is what any economy
+  system must be able to do, `fortnox.py` the one there is. Off until
+  `FORTNOX_CLIENT_ID`, `FORTNOX_CLIENT_SECRET`, `FORTNOX_REDIRECT_URL` and
+  `INTEGRATION_SECRET_KEY` are set; tested against a stand-in only.
+- **Stock**: `count_risk.py` (what to count and what counts have shown),
+  `purchase_plan.py` (why, how much and by when), `material_trace.py` and
+  `part_history.py`.
+- **Insights** (`insights.py`): key figures and "Värdet av Havra". Possible,
+  confirmed, invoiced and paid money are never added together.
+- **Chemicals** (`chemicals.py`): hazards, storage and protection are only
+  what a person has written in from a safety data sheet; the assistant
+  (`services/assistant/chemical_questions.py`) answers with that text and
+  never asks the language model.
+- `tests/test_security_sweep.py` walks every route of the app: it needs a
+  sign-in, and a stranger gets and changes nothing. A new id in an address
+  has to be added to its `TABLES`.
+
 ### Frontend structure
 
 - Addresses (`src/app/navigation.ts`, tested in `tests/navigation.test.ts`;
@@ -1419,7 +1452,7 @@ and is sent when there is one, once.
 ## 4. Database and migrations
 
 The schema is built by migrations only. The chain has a single head,
-`c3f9a1e7d5b2`:
+`c6e1a4b8d2f7`:
 
 ```text
 <base> -> 0f1501a3b94c  create tenants and users
@@ -1460,7 +1493,13 @@ The schema is built by migrations only. The chain has a single head,
        -> e8a4c2f6d1b9  add the review of work orders
        -> f1b7d3e9a5c2  add staff messages
        -> a4c8e2b6d0f3  lock approved prices, correct invoiced orders
-       -> c3f9a1e7d5b2  add users.introduced_at (head)
+       -> c3f9a1e7d5b2  add users.introduced_at
+       -> d7a2f4c8e1b3  add service templates
+       -> e9c3a5f1b7d2  add deviations
+       -> f4b8d2e6a1c9  add setup import runs
+       -> a7c1e9d3f5b2  add economy connections
+       -> b5d9f2a7c4e1  add supplier price files
+       -> c6e1a4b8d2f7  add chemical register (head)
 ```
 
 - `0f1501a3b94c` creates `tenants` and `users`, which the removed
@@ -1647,6 +1686,22 @@ The schema is built by migrations only. The chain has a single head,
 - `c3f9a1e7d5b2` adds `users.introduced_at`, NULL for someone new. Users who
   have signed in are marked as introduced. Its preflight aborts if the
   column exists; its downgrade drops it.
+- `d7a2f4c8e1b3` adds `service_templates`, `service_template_parts`,
+  `work_order_checks` and `work_orders.template_id`. Its downgrade refuses
+  while there are templates or check points.
+- `e9c3a5f1b7d2` adds `deviations` and `deviation_events`. Its downgrade
+  refuses while somebody has decided, commented on or reported anything.
+- `f4b8d2e6a1c9` adds `setup_import_runs` and `setup_import_changes`, and
+  the ledger's kind `opening_reversal`. Its downgrade refuses while there
+  are imports.
+- `a7c1e9d3f5b2` adds `economy_connections` (encrypted tokens),
+  `economy_invoices` and `economy_events`. Its downgrade refuses while
+  invoice bases have been sent.
+- `b5d9f2a7c4e1` adds the supplier's smallest order, discontinued articles
+  and their replacement numbers on `parts`, and price files on
+  `setup_import_runs`. Its downgrade refuses while any of them is used.
+- `c6e1a4b8d2f7` adds `chemicals` and `chemical_sheets`. Its downgrade
+  refuses while there is a chemical in the register.
 - `alembic check` does not see changed CHECK constraints, so a migration
   that widens one is written by hand.
 - After `alembic upgrade head`, `alembic check` reports no differences

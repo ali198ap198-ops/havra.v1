@@ -2,7 +2,10 @@ import { useState, type FormEvent } from "react";
 import { Check, Copy, FileText, Pencil, Undo2 } from "lucide-react";
 import type { ApiRequest, WorkshopUser } from "../shared/types";
 import { byUserLabel, formatDateTime, type UserDirectory } from "../shared/utils";
+import { statusText } from "../shared/statusText";
 import DownloadButton from "../shared/DownloadButton";
+import WarningList from "../deviations/WarningList";
+import PriceHistory from "./PriceHistory";
 import { formatQuantity } from "../shared/quantities";
 import { CHARGE_UNITS, formatClock, formatMoney, waitsFor } from "../shared/jobLogic";
 import { correctedSessions } from "../shared/sessionTimes";
@@ -14,10 +17,12 @@ import {
   chargeChange,
   decimalInput,
   discountText,
+  discountTitle,
   formatPercent,
   laborChange,
   moneyInput,
   partPriceChange,
+  rowDiscountText,
   workDoneText,
   type Change,
 } from "./billingLogic";
@@ -205,8 +210,12 @@ function BillingPanel({ apiRequest, detail, basis, busy, isOffice, canInvoice, c
                         {line.article_number ? `${line.article_number} · ` : ""}
                         {formatQuantity(line.quantity, line.unit)}
                         {line.unit_price !== null ? ` à ${formatMoney(line.unit_price)}` : ""}
-                        {Number(line.discount_percent) > 0 ? ` · rabatt ${formatPercent(line.discount_percent)}` : ""}
                       </small>
+                      {Number(line.discount_percent) > 0 && (
+                        <small className="basis-discount">
+                          {[discountTitle(line, detail.campaign ?? null), rowDiscountText(line)].filter(Boolean).join(": ")}
+                        </small>
+                      )}
                     </div>
                     <div className="line-amount">
                       {line.amount !== null ? formatMoney(line.amount) : <span className="missing-price">Pris saknas</span>}
@@ -233,6 +242,14 @@ function BillingPanel({ apiRequest, detail, basis, busy, isOffice, canInvoice, c
       ))}
 
       <dl className="sums">
+        {Number(basis.discount_amount ?? 0) !== 0 && (
+          <>
+            <dt>Summa till ordinarie pris</dt>
+            <dd>{formatMoney(basis.gross_amount)}</dd>
+            <dt>Rabatt</dt>
+            <dd>{formatMoney(-Number(basis.discount_amount))}</dd>
+          </>
+        )}
         <dt>Summa exkl. moms</dt>
         <dd>{formatMoney(basis.net_amount)}</dd>
         <dt>Moms {formatPercent(basis.vat_percent)}</dt>
@@ -264,11 +281,7 @@ function BillingPanel({ apiRequest, detail, basis, busy, isOffice, canInvoice, c
       {warnings.length > 0 && (
         <div className="job-note warn billing-check" role="status">
           <strong>Kontrollera innan ni fakturerar</strong>
-          <ul>
-            {warnings.map((warning) => (
-              <li key={`${warning.code}:${warning.text}`}>{warning.text}</li>
-            ))}
-          </ul>
+          <WarningList warnings={warnings} busy={busy} act={act} />
           <small>Bara för kontoret. Står aldrig på kundens underlag.</small>
         </div>
       )}
@@ -349,6 +362,7 @@ function BillingPanel({ apiRequest, detail, basis, busy, isOffice, canInvoice, c
           }
         />
       )}
+      {canInvoice && <PriceHistory jobId={job.id} currentUser={currentUser} directory={directory} />}
       {isOffice && (detail.invoices ?? []).length > 0 && (
         <InvoiceHistory
           invoices={detail.invoices ?? []}
@@ -442,8 +456,6 @@ function CorrectInvoice({
   );
 }
 
-const INVOICE_KINDS: Record<InvoiceVersion["kind"], string> = { invoice: "Faktura", void: "Makulering", credit: "Kredit" };
-
 // Every invoice of the order and what took it back.
 function InvoiceHistory({
   invoices,
@@ -467,7 +479,7 @@ function InvoiceHistory({
           <li key={each.id}>
             <div>
               <strong>
-                {INVOICE_KINDS[each.kind]} {each.version}
+                {statusText("invoice", each.kind)} {each.version}
                 {each.corrects_id ? ` av faktura ${versionOf.get(each.corrects_id) ?? ""}` : ""}
               </strong>{" "}
               {formatMoney(each.total_amount)}

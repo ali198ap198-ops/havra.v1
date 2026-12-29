@@ -501,9 +501,15 @@ def _basis_row(line: dict, styles) -> list:
         _p(name, styles["cell"]),
         _p(quantity(line["quantity"], line["unit"]), styles["cell_right"]),
         _p(money(line["unit_price"]) if line["unit_price"] is not None else "pris saknas", styles["cell_right"]),
-        _p(percent(discount) if discount > 0 else "", styles["cell_right"]),
+        _p(f"{percent(discount)}\n{money(-line['discount_amount'])}" if discount > 0 else "", styles["cell_right"]),
         _p(money(line["amount"]) if line["amount"] is not None else "pris saknas", styles["cell_right"]),
     ]
+
+
+def _discount_title(basis: dict, campaign) -> str:
+    """"Rabatt (Vinterkampanj)", or "Rabatt" when it is the customer's own."""
+    sources = {line["discount_source"] for line in basis["lines"] if line["discount_source"]}
+    return f"Rabatt ({campaign.name})" if sources == {"campaign"} else "Rabatt"
 
 
 def invoice_basis(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID,
@@ -518,7 +524,7 @@ def invoice_basis(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID,
     if version is not None:
         if stored is None:
             raise not_found("Invoice basis")
-        basis = billing.frozen_basis(stored)
+        basis = billing.with_discounts(billing.frozen_basis(stored), detail["campaign"])
     corrects = next((each for each in bases.values() if stored is not None and each.id == stored.corrects_id), None)
     back = next((each for each in bases.values() if stored is not None and each.corrects_id == stored.id), None)
     title = "Fakturaunderlag" if corrects is None else {"credit": "Kreditunderlag", "void": "Makulering"}[stored.kind]
@@ -615,13 +621,21 @@ def invoice_basis(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID,
          _p(money(basis["vat_amount"]), styles["cell_right"])],
     ], [CONTENT_WIDTH - 70 * mm, 35 * mm, 35 * mm])]
 
+    # What the campaign or the customer's terms take off, so the customer
+    # sees the ordinary price too.
+    discount_rows = [
+        [_p("Summa till ordinarie pris", styles["body"]), _p(money(basis["gross_amount"]), styles["cell_right"])],
+        [_p(_discount_title(basis, detail["campaign"]), styles["body"]),
+         _p(money(-basis["discount_amount"]), styles["cell_right"])],
+    ] if basis["discount_amount"] else []
     totals = Table([
+        *discount_rows,
         [_p("Summa exklusive moms", styles["body"]), _p(money(basis["net_amount"]), styles["cell_right"])],
         [_p(f"Moms {percent(vat)}", styles["body"]), _p(money(basis["vat_amount"]), styles["cell_right"])],
         [_p("Att betala" if corrects is None else "Att kreditera", styles["total"]), _p(money(basis["total_amount"]), styles["total"])],
     ], colWidths=[CONTENT_WIDTH - 40 * mm, 40 * mm])
     totals.setStyle(TableStyle([
-        ("LINEABOVE", (0, 2), (-1, 2), 0.8, colors.black),
+        ("LINEABOVE", (0, -1), (-1, -1), 0.8, colors.black),
         ("LEFTPADDING", (0, 0), (-1, -1), 3),
         ("RIGHTPADDING", (0, 0), (-1, -1), 3),
     ]))

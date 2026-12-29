@@ -132,3 +132,57 @@ def test_planned_parts_are_replaced_and_checked(shop, client):
     assert default_location(as_)
     _, _, other = new_shop(client)
     assert other("viewer").get(path).status_code == 404
+
+
+def plan(as_, day, part, quantity, technician=None):
+    order = as_("office").post("/workshop/work-orders", json={
+        "planned_date": day, "description": "Jobb", **({"assigned_to": str(technician)} if technician else {}),
+    }).json()
+    response = as_("office").put(f"/workshop/work-orders/{order['id']}/planned-parts",
+                                 json={"lines": [{"part_id": part["id"], "quantity": quantity}]})
+    assert response.status_code == 200, response.text
+    return order
+
+
+def test_the_same_goods_are_promised_to_one_job_only(shop):
+    _, users, as_ = shop
+    a1, b2 = shelf(as_, "A1"), shelf(as_, "B2")
+    car = van(as_, users)
+    part = new_part(as_, stock=5, default_location=a1, name="Oljefilter")
+    transfer(as_, part, a1, car, 1)
+    transfer(as_, part, a1, b2, 1)
+    # Left: 3 on A1, 1 in the van, 1 on B2. An earlier job is still open.
+    plan(as_, "2026-12-10", part, 1)
+    first = plan(as_, "2026-12-14", part, 2, users["tech"])
+    second = plan(as_, "2026-12-15", part, 3, users["tech"])
+
+    jobs = as_("lager").get("/workshop/pick-list", params={"date": "2026-12-14", "days": 2}).json()
+
+    assert [(job["work_order_id"], job["planned_date"]) for job in jobs] == [
+        (first["id"], "2026-12-14"), (second["id"], "2026-12-15")]
+    one, two = jobs[0]["lines"][0], jobs[1]["lines"][0]
+    # The first job gets the van's one and one of the two left on the shelf.
+    assert (one["van_stock"], one["to_pick"], one["available"], one["missing"], one["elsewhere"]) == (1, 1, 2, 0, [])
+    # The second finds one left there, one on another shelf, and one nowhere.
+    assert (two["van_stock"], two["to_pick"], two["available"], two["missing"]) == (0, 3, 1, 2)
+    assert two["elsewhere"] == [{"location_id": b2["id"], "quantity": 1}]
+    assert as_("lager").get("/workshop/pick-list", params={"date": "2026-12-14", "days": 15}).status_code == 422
+
+
+def test_unused_material_in_a_van_is_proposed_back(shop, client):
+    _, users, as_ = shop
+    a1 = shelf(as_, "A1")
+    car = van(as_, users)
+    level, planned, loose = (new_part(as_, stock=10, default_location=a1, name=name) for name in ("Olja", "Skiva", "Rem"))
+    for part, quantity in ((level, 4), (planned, 3), (loose, 2)):
+        transfer(as_, part, a1, car, quantity)
+    set_level(as_, car, level, 1, 4)
+    plan(as_, "2026-12-14", planned, 2, users["tech"])
+
+    rows = as_("tech").get(f"/workshop/locations/{car['id']}/unused").json()
+
+    assert {row["name"]: (row["stock"], row["needed"], row["surplus"]) for row in rows} == {"Skiva": (3, 2, 1), "Rem": (2, 0, 2)}
+    assert {row["target_location_id"] for row in rows} == {a1["id"]}
+    assert as_("lager").get(f"/workshop/locations/{a1['id']}/unused").status_code == 422
+    _, _, other = new_shop(client)
+    assert other("lager").get(f"/workshop/locations/{car['id']}/unused").status_code == 404

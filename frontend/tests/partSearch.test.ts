@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 
 import {
   buildPartSearchIndex,
+  findReplacement,
   normalizeArticleNumber,
   partForEnter,
   searchParts as searchIndex,
@@ -20,7 +21,7 @@ let nextId = 0;
 
 function part(
   articleNumber: string,
-  options: Partial<Pick<Part, "name" | "aliases" | "retired_numbers">> = {}
+  options: Partial<Pick<Part, "name" | "aliases" | "retired_numbers" | "supplier_id" | "supplier_article_number" | "replacement_number">> = {}
 ): Part {
   nextId += 1;
   return {
@@ -45,6 +46,9 @@ function part(
     barcodes: [],
     aliases: options.aliases ?? [],
     retired_numbers: options.retired_numbers ?? [],
+    supplier_id: options.supplier_id ?? null,
+    supplier_article_number: options.supplier_article_number ?? null,
+    replacement_number: options.replacement_number ?? null,
   };
 }
 
@@ -398,5 +402,26 @@ describe("older backend without aliases and retired_numbers", () => {
   it("finds by name and returns everything for an empty query", () => {
     assert.equal(searchParts([legacy], "filt", 8).total, 1);
     assert.equal(searchParts([legacy], "", 8).total, 1);
+  });
+});
+
+describe("The supplier's numbers", () => {
+  const old = part("OLD-1", { supplier_id: "s1", supplier_article_number: "F-100", replacement_number: "f-200" });
+  const same = part("NEW-1", { supplier_id: "s1", supplier_article_number: "F-200" });
+  const other = part("NEW-2", { supplier_id: "s2", supplier_article_number: "F-200" });
+
+  it("finds a part by the whole supplier number, never as a sure hit", () => {
+    const { matches } = searchParts([old, same, other], "F-200", 10);
+    assert.deepEqual(matches.map((match) => [match.part.article_number, match.via, match.exact]), [
+      ["NEW-1", "supplier", false],
+      ["NEW-2", "supplier", false],
+    ]);
+    assert.equal(searchParts([old], "F-10", 10).matches.length, 0);
+  });
+
+  it("names the replacement only within the same supplier or by our number", () => {
+    assert.equal(findReplacement(old, [old, other, same])?.article_number, "NEW-1");
+    assert.equal(findReplacement(old, [old, other]), null);
+    assert.equal(findReplacement(old, [old, part("F-200")])?.article_number, "F-200");
   });
 });

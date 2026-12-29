@@ -110,6 +110,14 @@ def _round_up(quantity: Decimal, whole: bool) -> Decimal:
     return quantity.quantize(Decimal("0.001"), rounding=ROUND_CEILING)
 
 
+def to_order(part: PartDB, needed: Decimal) -> Decimal:
+    """What to order for a need: whole units where the part has them, and
+    never less than the supplier sells."""
+    if needed <= 0:
+        return Decimal("0")
+    return max(_round_up(needed, part.whole_units), part.min_order_quantity or Decimal("0"))
+
+
 class PurchasingService:
 
     # ---- suppliers ----
@@ -189,7 +197,7 @@ class PurchasingService:
             if part.min_level is not None and available < part.min_level:
                 target = part.max_level if part.max_level is not None else part.min_level * 2
                 needed = max(needed, target - available)
-            quantity = _round_up(needed, part.whole_units)
+            quantity = to_order(part, needed)
             if quantity <= 0:
                 continue
             supplier = suppliers.get(part.supplier_id)

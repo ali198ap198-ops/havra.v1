@@ -58,11 +58,11 @@ def test_what_the_technician_changes_after_the_approval_is_reviewed_again(wide):
     order = finished_job(as_, users)
     ok(as_("office").post(path(order, "/approve")))
     # The office's own changes too: what is invoiced is what was approved.
-    ok(as_("office").patch(path(order), json={"billed_hours": "2", "work_text": "Bytt skivor och belägg."}))
+    ok(as_("office").patch(path(order), json={"billed_hours": "2", "work_text": "Justerat bromsarna och provkört."}))
     assert detail(as_, order)["work_order"]["approved_at"] is None
     ok(as_("office").post(path(order, "/approve")))
 
-    ok(as_("tech").patch(path(order), json={"work_text": "Bytt skivor, belägg och slang."}))
+    ok(as_("tech").patch(path(order), json={"work_text": "Justerat bromsarna, provkört och rengjort."}))
     seen = detail(as_, order)
     assert seen["work_order"]["approved_at"] is None and seen["reviews"][0]["kind"] == "approval_withdrawn"
     assert as_("office").post(path(order, "/invoiced")).status_code == 409

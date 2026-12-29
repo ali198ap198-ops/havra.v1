@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 
 import { attention, lowStockParts, pendingReconciliations, searchTarget, stockEvents, stockValue } from "../src/warehouse/overview.ts";
 import { buildPartSearchIndex } from "../src/warehouse/partSearch.ts";
-import type { Part, PurchaseOrder, Reconciliation, StockCountSummary, StockLocation, StockLot, StockMovement } from "../src/shared/types.ts";
+import type { Chemical, Part, PurchaseOrder, Reconciliation, StockCountSummary, StockLocation, StockLot, StockMovement } from "../src/shared/types.ts";
 
 function part(article_number: string, stock_quantity: number, min_level: number | null = null): Part {
   return {
@@ -116,6 +116,18 @@ describe("attention", () => {
     assert.match(rows[1]?.items[0]?.note ?? "", /^14B: .2 st$/);
     assert.equal(rows[2]?.title, "2 avvikelser väntar på granskning");
     assert.equal(rows[5]?.items.length, 1);
+  });
+});
+
+describe("attention for chemicals", () => {
+  it("lists the ones whose sheet needs somebody, not a batch that goes out", () => {
+    const chemical = (id: string, codes: string[]) => ({ id, article_number: id, name: "Olja", attention: codes }) as unknown as Chemical;
+    const rows = attention({
+      parts: [], locationsById: new Map(), expiringLots: [], reconciliations: [], stockCounts: [], purchaseOrders: [], today: "2026-12-29",
+      chemicals: [chemical("K-1", ["no_sheet", "expiring"]), chemical("K-2", ["expired"]), chemical("K-3", [])],
+    });
+    assert.deepEqual(rows.map((row) => [row.key, row.items.length]), [["chemicals", 1]]);
+    assert.match(rows[0]!.items[0]!.path, /kemikalie=K-1$/);
   });
 });
 

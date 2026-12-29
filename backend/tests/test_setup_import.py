@@ -64,7 +64,10 @@ def test_a_winbas_report_with_a_title_is_read_from_its_column_row():
     assert read["suggestions"]["parts"] == {
         "article_number": "Nummer", "name": "Benämning", "description": None, "unit": "Enhet",
         "unit_price": "Pris 1", "purchase_price": "Inpris", "quantity": "Lagersaldo",
-        "min_level": "Beställningspunkt",
+        "min_level": "Beställningspunkt", "max_level": "Max lagerantal", "location": "Lagerplacering",
+        # "55" is the supplier's number in Winbas, not its name.
+        "supplier_name": None, "supplier_article_number": "Leverantörens artikelnummer",
+        "lead_time_days": None, "barcode": None, "old_number": None,
     }
 
 
@@ -116,7 +119,8 @@ def test_suggestions_understand_winbas_pyramid_and_own_lists():
     assert suggest("parts", winbas) == {
         "article_number": "Artikelnummer", "name": "Benämning", "description": None, "unit": "Enhet",
         "unit_price": "Utpris", "purchase_price": "Inpris", "quantity": "Lagersaldo",
-        "min_level": "Beställningspunkt",
+        "min_level": "Beställningspunkt", "max_level": None, "location": None, "supplier_name": None,
+        "supplier_article_number": None, "lead_time_days": None, "barcode": None, "old_number": None,
     }
     assert guess_entity(winbas) == "parts"
     own = ["Kund", "Fabrikat", "Modell", "Reg.nr", "Årsmodell", "Serienummer"]

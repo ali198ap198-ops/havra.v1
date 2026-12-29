@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { GLOSSARY } from "../src/app/help.ts";
-import { OFFICE_PATHS, PATHS, maySetUp, mayOpenOfficeView, navigationFor, warehouseTab, type OfficeView } from "../src/app/navigation.ts";
+import { OFFICE_PATHS, PATHS, maySetUp, setupSection, mayOpenOfficeView, navigationFor, warehouseTab, type OfficeView } from "../src/app/navigation.ts";
 import { APP_NAME } from "../src/shared/appName.ts";
 import { WORKSHOP_ROLES, can, hasOwnJobs, worksInTheField, type Permission, type UserRole } from "../src/shared/roles.ts";
 
@@ -45,10 +45,12 @@ function mayUse(entry: Entry, role: UserRole): boolean {
 function mayOpen(role: UserRole, page: string): boolean {
   if (page === PATHS.myJobs || page === PATHS.phoneCall) return hasOwnJobs(role);
   if (page === PATHS.myTime) return hasOwnJobs(role) || can(role, "manage_work_orders");
-  if (page === PATHS.setup) return maySetUp(role);
+  if (page === PATHS.setup || page.startsWith(`${PATHS.setup}/`))
+    return maySetUp(role) && setupSection(role, page.split("/")[2]) !== undefined;
   if (page.startsWith(PATHS.warehouse)) return warehouseTab(page.split("/")[2]) !== null;
   if (page === PATHS.settings) return true;
   if (page === PATHS.prices) return can(role, "invoice");
+  if (page === PATHS.serviceTemplates) return can(role, "invoice");
   if (page === PATHS.company) return can(role, "manage_company");
   const view = (Object.keys(OFFICE_PATHS) as OfficeView[]).find((each) => OFFICE_PATHS[each] === page);
   return view ? mayOpenOfficeView(role, view) : navigationFor(role).some((item) => item.path === page);

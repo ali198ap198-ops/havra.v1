@@ -12,6 +12,7 @@ import type {
 } from "../shared/types";
 import { workshopErrorMessage } from "../shared/messages";
 import { formatQuantity, parseQuantity } from "../shared/quantities";
+import { formatMoney } from "../shared/jobLogic";
 import { formatDateTime, userLabel } from "../shared/utils";
 import { useUserDirectory } from "../shared/userDirectory";
 import PartPicker from "./PartPicker";
@@ -20,14 +21,17 @@ import {
   ORDER_STATUS_PILL,
   fullyReceived,
   groupSuggestions,
+  orderCost,
   orderMailto,
   orderText,
   remaining,
   type SuggestionGroup,
   receivedShare,
   receivedText,
+  suggestionWhy,
 } from "./purchasing";
 import DataTable from "../shared/DataTable";
+import { ReplacementText } from "./PartHistorySection";
 
 type Section = "suggestions" | "orders" | "suppliers";
 
@@ -169,8 +173,9 @@ function SuggestionsSection({
   return (
     <>
       <p className="part-picker-hint">
-        Artiklar under miniminivån och delar som ett jobb väntar på. Det som redan är beställt är avräknat, och
-        antalet fyller upp till maxnivån.
+        Artiklar under miniminivån, delar som ett jobb väntar på och artiklar som med dagens takt tar slut innan en ny
+        leverans hinner fram. Det som redan är beställt är avräknat. Datumen är uppskattningar, och inget beställs
+        förrän ni själva skickar ordern.
       </p>
       {suppliers.filter((supplier) => !supplier.archived_at).length === 0 && canPurchase && (
         <div className="notice">
@@ -228,7 +233,15 @@ function SuggestionGroupCard({
       item,
       quantity: parseQuantity(quantities[item.part_id] ?? "", partsById.get(item.part_id) ?? { unit: item.unit, whole_units: true }, false),
     }));
+  const cost = orderCost(lines.map((line) => ({ quantity: line.quantity, price: line.item.purchase_price })));
   const valid = lines.length > 0 && lines.every((line) => line.quantity !== null && line.quantity > 0);
+
+  /** The row's cost with the quantity as typed. */
+  function lineCost(item: PurchaseSuggestion): string {
+    const line = lines.find((each) => each.item === item);
+    if (item.purchase_price === null) return "Pris saknas";
+    return line ? formatMoney(orderCost([{ quantity: line.quantity, price: item.purchase_price }]).total) : "–";
+  }
 
   async function createOrder() {
     if (!supplierId || !valid) return;
@@ -263,6 +276,7 @@ function SuggestionGroupCard({
               <th>På väg</th>
               <th>Min / max</th>
               <th>Beställ</th>
+              <th className="num">Kostnad</th>
             </tr>
           </thead>
           <tbody>
@@ -298,9 +312,23 @@ function SuggestionGroupCard({
                       <span className="status-pill warning">{formatQuantity(item.reserved ?? 0, item.unit)} reserverat</span>
                     </>
                   )}
-                  {item.lead_time_days != null && (
-                    <span className="part-picker-hint"> · {item.lead_time_days} dagar</span>
-                  )}
+                  <ul className="purchase-why">
+                    {suggestionWhy(item).map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                    {item.other_suppliers.map((other) => (
+                      <li key={other.supplier_id}>
+                        Har också köpts från {other.supplier_name}
+                        {other.unit_price !== null && ` för ${formatMoney(other.unit_price)} per ${item.unit}`}
+                        {other.ordered_at && ` (${formatDateTime(other.ordered_at).slice(0, 10)})`}.
+                      </li>
+                    ))}
+                    {(item.discontinued || item.replacement_number) && partsById.get(item.part_id) && (
+                      <li className="warning">
+                        <ReplacementText part={partsById.get(item.part_id)!} parts={[...partsById.values()]} />
+                      </li>
+                    )}
+                  </ul>
                 </td>
                 <td>{formatQuantity(item.stock, item.unit)}</td>
                 <td>{item.on_order ? formatQuantity(item.on_order, item.unit) : "–"}</td>
@@ -321,6 +349,7 @@ function SuggestionGroupCard({
                     formatQuantity(item.suggested_quantity, item.unit)
                   )}
                 </td>
+                <td className="num">{lineCost(item)}</td>
               </tr>
             ))}
           </tbody>
@@ -343,6 +372,10 @@ function SuggestionGroupCard({
               </select>
             </label>
           )}
+          <span className="part-picker-hint">
+            Beräknad kostnad {formatMoney(cost.total)} exkl. moms
+            {cost.missing > 0 && ` (${cost.missing} ${cost.missing === 1 ? "artikel saknar" : "artiklar saknar"} inpris)`}
+          </span>
           <button
             type="button"
             className="button primary"

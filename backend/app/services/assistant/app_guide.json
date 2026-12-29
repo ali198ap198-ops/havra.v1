@@ -515,12 +515,59 @@
           "question": "Hur läser jag in vårt lager från en fil?",
           "also": ["importera excel", "importera artiklar", "lägg upp lagret", "läsa in från excel", "importera från winbas", "importera kunder", "importera maskiner", "csv-fil", "flytta över vårt gamla system"],
           "steps": [
-            "Öppna ”Importera lagerdata” i menyn och välj en Excel- eller CSV-fil, till exempel en export från Winbas eller Pyramid.",
+            "Öppna ”Importera data” i menyn och välj en Excel- eller CSV-fil, till exempel en export från Winbas eller Pyramid.",
             "Appen känner igen kolumnerna. Kontrollera att de stämmer och tryck ”Kontrollera filen”.",
             "Du ser vad som blir nytt och ändrat innan något sparas. Tryck sedan på knappen som lägger in raderna.",
             "Lagret kan läsa in artiklar och kontoret kunder och maskiner. Verkmästare och administratör kan läsa in allt."
           ],
-          "page": "/lagg-upp", "next": ["new-part", "count"]
+          "page": "/lagg-upp", "next": ["undo-import", "new-part", "count"]
+        },
+        {
+          "id": "undo-import", "can": ["manage_parts", "manage_registry"], "who": "Lagret, kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur ångrar jag en import?",
+          "also": ["ångra import", "läste in fel fil", "ta tillbaka importen", "återställ import", "importhistorik", "fel fil"],
+          "steps": [
+            "Öppna ”Importera data” och ”Historik”, och tryck på importen.",
+            "Tryck ”Ångra importen”. Du ser först vad som går tillbaka och vad som behålls.",
+            "Tryck ”Ja, ångra importen”. Det som har ändrats eller använts sedan dess behålls.",
+            "Artiklar som fick startsaldo ligger kvar med saldo 0, för lagerhistoriken tas aldrig bort."
+          ],
+          "page": "/lagg-upp/historik", "next": ["import", "count"]
+        },
+        {
+          "id": "value-report", "can": ["invoice"], "who": "Kontoret, verkmästaren eller administratören gör det.",
+          "question": "Var ser jag vad Havra har hittat och vad det gav?",
+          "also": ["värdet av havra", "vad har appen gett oss", "återvunnen debitering", "nyckeltal", "verksamhetsinsikter", "lagerprecision över tid", "nytta med appen"],
+          "steps": [
+            "Öppna Lager och ”Rapporter”. Överst ligger ”Värdet av Havra”.",
+            "Möjligt, bekräftat, fakturerat och betalt visas var för sig och ska inte läggas ihop.",
+            "Dagens nyckeltal ligger längst ner på Lageröversikten under ”Verksamhetsinsikter”."
+          ],
+          "page": "/lager/rapporter", "next": ["purchase"]
+        },
+        {
+          "id": "chemicals", "can": ["manage_parts"], "who": "Lagret, verkmästaren eller administratören gör det. Alla kan läsa registret.",
+          "question": "Hur lägger jag upp en kemikalie med säkerhetsdatablad?",
+          "also": ["kemikalieregister", "säkerhetsdatablad", "ladda upp säkerhetsdatablad", "kemikalier", "faropiktogram", "lägga till kemikalie", "granska säkerhetsdatablad"],
+          "steps": [
+            "Öppna Lager och ”Kemikalier”, tryck ”Lägg till kemikalie” och välj artikeln.",
+            "Tryck ”Ladda upp säkerhetsdatablad” och ange datumet i bladet och var det är hämtat.",
+            "Tryck ”Skriv in från bladet” och skriv av faropiktogram, skyddsutrustning och förvaring.",
+            "När ett nyare blad laddas upp säger appen till att det ska läsas. Äldre blad finns kvar."
+          ],
+          "page": "/lager/kemikalier", "next": ["purchase"]
+        },
+        {
+          "id": "price-file", "can": ["manage_parts"], "who": "Lagret, verkmästaren eller administratören gör det.",
+          "question": "Hur läser jag in en leverantörs prisfil?",
+          "also": ["prisfil", "nya inpriser", "uppdatera priser från leverantören", "prislista från leverantör", "ersättningsnummer", "utgångna artiklar", "höja inpriser"],
+          "steps": [
+            "Öppna ”Importera data”, välj filen, tryck ”Leverantörens prisfil” och välj leverantören.",
+            "Bara artiklar ni redan har ändras, och de hittas på leverantörens artikelnummer.",
+            "Läs igenom vad som höjs, sänks och har utgått, och tryck ”Godkänn och uppdatera”.",
+            "Artikelns gamla och nya priser står på artikelkortet under ”Historik”."
+          ],
+          "page": "/lagg-upp", "next": ["undo-import", "purchase"]
         },
         {
           "id": "count", "start": true, "can": ["count_stock"], "who": "Lagret, verkmästaren eller administratören gör det.",
@@ -532,7 +579,18 @@
             "Tryck ”Skicka till granskning” när allt är räknat.",
             "Lagret ändras först när någon som inte har räknat godkänner."
           ],
-          "page": "/lager/inventering", "next": ["approve-count", "wrong-stock"]
+          "page": "/lager/inventering", "next": ["what-to-count", "approve-count", "wrong-stock"]
+        },
+        {
+          "id": "what-to-count", "can": ["count_stock"], "who": "Lagret, verkmästaren eller administratören gör det.",
+          "question": "Hur väljer appen vad som bör inventeras?",
+          "also": ["rekommenderad inventering", "riskbaserad inventering", "varför ska jag räkna just de artiklarna", "hur räknas risken ut"],
+          "steps": [
+            "Öppna Lager och ”Inventering”. Under ”Rekommenderad inventering” står artiklarna där saldot är mest osäkert.",
+            "Varje artikel har sin orsak, till exempel negativt saldo, tidigare rättningar eller att den aldrig har räknats.",
+            "Ta bort bocken på dem du inte vill räkna och starta. Räkningen granskas sedan som vanligt."
+          ],
+          "page": "/lager/inventering", "next": ["count", "approve-count"]
         },
         {
           "id": "approve-count", "can": ["approve_counts"], "who": "Verkmästaren eller administratören gör det, och aldrig den som själv har räknat.",
@@ -577,6 +635,7 @@
             "Öppna Lager och ”Fyll på bilar” och välj bilen.",
             "Har bilen nivåer visar appen vad som fattas. Tryck ”Fyll på” när du har lagt varorna i bilen.",
             "En enstaka vara flyttar du under ”Flytta varor”.",
+            "Det som ligger i bilen utan att behövas står under ”Oanvänt material i bilen”.",
             "Vad bilen ska ha med sig bestämmer lagret, verkmästaren eller administratören."
           ],
           "page": "/lager/pafyllning", "next": ["transfer", "pick-list"]
@@ -586,8 +645,9 @@
           "question": "Hur plockar jag delar till morgondagens jobb?",
           "also": ["plocklista", "plocka material", "förbereda jobb", "vad ska packas", "material till imorgon"],
           "steps": [
-            "Öppna Lager och ”Fyll på bilar”. Under ”Plocklista” väljer du dag.",
+            "Öppna Lager och ”Fyll på bilar”. Under ”Plocklista” väljer du dag, och om listan ska gälla en eller flera dagar.",
             "Listan visar delarna som är planerade på jobben. Tryck ”Lägg i bilen” när du har plockat dem.",
+            "Räcker inte hyllan står det om varan finns på en annan plats eller i en annan bil.",
             "Är listan tom har kontoret inte planerat något material den dagen."
           ],
           "page": "/lager/pafyllning", "next": ["refill", "transfer"]
@@ -791,6 +851,29 @@
             "Tryck ”Markera fakturerad”, kontrollera belopp och kund och bekräfta. Då låses underlaget."
           ],
           "page": "/arbetsordrar", "next": ["correct-invoice", "cannot-invoice", "pyramid"]
+        },
+        {
+          "id": "deviations", "can": ["view_prices"], "who": "Kontoret, lagret, verkmästaren och administratören ser sidan.",
+          "question": "Hur hanterar jag en avvikelse?",
+          "also": ["vad är en avvikelse", "avvikelser", "missad debitering", "saknat material på en order", "vad betyder möjlig debitering", "rapportera avvikelse"],
+          "steps": [
+            "Öppna ”Avvikelser” i menyn. Det mest brådskande står överst.",
+            "Tryck på en avvikelse för att se underlaget, möjliga orsaker och vad du kan göra.",
+            "Saknas material på en order kan du lägga till det, eller välja varför det inte ska med.",
+            "Belopp under möjlig debitering är inte bekräftade. Kunden debiteras aldrig utan att någon lägger till raden."
+          ],
+          "page": "/avvikelser", "next": ["review", "wrong-stock"]
+        },
+        {
+          "id": "service-templates", "can": ["invoice"], "who": "Kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur gör jag en servicemall?",
+          "also": ["servicemallar", "mall för service", "standardservice", "kontrollpunkter", "fast pris på service"],
+          "steps": [
+            "Öppna Inställningar och ”Servicemallar”.",
+            "Skriv ett namn, välj materialet som brukar gå åt och lägg till kontrollpunkter.",
+            "Välj mallen när du skapar en arbetsorder. Teknikern ser då materialet och bockar av punkterna."
+          ],
+          "page": "/installningar/servicemallar", "next": ["new-order", "deviations"]
         },
         {
           "id": "correct-invoice", "can": ["invoice"], "who": "Kontoret, verkmästaren eller administratören gör det.",

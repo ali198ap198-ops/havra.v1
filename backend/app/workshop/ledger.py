@@ -111,10 +111,13 @@ def post_opening_balances(
     location_id: uuid.UUID,
     quantities: dict[uuid.UUID, Decimal],
     user_id: uuid.UUID | None,
+    kind: str = "opening_balance",
 ) -> None:
     """The opening balance of many new parts at one location, sent in
     batches: one `post` per part takes minutes for a whole stock list. The
-    parts are untracked and created in the same transaction."""
+    parts are untracked and created in the same transaction, or locked.
+    With the kind opening_reversal the quantities are negative and take
+    such balances back."""
     db.execute(
         insert(StockMovementDB),
         [
@@ -123,7 +126,7 @@ def post_opening_balances(
                 "tenant_id": tenant_id,
                 "part_id": part_id,
                 "location_id": location_id,
-                "kind": "opening_balance",
+                "kind": kind,
                 "quantity": quantity,
                 "user_id": user_id,
             }

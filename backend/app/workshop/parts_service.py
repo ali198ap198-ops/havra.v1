@@ -365,6 +365,9 @@ class PartsService:
                 supplier_id=data.supplier_id,
                 supplier_article_number=_clean_text(data.supplier_article_number),
                 lead_time_days=data.lead_time_days,
+                min_order_quantity=data.min_order_quantity,
+                discontinued=data.discontinued,
+                replacement_number=_clean_text(data.replacement_number),
                 default_location_id=data.default_location_id,
                 tracking=data.tracking,
                 tracks_best_before=data.tracks_best_before,
@@ -468,6 +471,12 @@ class PartsService:
                 part.supplier_article_number = _clean_text(data.supplier_article_number)
             if "lead_time_days" in fields:
                 part.lead_time_days = data.lead_time_days
+            if "min_order_quantity" in fields:
+                part.min_order_quantity = data.min_order_quantity
+            if "discontinued" in fields and data.discontinued is not None:
+                part.discontinued = data.discontinued
+            if "replacement_number" in fields:
+                part.replacement_number = _clean_text(data.replacement_number)
             _check_purchasing(db, tenant_id, part)
             commit(db)
             return _with_details(db, tenant_id, part.id)

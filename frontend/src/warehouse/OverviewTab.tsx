@@ -17,6 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type {
+  Chemical,
   Part,
   PurchaseOrder,
   Reconciliation,
@@ -38,6 +39,7 @@ import { workshopErrorMessage } from "../shared/messages";
 import { PATHS, maySetUp, partPath, warehousePath } from "../app/navigation";
 import { hasAssistant } from "../ai/assistant";
 import Suggestions from "../ai/Suggestions";
+import Insights from "./Insights";
 import LagerSearch from "./LagerSearch";
 import { countedProgress } from "./stockCounts";
 import {
@@ -139,10 +141,11 @@ function OverviewTab({
   const userDirectory = useUserDirectory();
   const ledger = useApiQuery<StockMovement[]>("/workshop/stock-movements?limit=100");
   const purchaseOrders = useApiQuery<PurchaseOrder[]>("/workshop/purchase-orders?status=ordered").data;
+  const chemicals = useApiQuery<Chemical[]>("/workshop/chemicals").data;
 
   const rows = useMemo(
-    () => attention({ parts, locationsById, expiringLots, reconciliations, stockCounts, purchaseOrders: purchaseOrders ?? [], today }),
-    [parts, locationsById, expiringLots, reconciliations, stockCounts, purchaseOrders, today],
+    () => attention({ parts, locationsById, expiringLots, reconciliations, stockCounts, purchaseOrders: purchaseOrders ?? [], chemicals, today }),
+    [parts, locationsById, expiringLots, reconciliations, stockCounts, purchaseOrders, chemicals, today],
   );
   const events = useMemo(
     () => stockEvents({ movements: ledger.data ?? [], partsById, locationsById, workOrders, receipts, stockCounts }, EVENTS_SHOWN),
@@ -162,7 +165,7 @@ function OverviewTab({
     { label: "Uttag till jobb", to: warehousePath("withdrawals"), icon: Wrench, show: can(role, "work_on_jobs") },
     { label: "Flytta varor", to: warehousePath("transfers"), icon: ArrowLeftRight, show: can(role, "move_stock") },
     { label: "Ny artikel", to: `${warehousePath("parts")}?ny=1`, icon: Plus, show: can(role, "manage_parts") },
-    { label: "Importera lagerdata", to: PATHS.setup, icon: FileUp, show: maySetUp(role) },
+    { label: "Importera från fil", to: PATHS.setup, icon: FileUp, show: maySetUp(role) },
   ];
   const visibleShortcuts = shortcuts.filter((item) => item.show);
 
@@ -212,7 +215,10 @@ function OverviewTab({
       <div className="wh-columns">
         <div className="wh-main">
           <section className="card" aria-labelledby="wh-attention-title">
-            <h2 id="wh-attention-title">Kräver åtgärd</h2>
+            <div className="wh-card-head">
+              <h2 id="wh-attention-title">Kräver åtgärd</h2>
+              {seesPrices && <Link to={PATHS.deviations}>Alla avvikelser</Link>}
+            </div>
             {rows.length === 0 ? (
               <p className="wh-calm">
                 <CircleCheck size={18} aria-hidden="true" /> Inget behöver göras i lagret just nu.
@@ -302,6 +308,8 @@ function OverviewTab({
           {hasAssistant(role) && <Suggestions area="warehouse" />}
         </div>
       </div>
+
+      {seesPrices && <Insights />}
     </div>
   );
 }

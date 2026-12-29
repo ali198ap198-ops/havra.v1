@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { fullyReceived, groupSuggestions, orderMailto, orderText, receivedShare, receivedText, remaining } from "../src/warehouse/purchasing.ts";
+import { fullyReceived, groupSuggestions, orderCost, suggestionWhy, orderMailto, orderText, receivedShare, receivedText, remaining } from "../src/warehouse/purchasing.ts";
 import { EMPTY_DRAFT, draftFromPart, draftProblems, partUpdate } from "../src/warehouse/partForm.ts";
 import type { Part, PurchaseOrder, PurchaseSuggestion, Supplier } from "../src/shared/types.ts";
 
@@ -22,6 +22,18 @@ function suggestion(overrides: Partial<PurchaseSuggestion>): PurchaseSuggestion 
     supplier_article_number: null,
     purchase_price: null,
     lead_time_days: null,
+    reasons: ["below_minimum"],
+    per_week: null,
+    season_factor: null,
+    out_on: null,
+    delivery_on: null,
+    expected_on: null,
+    amount: null,
+    jobs: [],
+    min_order_quantity: null,
+    discontinued: false,
+    replacement_number: null,
+    other_suppliers: [],
     ...overrides,
   };
 }
@@ -169,5 +181,31 @@ describe("how much of an order has come in", () => {
     assert.equal(receivedShare({ lines: [line(4, 4), line(10, 5)] }), 0.75);
     assert.equal(receivedShare({ lines: [line(4, 6)] }), 1);
     assert.equal(receivedShare({ lines: [] }), 0);
+  });
+});
+
+describe("Varför och när", () => {
+  it("says why a part should be ordered and calls the pace an estimate", () => {
+    const lines = suggestionWhy(
+      suggestion({
+        reasons: ["orders_wait", "runs_out"],
+        jobs: [{ work_order_id: "o1", order_number: "1007", planned_date: "2026-03-04", quantity: 2 }],
+        per_week: 3.5,
+        out_on: "2026-03-09",
+        delivery_on: "2026-03-12",
+        min_order_quantity: 5,
+      }),
+    );
+    assert.match(lines[0] ?? "", /^Behövs till order 1007 \(2 st, planerad 4 mars\)\.$/);
+    assert.match(lines[1] ?? "", /^Går åt cirka 3,5 st i veckan och räcker till ungefär 9 mars\.$/);
+    assert.match(lines[2] ?? "", /12 mars/);
+    assert.match(lines[3] ?? "", /minst 5 st/);
+  });
+
+  it("counts only the prices that are registered", () => {
+    assert.deepEqual(
+      orderCost([{ quantity: 3, price: "10.50" }, { quantity: 2, price: null }, { quantity: null, price: "4.00" }]),
+      { total: 31.5, missing: 1 },
+    );
   });
 });

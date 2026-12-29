@@ -530,6 +530,88 @@ details[open] > summary .wh-chevron {
   font-size: var(--text-lg);
 }
 
+.wh-report.wide {
+  grid-column: 1 / -1;
+}
+
+.wh-report h3 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--text-md);
+}
+
+.value-time {
+  margin-top: var(--space-4);
+}
+
+.value-time summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wh-report tr.total td {
+  font-weight: 700;
+}
+
+.accuracy-months {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 520px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.accuracy-months li {
+  display: grid;
+  grid-template-columns: 5.5em 1fr 10em;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.accuracy-months progress {
+  width: 100%;
+}
+
+/* Verksamhetsinsikter: three short lists beside each other. */
+.insight-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(270px * var(--scale))), 1fr));
+  gap: var(--space-3) var(--space-5);
+}
+
+.insight-groups h3 {
+  margin: 0 0 var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.insight-groups dl {
+  margin: 0;
+}
+
+.insight {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.insight dd {
+  margin: 0;
+  text-align: right;
+}
+
+.insight dd strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.insight dd small {
+  display: block;
+  color: var(--color-text-muted);
+}
+
 @media (max-width: 1000px) {
   .wh-columns {
     grid-template-columns: minmax(0, 1fr);
@@ -629,5 +711,97 @@ details[open] > summary .wh-chevron {
     border: 1px solid var(--color-line);
     font-size: var(--text-sm);
     line-height: 1.2;
+  }
+}
+
+/* Kemikalier */
+.chemicals,
+.chemical-card {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+.chemicals > *,
+.chemical-card > .card,
+.chemical-columns {
+  width: 100%;
+  min-width: 0;
+}
+
+.chemicals > .button {
+  width: auto;
+}
+
+.chemical-filters {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.chemical-filters .panel-select {
+  width: 100%;
+  max-width: none;
+}
+
+.chemical-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(360px * var(--scale))), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.chemical-card h3 {
+  margin: 0 0 var(--space-2);
+}
+
+.chemical-card .card > .button,
+.chemical-card .card > .data-table-wrap {
+  margin-top: var(--space-3);
+}
+
+.chemical-form {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 560px;
+  margin-top: var(--space-3);
+}
+
+.chemical-form > label:not(.checkbox-label) {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.chemical-form fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(170px * var(--scale)), 1fr));
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+}
+
+.as-written {
+  white-space: pre-line;
+}
+
+.pictograms {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.pictograms span {
+  padding: 1px var(--space-2);
+  border: 1px solid var(--color-danger-text);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+@media (max-width: 700px) {
+  .chemical-filters {
+    grid-template-columns: 1fr;
   }
 }

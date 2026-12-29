@@ -13,6 +13,7 @@ from conftest import TestingSessionLocal
 from app.core.config import settings
 from app.services import assistant_ops
 from app.workshop.dependencies import WorkshopActor
+from app.workshop.deviations import stock
 
 from test_assistant import ROLES, rules_mode, shops  # noqa: F401 - pytest fixtures
 
@@ -134,7 +135,9 @@ def test_stock_deviations_are_flagged_in_real_time(busy):
     assert live["stock"]["erp"]["available"] is False
     assert counts["erp_diffs"] == 0
     texts = [item["text"] for item in live["stock"]["items"]]
-    assert any("räknat 4, systemet -3 (+7 st)" in text for text in texts), texts
+    # The difference the count was registered with, as Avstämning shows it,
+    # though one more has been taken since.
+    assert any("räknat 4, systemet -2 (+6 st). Saldot har ändrats sedan räkningen" in text for text in texts), texts
     assert any(busy["job"]["order_number"] in text for text in texts)
 
 
@@ -143,9 +146,9 @@ def test_count_diff_value_only_for_office(busy):
     with TestingSessionLocal() as db:
         office = assistant_ops.stock_deviations(db, _actor(as_, "admin"))
         tech = assistant_ops.stock_deviations(db, _actor(as_, "tech"))
-    count_text = next(i["text"] for i in office["items"] if i["kind"] == "count")
-    assert "värde 1\xa0750,00\xa0kr" in count_text
-    assert "kr" not in next(i["text"] for i in tech["items"] if i["kind"] == "count")
+    count_text = next(i["text"] for i in office["items"] if i["kind"] == "count_difference")
+    assert "värde 1\xa0500,00\xa0kr" in count_text
+    assert "kr" not in next(i["text"] for i in tech["items"] if i["kind"] == "count_difference")
 
 
 # ---------------------------------------------------------------------------
@@ -303,9 +306,9 @@ def test_unusually_high_usage_is_flagged(busy):
                                shortfall=Decimal("0"))
         db.add_all([old, new])
         db.commit()
-        usage = assistant_ops._high_usage(db, as_.tenant_id)
-    assert [u["part"].id for u in usage] == [part_id]
-    assert usage[0]["baseline"] == Decimal("1") and usage[0]["recent"] >= Decimal("7")
+        usage = stock.high_usage(db, as_.tenant_id)
+    assert [each.part_id for each in usage] == [part_id]
+    assert usage[0].quantity >= Decimal("7") and "normalt cirka 1 (" in usage[0].description
     live = _live(as_, "warehouse")
     assert live["stock"]["counts"]["high_usage"] == 1
     assert any(i["kind"] == "high_usage" and "ovanligt högt uttag" in i["text"] for i in live["stock"]["items"])

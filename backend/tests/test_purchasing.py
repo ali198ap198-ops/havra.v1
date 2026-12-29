@@ -3,7 +3,20 @@ receipts against them."""
 
 import uuid
 
+from datetime import timedelta
+from decimal import Decimal
+
 import pytest
+
+from sqlalchemy import select
+
+from conftest import TestingSessionLocal
+
+from app.workshop.common import now
+from app.workshop.models import PartWithdrawalDB, StockLocationDB
+from app.workshop.purchase_plan import paces
+
+from test_billing import ok
 
 from test_locations import default_location, new_shop
 from test_lots import lot, part, part_lots
@@ -194,3 +207,63 @@ def test_batches_are_received_against_an_order_line(shop):
     assert response.status_code == 201, response.text
     assert response.json()["purchase_order_line_id"] == sent["lines"][0]["id"]
     assert [row["number"] for row in part_lots(as_, oil)] == ["B-1"]
+
+
+def withdrawn(tenant_id, part, users, order, days_ago, quantity):
+    """A withdrawal `days_ago`, only for the pace: the stock is not moved."""
+    with TestingSessionLocal() as db:
+        location = db.scalar(select(StockLocationDB).where(StockLocationDB.tenant_id == tenant_id,
+                                                           StockLocationDB.is_default))
+        db.add(PartWithdrawalDB(tenant_id=tenant_id, part_id=uuid.UUID(part["id"]), user_id=users["lager"],
+                                work_order_id=uuid.UUID(order["id"]), location_id=location.id, quantity=quantity,
+                                created_at=now() - timedelta(days=days_ago)))
+        db.commit()
+
+
+def test_a_suggestion_says_why_when_and_what_it_costs(shop):
+    tenant_id, users, as_ = shop
+    first, other = supplier(as_, "Bromsbolaget"), supplier(as_, "Hydraulbolaget")
+    disc = plain_part(as_, stock=6, unit_price="100", purchase_price="40", supplier_id=first["id"], lead_time_days=25,
+                     min_order_quantity=25)
+    slow = plain_part(as_, stock=50, purchase_price="10", supplier_id=first["id"], lead_time_days=20)
+    order = ok(as_("office").post("/workshop/work-orders", json={"description": "Byte", "planned_date": "2027-01-15"}), 201)
+    # 9 in 45 days: 1.4 a week, 0.2 a day.
+    for days in (45, 30, 15):
+        withdrawn(tenant_id, disc, users, order, days, 3)
+        withdrawn(tenant_id, slow, users, order, days, 1)
+    ok(as_("office").put(f"/workshop/work-orders/{order['id']}/planned-parts",
+                         json={"lines": [{"part_id": disc["id"], "quantity": 11}]}))
+    bought = ok(as_("lager").post("/workshop/purchase-orders", json={
+        "supplier_id": other["id"], "lines": [{"part_id": disc["id"], "quantity": 1, "unit_price": "37"}]}), 201)
+    ok(as_("lager").post(f"/workshop/purchase-orders/{bought['id']}/order"))
+
+    rows = ok(as_("lager").get("/workshop/purchase-suggestions"))
+
+    # Slow has 50 at 0.07 a day: nothing to order.
+    assert [row["part_id"] for row in rows] == [disc["id"]]
+    row = rows[0]
+    today = now().date()
+    # 11 planned less 9 already taken: 2 reserved, 4 free, 20 days left.
+    assert (row["reserved"], row["per_week"], row["reasons"]) == (2, 1.4, ["runs_out"])
+    assert (row["out_on"], row["delivery_on"]) == (str(today + timedelta(days=20)), str(today + timedelta(days=25)))
+    # Needed for 55 days: 11, less 4 free and 1 on order; the supplier sells 25.
+    assert (row["suggested_quantity"], row["amount"]) == (25, "1000.00")
+    assert [(job["order_number"], job["quantity"]) for job in row["jobs"]] == [(order["order_number"], 2)]
+    assert [(each["supplier_name"], each["unit_price"]) for each in row["other_suppliers"]] == [("Hydraulbolaget", "37.00")]
+    assert row["season_factor"] is None
+    seen = ok(as_("tech").get("/workshop/purchase-suggestions"))[0]
+    assert (seen["amount"], seen["purchase_price"], seen["other_suppliers"][0]["unit_price"]) == (None, None, None)
+
+
+def test_the_pace_follows_last_years_season(shop):
+    tenant_id, users, as_ = shop
+    part = plain_part(as_, stock=10)
+    order = ok(as_("office").post("/workshop/work-orders", json={"description": "Byte"}), 201)
+    for days in (60, 40, 20, 365 + 60, 365 + 40, 365 + 20):
+        withdrawn(tenant_id, part, users, order, days, 2)
+    for days in (365 - 20, 365 - 40, 365 - 60):
+        withdrawn(tenant_id, part, users, order, days, 4)
+    with TestingSessionLocal() as db:
+        pace = paces(db, tenant_id)[uuid.UUID(part["id"])]
+    # 6 in 60 days, and twice as much ahead as behind at this time last year.
+    assert (pace["season"], pace["per_day"]) == (Decimal("2.0"), Decimal("0.2"))

@@ -28,6 +28,7 @@ export const PARENT_KINDS: Record<LocationKind, readonly LocationKind[]> = {
 
 export const MOVEMENT_LABELS: Record<StockMovement["kind"], string> = {
   opening_balance: "Ingående saldo",
+  opening_reversal: "Ingående saldo ångrat",
   receipt: "Inleverans",
   withdrawal: "Uttag",
   return: "Retur",

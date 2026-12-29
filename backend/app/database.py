@@ -11,6 +11,8 @@ engine = create_engine(
     # there are connections for.
     pool_size=settings.DB_POOL_SIZE,
     max_overflow=0,
+    # An error in the log says which statement, not whose name was in it.
+    hide_parameters=settings.ENVIRONMENT == "production",
 )
 
 SessionLocal = sessionmaker(

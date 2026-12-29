@@ -167,16 +167,17 @@ function SettingsPage({ currentUser, groups }: Props) {
           <DeviceSwitch storageKey={BLIND_DEFAULT_KEY} fallback={false} label="Blindräkning som standard" hint="När du startar en inventering är blindräkning redan ikryssad. Den som räknar ser då inte saldot." />
           <DeviceSwitch storageKey={HIDE_EXPECTED_KEY} fallback={false} label="Dölj saldot när jag räknar" hint="Gäller bara dig, även när inventeringen inte är blind" />
           <DeviceSwitch storageKey={QUICK_SCAN_KEY} fallback={false} label="Snabbläge: varje skanning är en till" hint="Av: du skriver antalet efter skanningen" />
-          {!has("billing") && maySetUp(role) && <OpenRow to={PATHS.setup} label="Importera lagerdata" hint="Läs in artiklar från Winbas, Pyramid, Excel eller CSV" />}
+          {!has("billing") && maySetUp(role) && <OpenRow to={PATHS.setup} label="Import och integrationer" hint="Läs in artiklar från Winbas, Pyramid, Excel eller CSV, och se historiken" />}
         </Group>
       )}
 
       {has("billing") && (
         <Group group="billing" hint="Vad ni tar betalt, och hur underlagen når ert affärssystem.">
           <OpenRow to={PATHS.prices} label="Priser och kampanjer" hint="Timpris, restid, moms, servicebil, påslag och rabatter" />
+          <OpenRow to={PATHS.serviceTemplates} label="Servicemallar" hint="Material, tid och kontrollpunkter för oljebyte, årsservice och andra vanliga jobb" />
           <OpenRow to={pyramidPath("settings")} label="Filen till affärssystemet" hint="Vilka kolumner Pyramid eller ett annat system får, som CSV eller XML" />
-          {maySetUp(role) && <OpenRow to={PATHS.setup} label="Importera lagerdata" hint="Läs in artiklar, kunder och maskiner från Winbas, Pyramid, Excel eller CSV" />}
-          <InfoRow label="Kontroll före fakturering" hint="Alltid på: varnar för många timmar utan material, rader på 0 kr, låg marginal och färre timmar än klockan visade." />
+          {maySetUp(role) && <OpenRow to={PATHS.setup} label="Import och integrationer" hint="Läs in artiklar, kunder och maskiner från Winbas, Pyramid, Excel eller CSV" />}
+          <InfoRow label="Kontroll före fakturering" hint="Alltid på: varnar för material som verkar glömt, många timmar utan material, rader på 0 kr, låg marginal och färre timmar än klockan visade." />
         </Group>
       )}
 
@@ -192,7 +193,7 @@ function SettingsPage({ currentUser, groups }: Props) {
         )}
         {canManageFeedback(role) && <OpenRow to={PATHS.feedback} label="Rapporterade problem" hint="Det som användarna har skickat" />}
         {canViewAuditLog(role) && (
-          <InfoRow label="Så stora filer går bra" hint="Listor till Importera lagerdata: 50 MB. Dokument till kunskapsbasen: 20 MB. Bilder: 15 MB." />
+          <InfoRow label="Så stora filer går bra" hint="Listor som läses in från fil: 50 MB. Dokument till kunskapsbasen: 20 MB. Bilder: 15 MB." />
         )}
         <OpenRow onClick={actions.reportProblem} label="Rapportera ett problem" hint="Berätta vad som krånglar eller vad du önskar" />
       </Group>
