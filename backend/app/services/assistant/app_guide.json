@@ -537,13 +537,25 @@
         {
           "id": "value-report", "can": ["invoice"], "who": "Kontoret, verkmästaren eller administratören gör det.",
           "question": "Var ser jag vad Havra har hittat och vad det gav?",
-          "also": ["värdet av havra", "vad sparar vi", "återvunnen debitering", "nyckeltal", "verksamhetsinsikter", "lagerprecision över tid", "nytta med appen"],
+          "also": ["värdet av havra", "vad har appen gett oss", "återvunnen debitering", "nyckeltal", "verksamhetsinsikter", "lagerprecision över tid", "nytta med appen"],
           "steps": [
             "Öppna Lager och ”Rapporter”. Överst ligger ”Värdet av Havra”.",
             "Möjligt, bekräftat, fakturerat och betalt visas var för sig och ska inte läggas ihop.",
             "Dagens nyckeltal ligger längst ner på Lageröversikten under ”Verksamhetsinsikter”."
           ],
           "page": "/lager/rapporter", "next": ["purchase"]
+        },
+        {
+          "id": "chemicals", "can": ["manage_parts"], "who": "Lagret, verkmästaren eller administratören gör det. Alla kan läsa registret.",
+          "question": "Hur lägger jag upp en kemikalie med säkerhetsdatablad?",
+          "also": ["kemikalieregister", "säkerhetsdatablad", "ladda upp säkerhetsdatablad", "kemikalier", "faropiktogram", "lägga till kemikalie", "granska säkerhetsdatablad"],
+          "steps": [
+            "Öppna Lager och ”Kemikalier”, tryck ”Lägg till kemikalie” och välj artikeln.",
+            "Tryck ”Ladda upp säkerhetsdatablad” och ange datumet i bladet och var det är hämtat.",
+            "Tryck ”Skriv in från bladet” och skriv av faropiktogram, skyddsutrustning och förvaring.",
+            "När ett nyare blad laddas upp säger appen till att det ska läsas. Äldre blad finns kvar."
+          ],
+          "page": "/lager/kemikalier", "next": ["purchase"]
         },
         {
           "id": "price-file", "can": ["manage_parts"], "who": "Lagret, verkmästaren eller administratören gör det.",

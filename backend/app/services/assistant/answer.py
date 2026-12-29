@@ -16,7 +16,7 @@ from app.core.config import settings
 from app.services.ai_router.router import AIUnavailable, ai_router
 from app.services.assistant import briefing as briefing_service
 from app.services import assistant_ops
-from app.services.assistant import app_guide, foresee, precise, proposals, risk_questions, stock_questions, tools
+from app.services.assistant import app_guide, chemical_questions, foresee, precise, proposals, risk_questions, stock_questions, tools
 from app.services.assistant.facts import ToolResult
 from app.workshop.dependencies import WorkshopActor
 
@@ -216,6 +216,14 @@ def _sources(results: list[ToolResult], role: str) -> list[dict]:
 
 async def answer(db: Session, actor: WorkshopActor, question: str,
                  history: list[dict[str, str]] | None = None) -> dict:
+    # What is said about dangerous products is never written by a model.
+    safety = chemical_questions.answer(db, actor, question)
+    if safety is not None:
+        return {
+            "answer": "\n".join(safety.facts), "mode": "rules", "notice": None, "refused": [],
+            "facts": [safety.as_dict(actor.role)], "sources": _sources([safety], actor.role), "proposals": [],
+            "follow_ups": [], "model": None,
+        }
     follow_ups: list[str] = []
     refused: list[str] = []
     found_proposals: list[dict] = []

@@ -44,6 +44,7 @@ import WithdrawalsTab from "./WithdrawalsTab";
 import ReconciliationsTab from "./ReconciliationsTab";
 import ReceiptsTab from "./ReceiptsTab";
 import OverviewTab from "./OverviewTab";
+import ChemicalsTab from "./ChemicalsTab";
 import WarehouseReports from "./WarehouseReports";
 import StockHistory from "./StockHistory";
 import { WAREHOUSE_MENU, partPath, warehouseMenuItem, warehousePath, type WarehouseTab } from "../app/navigation";
@@ -729,6 +730,8 @@ function WarehousePage({ apiRequest, currentUser, tab, onTab: setTab }: Warehous
               onReview={reviewReconciliation}
             />
           </div>
+
+          {tab === "chemicals" && <ChemicalsTab parts={data.parts} currentUser={currentUser} canManage={canManageParts} />}
 
           <div hidden={tab !== "reports"}>
             {tab === "reports" && (

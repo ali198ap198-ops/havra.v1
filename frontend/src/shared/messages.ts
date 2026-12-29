@@ -304,6 +304,14 @@ const BACKEND_MESSAGES: Record<string, string> = {
   "The file has already been imported; confirm that it should be imported again":
     "Filen är redan inläst. Kryssa i att den ska läsas in igen om det är meningen.",
   "A correction names a row or a column that is not in the file": "En rättelse gäller en rad eller kolumn som inte finns i filen.",
+  "Chemical not found": "Kemikalien finns inte längre i registret.",
+  "Safety data sheet not found": "Säkerhetsdatabladet finns inte.",
+  "The safety data sheet must be a PDF": "Säkerhetsdatabladet måste vara en PDF.",
+  "The safety data sheet is larger than 20 MB": "Säkerhetsdatabladet är större än 20 MB.",
+  "This file is already in the chemical's history": "Den här filen finns redan i kemikaliens historik.",
+  "The date of the sheet is in the future": "Bladets datum är i framtiden.",
+  "The article is already in the chemical register": "Artikeln finns redan i kemikalieregistret.",
+  "There is a newer safety data sheet. Read that one.": "Det har kommit ett nyare säkerhetsdatablad. Läs i det.",
   "Choose the supplier whose price file it is": "Välj vilken leverantör prisfilen kommer från.",
   "The import has already been undone": "Importen är redan ångrad.",
   "Old Excel files (.xls) cannot be read; save the file as .xlsx or CSV":

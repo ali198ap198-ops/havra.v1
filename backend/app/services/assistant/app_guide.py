@@ -204,7 +204,7 @@ PAGE_NAMES = {
     "/mina-tider": "Mina tider", "/tidrapport": "Tidrapport", "/schema": "Schema", "/kunder": "Kunder", "/pyramid": "Pyramid",
     "/lager": "Lager", "/lager/artiklar": "Artiklar", "/lager/inleverans": "Ta emot varor", "/lager/inkop": "Inköp",
     "/lager/inventering": "Inventering", "/lager/rapporter": "Rapporter", "/lager/avstamning": "Avstämning", "/lager/pafyllning": "Fyll på bilar",
-    "/lager/flytt": "Flytta varor", "/lager/uttag": "Uttag till jobb", "/lager/platser": "Platser",
+    "/lager/flytt": "Flytta varor", "/lager/uttag": "Uttag till jobb", "/lager/platser": "Platser", "/lager/kemikalier": "Kemikalier",
     "/lagg-upp": "Import och integrationer", "/lagg-upp/historik": "Importhistorik", "/lagg-upp/fortnox": "Fortnox", "/meddelanden": "Meddelanden", "/dokumentation": "Dokumentation", "/anvandare": "Användare",
     "/andringslogg": "Ändringslogg", "/installningar": "Inställningar", "/installningar/priser": "Priser och kampanjer",
     "/installningar/foretaget": "Företaget",

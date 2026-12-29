@@ -2745,3 +2745,86 @@ class ServiceTemplateResponse(BaseModel):
     checkpoints: list[str]
     parts: list[TemplatePartsResponse]
     archived_at: datetime | None
+
+
+# -------------------------
+# Kemikalier
+# -------------------------
+
+class ChemicalCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    part_id: uuid.UUID
+    manufacturer: str | None = Field(default=None, max_length=255)
+
+
+class ChemicalUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    manufacturer: str | None = Field(default=None, max_length=255)
+    notes: str | None = Field(default=None, max_length=4000)
+    review_due: date | None = None
+
+
+class ChemicalVerify(BaseModel):
+    """Read in this sheet by whoever sends it."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    sheet_id: uuid.UUID
+    pictograms: set[Literal["GHS01", "GHS02", "GHS03", "GHS04", "GHS05", "GHS06", "GHS07", "GHS08", "GHS09"]] = Field(default_factory=set)
+    storage_info: str | None = Field(default=None, max_length=4000)
+    protective_equipment: str | None = Field(default=None, max_length=4000)
+    review_due: date | None = None
+
+
+class ChemicalSheet(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    version_date: date
+    source: str
+    file_name: str
+    file_size: int
+    uploaded_by: uuid.UUID
+    uploaded_at: datetime
+
+
+class ChemicalPlace(BaseModel):
+    location_id: uuid.UUID
+    location: str
+    quantity: QuantityOut
+
+
+class ChemicalLot(BaseModel):
+    lot_id: uuid.UUID
+    number: str
+    best_before: date | None
+    location: str
+    quantity: QuantityOut
+
+
+class ChemicalResponse(BaseModel):
+    id: uuid.UUID
+    part_id: uuid.UUID
+    article_number: str
+    name: str
+    unit: str
+    quantity: QuantityOut
+    places: list[ChemicalPlace]
+    lots: list[ChemicalLot]
+    manufacturer: str | None
+    notes: str | None
+    review_due: date | None
+    # As a person has read in verified_sheet_id; old when that is not the
+    # current sheet.
+    pictograms: list[str]
+    storage_info: str | None
+    protective_equipment: str | None
+    verified_sheet_id: uuid.UUID | None
+    verified_by: uuid.UUID | None
+    verified_at: datetime | None
+    # Newest first.
+    sheets: list[ChemicalSheet]
+    current_sheet_id: uuid.UUID | None
+    archived_at: datetime | None
+    attention: list[Literal["expired", "no_sheet", "not_read", "review_due", "review_soon", "expiring"]]

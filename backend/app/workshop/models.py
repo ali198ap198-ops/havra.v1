@@ -4157,3 +4157,102 @@ class DeviationEventDB(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
     )
+
+
+# The nine hazard pictograms of the CLP regulation, by their codes.
+HAZARD_PICTOGRAMS = ("GHS01", "GHS02", "GHS03", "GHS04", "GHS05", "GHS06", "GHS07", "GHS08", "GHS09")
+
+
+class ChemicalDB(Base):
+    """An article that is a chemical product. Where it is, how much, its
+    batches and their dates are the article's own.
+
+    What is said about hazards, storage and protection is what a person
+    has read in one safety data sheet, `verified_sheet_id`: never without
+    a sheet, and out of date when a newer sheet has come."""
+
+    __tablename__ = "chemicals"
+
+    __table_args__ = (
+        UniqueConstraint("id", "tenant_id", name="uq_chemicals_id_tenant"),
+        UniqueConstraint("tenant_id", "part_id", name="uq_chemicals_tenant_part"),
+        ForeignKeyConstraint(["part_id", "tenant_id"], ["parts.id", "parts.tenant_id"], name="fk_chemicals_part_same_tenant"),
+        CheckConstraint(
+            "(verified_sheet_id IS NULL) = (verified_by IS NULL) AND (verified_sheet_id IS NULL) = (verified_at IS NULL)",
+            name="ck_chemicals_verified",
+        ),
+        CheckConstraint(
+            "verified_sheet_id IS NOT NULL"
+            " OR (pictograms = '[]'::jsonb AND storage_info IS NULL AND protective_equipment IS NULL)",
+            name="ck_chemicals_safety_from_sheet",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_chemicals_tenant_id_tenants"), nullable=False,
+    )
+    part_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    manufacturer: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # When somebody should check that the sheet is still the latest.
+    review_due: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    # As written in the sheet.
+    pictograms: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    storage_info: Mapped[str | None] = mapped_column(Text, nullable=True)
+    protective_equipment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Kept on the same chemical by the service; the two tables point at
+    # each other, so the key is added after both exist.
+    verified_sheet_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("chemical_sheets.id", name="fk_chemicals_verified_sheet_id_chemical_sheets", use_alter=True),
+        nullable=True,
+    )
+    verified_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_chemicals_verified_by_users"), nullable=True,
+    )
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_chemicals_created_by_users"), nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+
+
+class ChemicalSheetDB(Base):
+    """A safety data sheet as it was given. Rows and files are never
+    changed or removed: older sheets are the history."""
+
+    __tablename__ = "chemical_sheets"
+
+    __table_args__ = (
+        ForeignKeyConstraint(["chemical_id", "tenant_id"], ["chemicals.id", "chemicals.tenant_id"],
+                             name="fk_chemical_sheets_chemical_same_tenant"),
+        UniqueConstraint("chemical_id", "sha256", name="uq_chemical_sheets_chemical_file"),
+        CheckConstraint("btrim(source) <> ''", name="ck_chemical_sheets_source"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_chemical_sheets_tenant_id_tenants"), nullable=False,
+    )
+    chemical_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    # As the sheet itself says.
+    version_date: Mapped[date] = mapped_column(Date, nullable=False)
+    # Where it was fetched: the supplier's or the manufacturer's page.
+    source: Mapped[str] = mapped_column(String(300), nullable=False)
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Under STORAGE_DIR/chemical-sheets/<tenant id>/.
+    stored_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    uploaded_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_chemical_sheets_uploaded_by_users"), nullable=False,
+    )
+    uploaded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )

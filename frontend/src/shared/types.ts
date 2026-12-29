@@ -961,3 +961,42 @@ export type ValueReport = FoundCounts & {
   accuracy_lines: number;
   accuracy_months: { month: string; accuracy_percent: string | null; lines: number }[];
 };
+
+export type ChemicalAttention = "expired" | "no_sheet" | "not_read" | "review_due" | "review_soon" | "expiring";
+
+export type ChemicalSheet = {
+  id: string;
+  version_date: string;
+  source: string;
+  file_name: string;
+  file_size: number;
+  uploaded_by: string;
+  uploaded_at: string;
+};
+
+// GET /workshop/chemicals
+export type Chemical = {
+  id: string;
+  part_id: string;
+  article_number: string;
+  name: string;
+  unit: string;
+  quantity: number;
+  places: { location_id: string; location: string; quantity: number }[];
+  lots: { lot_id: string; number: string; best_before: string | null; location: string; quantity: number }[];
+  manufacturer: string | null;
+  notes: string | null;
+  review_due: string | null;
+  // As somebody has read in verified_sheet_id.
+  pictograms: string[];
+  storage_info: string | null;
+  protective_equipment: string | null;
+  verified_sheet_id: string | null;
+  verified_by: string | null;
+  verified_at: string | null;
+  // Newest first.
+  sheets: ChemicalSheet[];
+  current_sheet_id: string | null;
+  archived_at: string | null;
+  attention: ChemicalAttention[];
+};

@@ -251,6 +251,7 @@ export const WAREHOUSE_TABS = [
   "transfers",
   "locations",
   "stock-counts",
+  "chemicals",
   "reconciliations",
   "reports",
 ] as const;
@@ -267,6 +268,7 @@ const WAREHOUSE_SLUGS: Record<WarehouseTab, string> = {
   transfers: "flytt",
   locations: "platser",
   "stock-counts": "inventering",
+  chemicals: "kemikalier",
   reconciliations: "avstamning",
   reports: "rapporter",
 };
@@ -300,6 +302,7 @@ export const WAREHOUSE_MENU: readonly { heading: string | null; items: readonly 
     items: [
       { tab: "reconciliations", label: "Avstämning", title: "Avstämning", about: "Rätta saldot för en enda artikel. En annan person godkänner." },
       { tab: "work-orders", label: "Uttag per order", title: "Uttag per order", about: "Vilket material som tagits ut på varje arbetsorder." },
+      { tab: "chemicals", label: "Kemikalier", title: "Kemikalier", about: "Säkerhetsdatablad, batcher och påminnelser för kemiska produkter." },
       { tab: "reports", label: "Rapporter", title: "Rapporter", about: "Lagervärde, lagerhändelser och svinn, att läsa här eller öppna i Excel." },
     ],
   },

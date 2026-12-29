@@ -93,6 +93,7 @@ export const AUDIT_FILTERS: ReadonlyArray<{ label: string; actions: readonly str
     label: "Pyramid",
     actions: ["integration.settings_changed", "integration.imported", "integration.exported"],
   },
+  { label: "Kemikalier", actions: ["chemical.added", "chemical.changed", "chemical.archived", "chemical.sheet_added", "chemical.verified"] },
   { label: "Import från fil", actions: ["setup_import.saved", "setup_import.undone"] },
   { label: "Fortnox", actions: ["economy.connected", "economy.disconnected", "economy.invoice_sent"] },
   {
@@ -430,6 +431,16 @@ export function describeEntry(entry: AuditEntry): string {
         (Number(d.opening_balances) ? `, ${swedishNumber(d.opening_balances)} med startsaldo` : "") +
         (Number(d.new_customers) ? `, ${swedishNumber(d.new_customers)} nya kunder` : "")
       );
+    case "chemical.added":
+      return `Lade till ${text(d.article_number)} ${text(d.name)} i kemikalieregistret`;
+    case "chemical.changed":
+      return `Ändrade kemikalien ${text(d.article_number)} ${text(d.name)}`;
+    case "chemical.archived":
+      return `Tog bort ${text(d.article_number)} ${text(d.name)} ur kemikalieregistret`;
+    case "chemical.sheet_added":
+      return `Laddade upp säkerhetsdatablad ${text(d.version_date)} för ${text(d.article_number)} ${text(d.name)}, hämtat från ${text(d.source)}`;
+    case "chemical.verified":
+      return `Skrev in faror och skydd från säkerhetsdatabladet för ${text(d.article_number)} ${text(d.name)}`;
     case "setup_import.undone":
       return (
         `Ångrade importen av ${SETUP_ENTITY_TEXT[String(d.entity)] ?? text(d.entity)} från fil (${text(d.file_name)})` +
