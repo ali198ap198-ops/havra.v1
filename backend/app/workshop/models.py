@@ -156,6 +156,11 @@ class WorkOrderDB(Base):
             ["work_orders.id", "work_orders.tenant_id"],
             name="fk_work_orders_interrupted_same_tenant",
         ),
+        ForeignKeyConstraint(
+            ["template_id", "tenant_id"],
+            ["service_templates.id", "service_templates.tenant_id"],
+            name="fk_work_orders_template_same_tenant",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -209,6 +214,9 @@ class WorkOrderDB(Base):
     # The campaign whose discount the order has. A campaign's terms never
     # change once made, so the order needs no copy of them.
     campaign_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+    # The service template the job follows: what it is expected to use.
+    template_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
     # The technician the job is assigned to.
     assigned_to: Mapped[uuid.UUID | None] = mapped_column(
@@ -3674,3 +3682,261 @@ class StaffMessageReadDB(Base):
     )
     thread: Mapped[str] = mapped_column(String(36), primary_key=True)
     read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+# -------------------------
+# Service templates
+# -------------------------
+
+# How work after a template is charged. "normal": hours and material as on
+# any order. "fixed_price" and "agreement": the material is part of a price
+# agreed beforehand, so it is booked but never missing from the invoice.
+TEMPLATE_BILLING = ("normal", "fixed_price", "agreement")
+
+
+class ServiceTemplateDB(Base):
+    """What a kind of job normally takes: an oil change, a 1000-hour
+    service. Used when the job is planned (material and check points) and
+    after it (what is missing on the order)."""
+
+    __tablename__ = "service_templates"
+
+    __table_args__ = (
+        UniqueConstraint("id", "tenant_id", name="uq_service_templates_id_tenant"),
+        CheckConstraint("btrim(name) <> ''", name="ck_service_templates_name"),
+        CheckConstraint(_in("billing", TEMPLATE_BILLING), name="ck_service_templates_billing"),
+        CheckConstraint("interval_hours IS NULL OR interval_hours > 0", name="ck_service_templates_interval"),
+        CheckConstraint("expected_hours IS NULL OR expected_hours > 0", name="ck_service_templates_hours"),
+        Index("uq_service_templates_active_name", "tenant_id", text("lower(name)"), unique=True,
+              postgresql_where=text("archived_at IS NULL")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_service_templates_tenant_id_tenants"), nullable=False,
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Suggested for an order that names this interval, or one of the words.
+    interval_hours: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    keywords: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    # Makes, models or types it is for; found in the machine's model.
+    # Empty: every machine.
+    machines: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    expected_hours: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
+    billing: Mapped[str] = mapped_column(String(20), nullable=False, default="normal", server_default="normal")
+    checkpoints: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_service_templates_created_by_users"), nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    parts: Mapped[list["ServiceTemplatePartDB"]] = relationship(
+        viewonly=True, lazy="selectin", order_by="ServiceTemplatePartDB.position",
+        primaryjoin="and_(ServiceTemplatePartDB.template_id == ServiceTemplateDB.id, "
+                    "ServiceTemplatePartDB.tenant_id == ServiceTemplateDB.tenant_id)",
+        foreign_keys="[ServiceTemplatePartDB.template_id, ServiceTemplatePartDB.tenant_id]",
+    )
+
+
+class ServiceTemplatePartDB(Base):
+    """A part a template expects, or one that may be used instead of it
+    (`replaces_id`: the expected part's row)."""
+
+    __tablename__ = "service_template_parts"
+
+    __table_args__ = (
+        UniqueConstraint("id", "tenant_id", "template_id", name="uq_service_template_parts_id_tenant_template"),
+        UniqueConstraint("template_id", "part_id", name="uq_service_template_parts_part"),
+        ForeignKeyConstraint(
+            ["template_id", "tenant_id"], ["service_templates.id", "service_templates.tenant_id"],
+            name="fk_service_template_parts_template_same_tenant", ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["part_id", "tenant_id"], ["parts.id", "parts.tenant_id"],
+            name="fk_service_template_parts_part_same_tenant",
+        ),
+        ForeignKeyConstraint(
+            ["replaces_id", "tenant_id", "template_id"],
+            ["service_template_parts.id", "service_template_parts.tenant_id", "service_template_parts.template_id"],
+            name="fk_service_template_parts_replaces_same_template", ondelete="CASCADE",
+        ),
+        CheckConstraint("quantity > 0", name="ck_service_template_parts_quantity"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    template_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    part_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(QUANTITY, nullable=False)
+    replaces_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
+class WorkOrderCheckDB(Base):
+    """A check point on a job, from its template: ticked off by whoever
+    does the job."""
+
+    __tablename__ = "work_order_checks"
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["work_order_id", "tenant_id"], ["work_orders.id", "work_orders.tenant_id"],
+            name="fk_work_order_checks_order_same_tenant",
+        ),
+        CheckConstraint("btrim(text) <> ''", name="ck_work_order_checks_text"),
+        CheckConstraint("(done_at IS NULL) = (done_by IS NULL)", name="ck_work_order_checks_done"),
+        Index("ix_work_order_checks_order", "work_order_id", "position"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_work_order_checks_tenant_id_tenants"), nullable=False,
+    )
+    work_order_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    text: Mapped[str] = mapped_column(String(200), nullable=False)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    done_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_order_checks_done_by_users"), nullable=True,
+    )
+
+
+# -------------------------
+# Deviations (avvikelser)
+# -------------------------
+
+DEVIATION_STATUSES = ("open", "investigating", "resolved", "dismissed")
+DEVIATION_SEVERITIES = ("critical", "high", "medium", "low", "info")
+DEVIATION_CONFIDENCES = ("high", "medium", "low")
+# "found": first seen or reported. "changed": what it is about changed.
+# "returned": it was gone, or settled, and is there again. "cleared": what
+# it was about is no longer so, seen by the app.
+DEVIATION_EVENTS = (
+    "found", "changed", "returned", "cleared", "comment", "assigned", "cause", "investigating", "resolved",
+    "dismissed", "reopened", "recount", "material_added",
+)
+# What was decided about material that seems to be missing on an order.
+MATERIAL_DECISIONS = (
+    "added", "not_used", "fixed_price", "agreement", "customer_supplied", "other_order", "rejected",
+)
+
+
+class DeviationDB(Base):
+    """Something in the stock or on an order that does not add up.
+
+    Found by app/workshop/deviations, which computes everything from the
+    workshop's own records, or reported by a person. `key` says what it is
+    about and is the same every time it is found, so one thing is one row
+    however often it is looked for. `signature` is what it looked like:
+    a settled one opens again only when that has changed."""
+
+    __tablename__ = "deviations"
+
+    __table_args__ = (
+        UniqueConstraint("id", "tenant_id", name="uq_deviations_id_tenant"),
+        UniqueConstraint("tenant_id", "key", name="uq_deviations_tenant_key"),
+        CheckConstraint(_in("status", DEVIATION_STATUSES), name="ck_deviations_status"),
+        CheckConstraint(_in("severity", DEVIATION_SEVERITIES), name="ck_deviations_severity"),
+        CheckConstraint(f"confidence IS NULL OR {_in('confidence', DEVIATION_CONFIDENCES)}",
+                        name="ck_deviations_confidence"),
+        CheckConstraint(f"decision IS NULL OR {_in('decision', MATERIAL_DECISIONS)}", name="ck_deviations_decision"),
+        CheckConstraint(f"cause IS NULL OR {_in('cause', COUNT_REASONS)}", name="ck_deviations_cause"),
+        CheckConstraint("occurrences >= 1", name="ck_deviations_occurrences"),
+        ForeignKeyConstraint(["part_id", "tenant_id"], ["parts.id", "parts.tenant_id"],
+                             name="fk_deviations_part_same_tenant"),
+        ForeignKeyConstraint(["work_order_id", "tenant_id"], ["work_orders.id", "work_orders.tenant_id"],
+                             name="fk_deviations_work_order_same_tenant"),
+        ForeignKeyConstraint(["machine_id", "tenant_id"], ["machines.id", "machines.tenant_id"],
+                             name="fk_deviations_machine_same_tenant"),
+        ForeignKeyConstraint(["location_id", "tenant_id"], ["stock_locations.id", "stock_locations.tenant_id"],
+                             name="fk_deviations_location_same_tenant"),
+        Index("ix_deviations_tenant_status", "tenant_id", "status"),
+        Index("ix_deviations_work_order", "work_order_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_deviations_tenant_id_tenants"), nullable=False,
+    )
+    kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    key: Mapped[str] = mapped_column(String(200), nullable=False)
+    signature: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    title: Mapped[str] = mapped_column(String(250), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    severity: Mapped[str] = mapped_column(String(10), nullable=False)
+    # Why it has that severity, in words.
+    reasons: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    status: Mapped[str] = mapped_column(String(15), nullable=False, default="open")
+    part_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    work_order_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    machine_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    location_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    quantity: Mapped[Decimal | None] = mapped_column(QUANTITY, nullable=True)
+    # What it may be worth, and what that is counted at: "purchase" or
+    # "sales" (the part's prices). Possible money, never money earned.
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    amount_basis: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    # What the order's invoice grew by when missing material was added.
+    confirmed_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    confidence: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    # The records it was made from, the causes it can have and what to do.
+    sources: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    causes: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    action: Mapped[str | None] = mapped_column(Text, nullable=True)
+    assigned_to: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_deviations_assigned_to_users"), nullable=True,
+    )
+    # The cause somebody found, one of the stock count's reasons.
+    cause: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    decision: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_deviations_decided_by_users"), nullable=True,
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Reported by a person; those the app found have nobody.
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_deviations_created_by_users"), nullable=True,
+    )
+    detected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )
+    # Set while what it was about is no longer so.
+    cleared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # How many times it has come back, with the first.
+    occurrences: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+
+
+class DeviationEventDB(Base):
+    """What happened to a deviation. Rows are never changed."""
+
+    __tablename__ = "deviation_events"
+
+    __table_args__ = (
+        CheckConstraint(_in("kind", DEVIATION_EVENTS), name="ck_deviation_events_kind"),
+        ForeignKeyConstraint(["deviation_id", "tenant_id"], ["deviations.id", "deviations.tenant_id"],
+                             name="fk_deviation_events_deviation_same_tenant"),
+        Index("ix_deviation_events_deviation", "deviation_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", name="fk_deviation_events_tenant_id_tenants"), nullable=False,
+    )
+    deviation_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    details: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    # Nobody: seen by the app.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", name="fk_deviation_events_user_id_users"), nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False,
+    )

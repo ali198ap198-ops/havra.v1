@@ -58,6 +58,8 @@ class AuditAction(str, Enum):
     WORK_ORDER_HOLD_ADDED = "work_order.hold_added"
     WORK_ORDER_HOLD_CHANGED = "work_order.hold_changed"
     WORK_ORDER_HOLD_RELEASED = "work_order.hold_released"
+    # After the job was done, by the office (Avvikelser).
+    WORK_ORDER_MATERIAL_ADDED = "work_order.material_added"
     WORK_ORDER_NOT_CHARGED = "work_order.not_charged"
     CAMPAIGN_CREATED = "campaign.created"
     CAMPAIGN_ARCHIVED = "campaign.archived"

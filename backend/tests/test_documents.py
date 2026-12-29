@@ -94,7 +94,7 @@ def test_the_service_report_tells_the_customer_what_was_done_without_prices(shop
     assert f'filename="servicerapport-{order["order_number"]}.pdf"' in response.headers["content-disposition"]
     for expected in (
         "Servicerapport", f"Arbetsorder {order['order_number']}", customer["name"], customer["phone"],
-        machine["machine_number"], "Volvo L60H", "Bytt skivor.", "Bromsskiva", "10-4410", "2 st",
+        machine["machine_number"], "Volvo L60H", "Justerat bromsarna.", "Bromsskiva", "10-4410", "2 st",
         "Restid", "Enköping t/r", "1,5 h", "Framkörning", "Färdigt arbete: Nya skivor monterade",
         "debiterad tid 1 h", "Kundens underskrift", "Sida 1 av",
     ):

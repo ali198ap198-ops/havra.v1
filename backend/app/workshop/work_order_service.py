@@ -38,6 +38,7 @@ from app.workshop.common import (
 )
 from app.workshop import approval, backorders, billing
 from app.workshop.campaigns_service import campaign_for
+from app.workshop.deviations import materials, records
 from app.workshop.material_trace import material_events
 from app.workshop.models import (
     CampaignDB,
@@ -1277,14 +1278,8 @@ def priced_basis(db: Session, tenant_id: uuid.UUID, work_order: WorkOrderDB) -> 
 # Billing check: suspected leakage before invoicing
 # -------------------------
 
-# Many hours with no parts usually means parts were taken but not booked.
-MANY_HOURS = Decimal("3")
 # Parts sold for less than purchase price × this are flagged.
 LOW_MARGIN = Decimal("1.15")
-# Billed hours this much under the clock are flagged.
-HOURS_SHORTFALL = Decimal("0.75")
-# Billed hours this many above the clock are probably a slip of the keyboard.
-HOURS_ABOVE_CLOCK = Decimal("8")
 # A clock that ran longer without a pause, or a person's day on one order
 # with more hours, was probably forgotten. Beyond MAX_SESSION it is certain.
 LONG_SESSION = timedelta(hours=12)
@@ -1336,6 +1331,19 @@ def _long_times(db: Session, work_order: WorkOrderDB) -> list[dict]:
     return found
 
 
+def _material_gaps(db: Session, work_order: WorkOrderDB) -> list[dict]:
+    """Material that seems to be missing, and notes that say another
+    amount than what is booked, unless somebody has decided about it."""
+    known = records.of_order(db, work_order.tenant_id, work_order.id)
+    found = []
+    for each in materials.missing(db, work_order.tenant_id, [work_order])[work_order.id]:
+        row = known.get(each.key)
+        if not records.is_settled(row, each):
+            found.append({"code": each.kind, "level": "confirm" if materials.needs_confirming(each) else "info",
+                          "text": each.description, "deviation_id": row.id if row else None})
+    return found
+
+
 def billing_check(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -> list[dict]:
     """What may make the invoice wrong, for the office before it approves:
     times that cannot be right, an order without time or customer, many
@@ -1362,10 +1370,13 @@ def billing_check(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -
         if hours == 0:
             warn("no_time", "Ingen arbetstid är registrerad, så inget arbete debiteras. Har teknikern glömt klockan?",
                  "info" if len(lines) > 1 else "confirm")
-    if work_order.billed_hours is not None and hours - clock > HOURS_ABOVE_CLOCK:
+    differ = materials.hours_differ(hours, clock) if work_order.billed_hours is not None else None
+    if differ == "above":
         warn("hours_above_clock", f"Debiterade timmar ({_comma(hours)}) är betydligt fler än klockan visade "
                                   f"({_comma(clock, 1)} h).", "confirm")
-    if hours >= MANY_HOURS and not parts:
+    gaps = _material_gaps(db, work_order) if work_order.status != "invoiced" else []
+    warnings += gaps
+    if hours >= materials.MANY_HOURS and not parts and not gaps:
         warn("hours_without_parts",
              f"{_comma(hours)} h arbete men inget material. Har delar tagits utan att registreras?")
     for line in lines:
@@ -1384,7 +1395,7 @@ def billing_check(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -
             if sold < Decimal(cost) * LOW_MARGIN:
                 warn("low_margin", f"Låg marginal på {line['description']}: säljs för {_comma(sold, 2)} "
                                    f"kr/{line['unit']}, inköp {_comma(Decimal(cost), 2)} kr.")
-    if work_order.billed_hours is not None and clock >= 1 and hours < clock * HOURS_SHORTFALL:
+    if differ == "below":
         warn("hours_below_clock", f"Debiterade timmar ({_comma(hours)}) är betydligt färre än klockan visade "
                                   f"({_comma(clock, 1)} h).")
     return warnings

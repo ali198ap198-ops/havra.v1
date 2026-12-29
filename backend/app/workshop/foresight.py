@@ -77,6 +77,11 @@ def _said(order: WorkOrderDB) -> str:
     return f"{order.description or ''} {order.work_text or ''}"
 
 
+def is_before(job: WorkOrderDB, order: WorkOrderDB) -> bool:
+    """Whether the job was done before the order, or the order is not done."""
+    return order.completed_at is None or (job.completed_at is not None and job.completed_at < order.completed_at)
+
+
 def kits(db: Session, tenant_id: uuid.UUID, orders: list[WorkOrderDB]) -> dict[uuid.UUID, dict]:
     """Work order id -> what earlier jobs say it will need: the earlier job
     it is taken from, how many similar jobs there were (None for a service)
@@ -101,8 +106,10 @@ def kits(db: Session, tenant_id: uuid.UUID, orders: list[WorkOrderDB]) -> dict[u
         machine = machines.get(order.machine_id)
         if machine is None:
             continue
-        # The same machine first, each group newest first.
-        candidates = sorted((each for each in earlier[machine.model.lower()] if each[0].id != order.id),
+        # The same machine first, each group newest first. For a job that is
+        # done, only those done before it.
+        candidates = sorted((each for each in earlier[machine.model.lower()]
+                             if each[0].id != order.id and is_before(each[0], order)),
                             key=lambda each: each[1].id != machine.id)
         wanted = _interval(order.description) or _interval(order.work_text)
         if wanted is not None:

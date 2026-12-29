@@ -29,6 +29,8 @@ MONEY_FIELDS = frozenset({
     "parts_discount_percent", "labor_discount_percent", "discount_percent", "percent", "vat_percent",
     "labor_amount", "parts_amount", "charges_amount", "net_amount", "vat_amount", "total_amount",
     "gross_amount", "discount_amount", "expected_amount", "basis",
+    # Deviations: what missing material may be worth, was added and invoiced.
+    "confirmed_amount", "possible_amount", "added_amount", "invoiced_amount",
 })
 
 

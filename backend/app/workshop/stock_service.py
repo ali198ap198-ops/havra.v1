@@ -43,6 +43,7 @@ from app.workshop.models import (
     StockMovementDB,
     StockReceiptDB,
     StockTransferDB,
+    WorkOrderDB,
 )
 from app.workshop.purchasing_service import receive_on_line
 from app.workshop.schemas import MAX_QUANTITY
@@ -238,6 +239,45 @@ def _lots_returned(
     return returned
 
 
+def withdraw(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, work_order: WorkOrderDB, data,
+             taken_by: uuid.UUID) -> PartWithdrawalDB:
+    """Take material out of the stock onto the order, in the caller's
+    transaction. `taken_by`: whose van it comes from when no place is
+    given."""
+    part = lock_part(db, tenant_id, data.part_id)
+    check_quantity(part, data.quantity)
+    location = location_for_taking(db, tenant_id, taken_by, part, data.location_id)
+
+    # The technician is never blocked: if the location shows less
+    # than was taken, the part was there but not in the system. The
+    # balance goes below zero and the ledger flags the location for
+    # a count; the uncovered part is kept on the withdrawal.
+    available = max(Decimal("0"), ledger.balance(db, tenant_id, part.id, location.id))
+    shortfall = max(Decimal("0"), data.quantity - available)
+    taken = lots.lots_for_taking(
+        db, tenant_id, part, location.id, data.quantity, data.lots, user_id,
+    )
+
+    withdrawal = PartWithdrawalDB(
+        tenant_id=tenant_id,
+        part_id=part.id,
+        work_order_id=work_order.id,
+        user_id=user_id,
+        quantity=data.quantity,
+        location_id=location.id,
+        shortfall=shortfall,
+    )
+    db.add(withdrawal)
+    db.flush()
+    for lot, quantity in taken:
+        ledger.post(
+            db, tenant_id=tenant_id, part_id=part.id, location_id=location.id,
+            kind="withdrawal", quantity=-quantity, user_id=user_id,
+            withdrawal_id=withdrawal.id, lot_id=lot.id if lot else None,
+        )
+    return withdrawal
+
+
 class StockService:
 
     @staticmethod
@@ -256,37 +296,7 @@ class StockService:
                 work_order = get_open_work_order(db, tenant_id, data.work_order_id, share=True)
             else:
                 work_order = internal_order(db, tenant_id, data.purpose)
-            part = lock_part(db, tenant_id, data.part_id)
-            check_quantity(part, data.quantity)
-            location = location_for_taking(db, tenant_id, user_id, part, data.location_id)
-
-            # The technician is never blocked: if the location shows less
-            # than was taken, the part was there but not in the system. The
-            # balance goes below zero and the ledger flags the location for
-            # a count; the uncovered part is kept on the withdrawal.
-            available = max(Decimal("0"), ledger.balance(db, tenant_id, part.id, location.id))
-            shortfall = max(Decimal("0"), data.quantity - available)
-            taken = lots.lots_for_taking(
-                db, tenant_id, part, location.id, data.quantity, data.lots, user_id,
-            )
-
-            withdrawal = PartWithdrawalDB(
-                tenant_id=tenant_id,
-                part_id=part.id,
-                work_order_id=work_order.id,
-                user_id=user_id,
-                quantity=data.quantity,
-                location_id=location.id,
-                shortfall=shortfall,
-            )
-            db.add(withdrawal)
-            db.flush()
-            for lot, quantity in taken:
-                ledger.post(
-                    db, tenant_id=tenant_id, part_id=part.id, location_id=location.id,
-                    kind="withdrawal", quantity=-quantity, user_id=user_id,
-                    withdrawal_id=withdrawal.id, lot_id=lot.id if lot else None,
-                )
+            withdrawal = withdraw(db, tenant_id, user_id, work_order, data, taken_by=user_id)
 
             commit(db)
             db.refresh(withdrawal)

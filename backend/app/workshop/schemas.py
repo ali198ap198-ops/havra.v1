@@ -18,6 +18,8 @@ from pydantic import (
 )
 
 from app.workshop.barcodes import barcode_problem
+from app.workshop.deviations.kinds import KINDS
+from app.workshop.models import COUNT_REASONS, DEVIATION_SEVERITIES, DEVIATION_STATUSES, MATERIAL_DECISIONS
 from app.workshop.part_number_rules import find_forbidden_character
 
 
@@ -2212,3 +2214,187 @@ class StaffMessageCreate(BaseModel):
 
 class StaffMessagesRead(BaseModel):
     up_to: AwareDatetime | None = None
+
+
+# -------------------------
+# Deviations (avvikelser)
+# -------------------------
+
+DeviationKind = Literal[tuple(KINDS)]
+DeviationSeverity = Literal[DEVIATION_SEVERITIES]
+DeviationStatus = Literal[DEVIATION_STATUSES]
+# "added" is chosen by adding the material.
+MaterialDecision = Literal[tuple(each for each in MATERIAL_DECISIONS if each != "added")]
+DeviationText = Annotated[str, Field(min_length=1, max_length=2000), AfterValidator(_required_text)]
+
+
+class DeviationSource(BaseModel):
+    """A record the deviation was made from: "part", "work_order",
+    "reconciliation", "stock_count", "template", or "note" (the words of the
+    job's text)."""
+
+    kind: str
+    id: uuid.UUID | None
+    label: str
+
+
+class DeviationResponse(BaseModel):
+    id: uuid.UUID
+    kind: str
+    kind_title: str
+    group: str
+    title: str
+    description: str
+    severity: DeviationSeverity
+    # Why it has that severity.
+    reasons: list[str]
+    status: DeviationStatus
+    part_id: uuid.UUID | None
+    article_number: str | None
+    part_name: str | None
+    unit: str | None
+    work_order_id: uuid.UUID | None
+    order_number: str | None
+    order_status: str | None
+    machine_id: uuid.UUID | None
+    machine_label: str | None
+    location_id: uuid.UUID | None
+    location_name: str | None
+    quantity: QuantityOut | None
+    # What it may be worth, at the part's purchase or sales price. Never
+    # money earned; confirmed_amount is what the order's invoice grew by.
+    amount: Decimal | None
+    amount_basis: Literal["purchase", "sales"] | None
+    confirmed_amount: Decimal | None
+    confidence: Literal["high", "medium", "low"] | None
+    sources: list[DeviationSource]
+    causes: list[str]
+    action: str | None
+    assigned_to: uuid.UUID | None
+    assigned_name: str | None
+    cause: str | None
+    decision: str | None
+    decided_by: uuid.UUID | None
+    decided_name: str | None
+    decided_at: datetime | None
+    # Reported by a person; None when the app found it.
+    created_by: uuid.UUID | None
+    created_name: str | None
+    detected_at: datetime
+    # Set while what it was about is no longer so.
+    cleared_at: datetime | None
+    occurrences: int
+    may_handle: bool
+
+
+class DeviationEvent(BaseModel):
+    id: uuid.UUID
+    kind: str
+    comment: str | None
+    details: dict
+    # None: seen by the app.
+    user_name: str | None
+    created_at: datetime
+
+
+class DeviationDetail(DeviationResponse):
+    events: list[DeviationEvent]
+
+
+class DeviationGroup(BaseModel):
+    group: str
+    title: str
+    count: int
+
+
+class DeviationMoney(BaseModel):
+    """What missing material is worth: what it may be, what a person has
+    added to an order not invoiced yet, and what has been invoiced."""
+
+    possible_amount: Decimal
+    added_amount: Decimal
+    invoiced_amount: Decimal
+
+
+class DeviationList(BaseModel):
+    items: list[DeviationResponse]
+    total: int
+    # "todo", "info" and "done" -> how many.
+    views: dict[str, int]
+    groups: list[DeviationGroup]
+    severities: dict[str, int]
+    # Only for whoever invoices.
+    money: DeviationMoney | None
+
+
+class DeviationReport(BaseModel):
+    kind: DeviationKind
+    title: str | None = Field(default=None, max_length=250)
+    description: DeviationText
+    severity: DeviationSeverity | None = None
+    part_id: uuid.UUID | None = None
+    work_order_id: uuid.UUID | None = None
+    machine_id: uuid.UUID | None = None
+    location_id: uuid.UUID | None = None
+    quantity: Quantity | None = None
+
+
+class DeviationChange(BaseModel):
+    assigned_to: uuid.UUID | None = None
+    cause: Literal[COUNT_REASONS] | None = None
+
+
+class DeviationComment(BaseModel):
+    comment: DeviationText
+
+
+class DeviationDecide(BaseModel):
+    status: DeviationStatus
+    comment: DeviationText | None = None
+    # Why material that seemed to be missing is not to be on the order.
+    decision: MaterialDecision | None = None
+
+    @model_validator(mode="after")
+    def check_decision(self):
+        if self.decision is not None and self.status not in ("resolved", "dismissed"):
+            raise ValueError("A decision settles the deviation")
+        return self
+
+
+class DeviationRecount(BaseModel):
+    comment: DeviationText | None = None
+
+
+class DeviationMaterial(BaseModel):
+    """The material that was missing, as a person says it was used."""
+
+    part_id: uuid.UUID
+    quantity: Quantity
+    # Default: the van of the technician who did the job, else the part's place.
+    location_id: uuid.UUID | None = None
+    lots: LotLines | None = None
+    # False: included in a price already agreed; booked at 0 kr.
+    charge: bool = True
+    comment: DeviationText | None = None
+
+    @model_validator(mode="after")
+    def check_lots(self):
+        check_lots_add_up(self.lots, self.quantity)
+        return self
+
+
+class MaterialCheck(BaseModel):
+    work_text: str | None = Field(default=None, max_length=10_000)
+
+
+class MaterialGap(BaseModel):
+    """Something the text says was used that the job does not have, or has
+    another amount of."""
+
+    kind: Literal["missing_material", "note_conflict"]
+    text: str
+    part_id: uuid.UUID | None
+    article_number: str | None
+    part_name: str | None
+    unit: str | None
+    quantity: QuantityOut | None

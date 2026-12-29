@@ -16,6 +16,7 @@ from app.workshop.dependencies import (
     viewer,
     work_order_manager,
 )
+from app.workshop.deviations import service as deviations
 from app.workshop.field_service import field_service
 from app.workshop.foresight import service_kit
 from app.workshop.price_access import WorkshopRoute
@@ -121,8 +122,23 @@ def get_billing_check(
 ):
     """Suspected invoice leakage for the office before invoicing: many
     hours without material, rows at 0 kr, low margin, hours under the clock.
-    Internal: never on a customer document."""
+    Internal: never on a customer document. Missing material comes with its
+    deviation, where the office adds it or says why it is not to be there."""
+    deviations.sync_order(db, actor.tenant_id, work_order_id)
     return {"warnings": billing_check(db, actor.tenant_id, work_order_id)}
+
+
+@router.post("/{work_order_id}/material-check", response_model=list[schemas.MaterialGap])
+def check_material(
+    work_order_id: uuid.UUID,
+    data: schemas.MaterialCheck,
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(job_worker),
+):
+    """What the technician's text says was used and the job does not have,
+    before the job is handed over. Only a question: nothing is saved, and
+    the job can be handed over as it is."""
+    return deviations.before_handover(db, actor, work_order_id, data.work_text)
 
 
 @router.get("/{work_order_id}/price-history", response_model=list[schemas.PriceChange])
@@ -252,9 +268,12 @@ def approve_work_order(
     the prices it has now. 409 when a warning of billing-check must be
     corrected or confirmed first."""
     data = data or schemas.WorkOrderApprove()
-    return work_order_service.approve(
+    approved = work_order_service.approve(
         db, actor.tenant_id, work_order_id, actor.user_id, data.confirmed, data.expected_total,
     )
+    if data.confirmed:
+        deviations.settle_confirmed(db, actor.tenant_id, work_order_id, actor.user_id)
+    return approved
 
 
 @router.post("/{work_order_id}/withdraw-approval", response_model=schemas.WorkOrderResponse)
