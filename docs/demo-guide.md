@@ -127,8 +127,8 @@ Det finns:
   administratörens granskning.
 
 Första gången någon loggar in på en enhet visar appen kortet "Ny här?".
-"Visa" öppnar "Så funkar det": rollens vanliga arbete i några steg och en
-ordlista med branschorden. Frågetecknet i toppraden öppnar den när som
+"Visa" öppnar "Så funkar det": en film på 2,5 minuter om hela appen, rollens
+vanliga arbete i några steg och en ordlista med branschorden. Frågetecknet i toppraden öppnar den när som
 helst.
 
 ## 3. Tio minuter: från jobb till faktura

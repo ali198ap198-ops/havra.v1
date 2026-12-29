@@ -1,7 +1,7 @@
 /* The service worker that makes Fältkoll start without a connection.
  *
  * A Vite plugin writes dist/sw.js after every production build. The worker
- * pre-caches every file of the build (the app shell, all lazy chunks
+ * pre-caches every file of the build but films (the app shell, all lazy chunks
  * including the barcode scanner, icons and the manifest) under a cache
  * named after a hash of their contents, so a new build gets a new cache:
  *
@@ -163,11 +163,12 @@ export function installServiceWorker(scope: WorkerScope, config: WorkerConfig): 
 }
 
 /* The files of a build to pre-cache, as absolute paths under base. Source
- * maps are left out (only developers open them), and so is the worker. */
+ * maps are left out (only developers open them), and so are the worker and
+ * films, which are too large to download to every device. */
 export function precacheFiles(relativePaths: string[], base: string): string[] {
   return relativePaths
     .map((path) => path.split(sep).join("/"))
-    .filter((path) => path !== SERVICE_WORKER_FILE && !path.endsWith(".map"))
+    .filter((path) => path !== SERVICE_WORKER_FILE && !path.endsWith(".map") && !path.endsWith(".mp4"))
     .sort()
     .map((path) => base + path);
 }

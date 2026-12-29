@@ -7,6 +7,14 @@ import { PHONE, signIn } from './helpers.ts'
 test('a new technician asks how things are done', async ({ browser }) => {
   const { context, page } = await signIn(browser, 'sara@demo.se', PHONE)
   await page.getByRole('button', { name: 'Hjälp' }).first().click()
+
+  // The film in the help: shown to everyone, served as a video.
+  const film = page.getByLabel('Film: så fungerar Havra')
+  await expect(film).toBeVisible()
+  const source = await film.getAttribute('src')
+  const answer = await page.request.get(source!, { headers: { Range: 'bytes=0-99' } })
+  expect(answer.headers()['content-type']).toBe('video/mp4')
+
   await page.getByRole('link', { name: 'Fråga assistenten hur du gör' }).click()
 
   const questions = page.getByRole('region', { name: 'Frågor om appen' })
