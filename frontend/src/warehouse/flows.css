@@ -1,0 +1,186 @@
+/* The pages that move stock: receive, take out, move, fill up, order and
+   the places. Colours, sizes and radii are the tokens of
+   design/tokens.css. */
+
+.flow-grid .workshop-field {
+  grid-column: span 2;
+}
+
+.flow-note {
+  margin: 0 0 var(--space-3);
+}
+
+.quantity-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quantity-cell .quick-steps {
+  flex-wrap: nowrap;
+  align-self: stretch;
+  gap: 4px;
+}
+
+.quantity-cell .quick-steps .button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: calc(30px * var(--scale));
+  padding: 0;
+  font-size: var(--text-xs);
+}
+
+.stock-change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.stock-change p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-3);
+  margin: 0;
+  color: var(--color-text-soft);
+}
+
+.stock-change strong {
+  color: var(--color-text);
+}
+
+.stock-change .warning {
+  color: var(--color-danger-text);
+}
+
+.stock-change ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stock-change li {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.stock-change li > strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.show-all {
+  margin-top: var(--space-2);
+}
+
+.purchase-actions .part-picker,
+.purchase-actions .part-picker-selected {
+  flex: 1 1 calc(260px * var(--scale));
+  max-width: calc(420px * var(--scale));
+}
+
+.purchase-actions .part-picker .panel-select {
+  width: 100%;
+  max-width: none;
+}
+
+.data-table-wrap + .button {
+  margin-top: var(--space-3);
+}
+
+.received-meter {
+  display: block;
+  width: 100%;
+  max-width: calc(120px * var(--scale));
+  height: 6px;
+  margin-top: 4px;
+  border: none;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--color-line);
+}
+
+.received-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+}
+
+@media (max-width: 900px) {
+  .flow-grid .workshop-field {
+    grid-column: auto;
+  }
+
+  .quantity-cell .quick-steps .button {
+    min-height: var(--tap);
+    font-size: var(--text-sm);
+  }
+
+  .stock-change p,
+  .stock-change ul,
+  .stock-change li {
+    width: 100%;
+  }
+
+  .stock-change li {
+    justify-content: space-between;
+  }
+
+}
+
+/* On a phone a place is one short card: its name and "Ändra", and under
+   them what it is and how many articles it holds. */
+@media (max-width: 640px) {
+  .location-table > tbody > tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-4);
+    margin-bottom: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .location-table > tbody > tr > td {
+    display: inline-flex;
+    gap: var(--space-1);
+    padding: 0;
+    font-size: var(--text-sm);
+  }
+
+  .location-table > tbody > tr > td:first-child {
+    order: 1;
+    flex: 1 1 calc(100% - 110px);
+  }
+
+  .location-table > tbody > tr > td[data-label=""] {
+    order: 2;
+  }
+
+  .location-table > tbody > tr > td[colspan] {
+    display: block;
+    flex: 1 1 100%;
+  }
+
+  .location-table > tbody > tr > td:nth-child(2),
+  .location-table > tbody > tr > td:nth-child(4),
+  .location-table > tbody > tr.location-archived > td:nth-child(5) {
+    order: 3;
+  }
+
+  .location-table > tbody > tr > td:nth-child(2)::before,
+  .location-table > tbody > tr > td:nth-child(3),
+  .location-table > tbody > tr:not(.location-archived) > td:nth-child(5) {
+    display: none;
+  }
+}

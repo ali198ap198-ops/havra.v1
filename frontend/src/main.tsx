@@ -10,6 +10,7 @@ import "./warehouse/warehouse.css";
 import "./warehouse/lager.css";
 import "./warehouse/inventory.css";
 import "./warehouse/parts.css";
+import "./warehouse/flows.css";
 import "./setup/setup.css";
 import "./office/schedule.css";
 import "./ai/ai.css";

@@ -87,6 +87,8 @@ function draftProblem(draft: Draft): string {
 // "Platser": the warehouse tree and the vans, what each holds, and its
 // history. Parts managers create, change, archive and pick the default.
 function LocationsTab({ locations, parts, partsById, technicians, currentUser, canManage, actions }: Props) {
+  // The form is behind a button: places are read every day, made seldom.
+  const [adding, setAdding] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -219,12 +221,17 @@ function LocationsTab({ locations, parts, partsById, technicians, currentUser, c
 
   return (
     <>
-      {canManage && (
+      {canManage && adding && (
         <form className="panel-card" onSubmit={create}>
-          <h2>Ny plats</h2>
+          <div className="workshop-list-heading">
+            <h2>Ny plats</h2>
+            <button type="button" className="link-button" onClick={() => setAdding(false)}>
+              Stäng
+            </button>
+          </div>
           <p className="part-picker-hint">
-            Lager delas in i zoner, hyllor och fack. Varje servicebil är en egen plats som hör till en
-            tekniker; teknikerns uttag tas från bilen utan att något behöver väljas.
+            Lager delas in i zoner, hyllor och fack. En servicebil hör till en tekniker, och teknikerns uttag tas
+            från bilen automatiskt.
           </p>
           <div className="panel-form-grid">
             <label>
@@ -292,6 +299,11 @@ function LocationsTab({ locations, parts, partsById, technicians, currentUser, c
       <div className="list-section">
         <div className="workshop-list-heading">
           <h2>Platser</h2>
+          {canManage && !adding && (
+            <button type="button" className="button primary" onClick={() => setAdding(true)}>
+              Ny plats
+            </button>
+          )}
           <LabelsButton
             kind="locations"
             ids={locations.filter((location) => isActive(location) && location.kind !== "warehouse").map((location) => location.id)}
