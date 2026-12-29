@@ -186,7 +186,8 @@ test('godkänt pris är låst, en faktura bekräftas och rättas utan att histor
   await page.getByLabel('Ja, då krediteras den').check()
   await correct.click()
   await expect(page.getByText('Fakturan är krediterad.')).toBeVisible()
-  const history = page.locator('.invoice-history')
+  // The history of prices is a list of its own below it.
+  const history = page.locator('.invoice-history').filter({ hasText: 'av faktura' })
   await expect(history.getByRole('listitem')).toHaveCount(2)
   await expect(history).toContainText('Kredit 2 av faktura 1')
   await expect(history).toContainText('Fel antal timmar')

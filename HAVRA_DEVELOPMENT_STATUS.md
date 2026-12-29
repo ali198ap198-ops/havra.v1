@@ -137,7 +137,22 @@ kontroll av filtyp, dagliga säkerhetskopior, vägledning för nya användare.
 
 ## Tester
 
-@@TESTER@@
+Körda 2026-12-29 på den här grenen:
+
+| Vad | Resultat |
+|---|---|
+| Serverns tester (`pytest`, mot PostgreSQL) | 1 674 godkända. 2 kräver en lokal språkmodell och kördes inte |
+| Frontendens tester (`npm test`) | 593 godkända |
+| Hela flöden i webbläsaren (`npm run e2e`, dator och telefon) | 73 godkända |
+| Typkontroll, lint (`tsc`, `oxlint`, `ruff`) | Utan anmärkningar |
+| Migrationer upp, ner och upp igen, och `alembic check` | Godkända |
+| Produktionsbygge | Godkänt |
+
+Hastighet, mätt på utvecklingsmaskinen med 20 000 artiklar, 5 000 ordrar och
+60 000 uttag: nyckeltalen 3,4 s (7,3 s före ändringen), avvikelserna 2,9 s,
+rekommenderad inventering 2,9 s, inköpsförslagen 2,2 s. Hela artikellistan tar
+5,4 s och är 17 MB; den hämtas som förut och är det första att förbättra för så
+stora lager.
 
 ### De 25 scenarierna i masterprompten
 
