@@ -40,6 +40,11 @@
   font-weight: 600;
 }
 
+/* A long name takes room from nothing but itself. */
+.sidebar .nav-item > svg {
+  flex: none;
+}
+
 /* All of the menu fits on an ordinary laptop without scrolling. */
 @media (min-width: 701px) and (max-height: 1000px) {
   .sidebar .nav-item {

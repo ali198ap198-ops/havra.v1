@@ -217,3 +217,7 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.parts-table .part-number-badge {
+  margin-left: 0;
+}
