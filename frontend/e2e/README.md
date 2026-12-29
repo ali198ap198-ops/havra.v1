@@ -20,6 +20,12 @@ database. They run in CI (`.github/workflows/ci.yml`, job "End-to-end").
 | `14-messages.spec.ts` | Meddelanden: the office writes to a technician, who sees the badge on the phone, reads and answers; another technician cannot read it. |
 | `16-app-guide.spec.ts` | Someone new asks the assistant how the app works, without a language model: from the help panel to an example question, numbered steps with a link, a follow-up, something the role may not do, and an unknown. Asking how an order is created creates nothing. |
 | `17-new-user.spec.ts` | Someone new is greeted, sees the film, is shown around one page at a time, and is not greeted again on another device; the tour can be taken again from the help. Skipping works the same way. |
+| `20-deviations-and-templates.spec.ts` | The office makes a service template and an order from it; the technician writes that oil was changed and is told what is missing, without prices; the office must answer before approving, adds the oil and approves; the warehouse handles a deviation but sees none of the invoice's. |
+| `22-import-centre.spec.ts` | A list with a wrong row is corrected on the page and read in, refused the second time, and undone; the systems, the export and Fortnox say what is ready; the warehouse does not see Fortnox. |
+| `23-van-plan.spec.ts` | The same goods are promised to one job only, and the rest is fetched from another shelf. |
+| `24-price-file.spec.ts` | A supplier's price file changes only the company's own articles and is seen on the article; the purchase suggestion says why and what it costs. |
+| `25-insights.spec.ts` | The key figures and the value report tell possible from confirmed; the warehouse sees no invoice amounts and the technician no key figures. |
+| `26-chemicals.spec.ts` | A chemical gets its safety data sheet, a person writes in what it says, and the technician reads it. |
 | `99-reliability.spec.ts` | What must never go wrong: the work text survives leaving the page and a server that refuses it; the clock stops when the job goes to someone else; a forgotten clock is confirmed or corrected before approval; an approved price is locked, invoicing is confirmed with amount and customer and a wrong invoice is credited; a date is saved only when typed in full; an order without a machine gets a customer; the same customer is not added twice; a deactivated technician's jobs become free; a job without time bills no time; the number in the menu and the reconciliations fit the screen. |
 
 Each test checks the result through the API as well as on screen.

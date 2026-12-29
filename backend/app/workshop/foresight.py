@@ -278,9 +278,11 @@ def running_out(db: Session, tenant_id: uuid.UUID) -> list[dict]:
     return sorted(found, key=lambda each: (each["days"], each["part"].article_number))
 
 
-def late_reasons(db: Session, tenant_id: uuid.UUID, orders: dict[uuid.UUID, WorkOrderDB]) -> dict[uuid.UUID, list[str]]:
+def late_reasons(db: Session, tenant_id: uuid.UUID, orders: dict[uuid.UUID, WorkOrderDB],
+                 needed: dict[uuid.UUID, dict] | None = None) -> dict[uuid.UUID, list[str]]:
     """Of these open jobs: those that are late or have a reason to become
-    it, and why. The assistant and the key figures count the same."""
+    it, and why. The assistant and the key figures count the same. `needed`:
+    what needs() has answered, when the caller has asked already."""
     day = today()
     why: dict[uuid.UUID, list[str]] = defaultdict(list)
     for order in orders.values():
@@ -291,7 +293,7 @@ def late_reasons(db: Session, tenant_id: uuid.UUID, orders: dict[uuid.UUID, Work
         elif order.assigned_to is None and order.planned_date <= day + timedelta(days=2):
             when = {0: "idag", 1: "imorgon"}.get((order.planned_date - day).days, order.planned_date.isoformat())
             why[order.id].append(f"ingen tekniker, planerad {when}")
-    for need in needs(db, tenant_id).values():
+    for need in (needs(db, tenant_id) if needed is None else needed).values():
         if missing(need) > 0:
             part = need["part"]
             for line in need["lines"]:

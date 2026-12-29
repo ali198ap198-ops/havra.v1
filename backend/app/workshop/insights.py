@@ -85,7 +85,7 @@ def _sum(rows: list[DeviationDB], basis: str) -> Decimal:
 def key_figures(db: Session, actor: WorkshopActor) -> dict:
     tenant_id = actor.tenant_id
     service.sync(db, tenant_id)
-    value = reports.stock_value(db, tenant_id)
+    value = reports.stock_worth(db, tenant_id)
     accuracy = count_risk.analysis(db, tenant_id, months_ago(ACCURACY_MONTHS))
     open_now = service.current(db, actor)
     in_stock = [row for row in open_now if row.kind not in service.BILLING_KINDS]
@@ -93,9 +93,10 @@ def key_figures(db: Session, actor: WorkshopActor) -> dict:
     jobs = {order.id: order for order in db.scalars(select(WorkOrderDB).where(
         WorkOrderDB.tenant_id == tenant_id, WorkOrderDB.kind == "job", WorkOrderDB.status.not_in(CLOSED_STATUSES),
         WorkOrderDB.order_number.not_in(INTERNAL_ORDER_NUMBERS)))}
-    late = foresight.late_reasons(db, tenant_id, jobs)
+    needed = foresight.needs(db, tenant_id)
+    late = foresight.late_reasons(db, tenant_id, jobs, needed)
     # Only what the office has planned: what earlier jobs suggest is a guess.
-    short = [need for need in foresight.needs(db, tenant_id).values()
+    short = [need for need in needed.values()
              if need["reserved"] > max(need["stock"], ZERO) + need["on_order"]]
     spent, approved = db.execute(
         select(func.avg(func.extract("epoch", WorkOrderDB.approved_at - WorkOrderDB.completed_at)), func.count())

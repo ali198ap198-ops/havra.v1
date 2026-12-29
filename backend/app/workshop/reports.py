@@ -57,6 +57,22 @@ def tenant_name(db: Session, tenant_id: uuid.UUID) -> str:
 # Stock value
 # -------------------------
 
+def stock_worth(db: Session, tenant_id: uuid.UUID) -> dict:
+    """The sums of stock_value() without its rows, counted by the database."""
+    held = (
+        select(func.round(func.sum(StockBalanceDB.quantity) * PartDB.purchase_price, 2).label("value"),
+               PartDB.purchase_price.is_(None).label("without_price"))
+        .select_from(StockBalanceDB)
+        .join(PartDB, (PartDB.id == StockBalanceDB.part_id) & (PartDB.tenant_id == StockBalanceDB.tenant_id))
+        .where(StockBalanceDB.tenant_id == tenant_id,
+               or_(StockBalanceDB.quantity != 0, StockBalanceDB.needs_count.is_(True)))
+        .group_by(PartDB.id).subquery()
+    )
+    value, without = db.execute(select(
+        func.coalesce(func.sum(held.c.value), 0), func.count().filter(held.c.without_price))).one()
+    return {"purchase_value": billing.money(value), "without_purchase_price": without}
+
+
 def stock_value(db: Session, tenant_id: uuid.UUID) -> dict:
     """Every balance that is not zero (or is flagged for a count), valued
     at the part's purchase price and its sales price as they are now;

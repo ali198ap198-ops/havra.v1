@@ -23,6 +23,7 @@ from app.all_models import metadata
 from app.core.config import settings
 from app.main import app
 from app.security.permissions import UserRole
+from app.workshop import reports
 from app.workshop.models import StockBalanceDB, StockLotBalanceDB, StockMovementDB
 from conftest import TestingSessionLocal
 from test_billing import ok
@@ -202,3 +203,11 @@ def test_the_history_adds_up_to_the_balances(demo):
             key = (row.part_id, row.location_id)
             batches[key] = batches.get(key, 0) + row.quantity
         assert batches and all(quantity <= max(held[key], 0) for key, quantity in batches.items())
+
+
+def test_the_sum_of_the_stock_is_the_reports_sum(demo):
+    _, tenant_id = demo
+    with TestingSessionLocal() as db:
+        listed, summed = reports.stock_value(db, tenant_id), reports.stock_worth(db, tenant_id)
+    assert summed["purchase_value"] == listed["purchase_value"] > 0
+    assert summed["without_purchase_price"] == listed["without_purchase_price"]
