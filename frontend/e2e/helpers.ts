@@ -75,7 +75,7 @@ export async function apiGet<T>(email: string, path: string): Promise<T> {
 
 /** PATCH (or another write) through the API as `email`. */
 export async function apiWrite(
-  email: string, method: 'PATCH' | 'POST', path: string, data: unknown, password = DEMO_PASSWORD,
+  email: string, method: 'PATCH' | 'POST' | 'PUT', path: string, data: unknown, password = DEMO_PASSWORD,
 ): Promise<number> {
   const api = await apiRequest.newContext({ baseURL: 'http://localhost:4173' })
   try {

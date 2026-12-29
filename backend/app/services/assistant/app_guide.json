@@ -600,6 +600,7 @@
             "Öppna Lager och ”Fyll på bilar” och välj bilen.",
             "Har bilen nivåer visar appen vad som fattas. Tryck ”Fyll på” när du har lagt varorna i bilen.",
             "En enstaka vara flyttar du under ”Flytta varor”.",
+            "Det som ligger i bilen utan att behövas står under ”Oanvänt material i bilen”.",
             "Vad bilen ska ha med sig bestämmer lagret, verkmästaren eller administratören."
           ],
           "page": "/lager/pafyllning", "next": ["transfer", "pick-list"]
@@ -609,8 +610,9 @@
           "question": "Hur plockar jag delar till morgondagens jobb?",
           "also": ["plocklista", "plocka material", "förbereda jobb", "vad ska packas", "material till imorgon"],
           "steps": [
-            "Öppna Lager och ”Fyll på bilar”. Under ”Plocklista” väljer du dag.",
+            "Öppna Lager och ”Fyll på bilar”. Under ”Plocklista” väljer du dag, och om listan ska gälla en eller flera dagar.",
             "Listan visar delarna som är planerade på jobben. Tryck ”Lägg i bilen” när du har plockat dem.",
+            "Räcker inte hyllan står det om varan finns på en annan plats eller i en annan bil.",
             "Är listan tom har kontoret inte planerat något material den dagen."
           ],
           "page": "/lager/pafyllning", "next": ["refill", "transfer"]

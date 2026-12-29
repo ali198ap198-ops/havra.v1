@@ -819,7 +819,7 @@ export type PlannedPart = {
   on_job: number;
 };
 
-// GET /workshop/pick-list?date=YYYY-MM-DD
+// GET /workshop/pick-list?date=YYYY-MM-DD&days=1
 export type PickLine = {
   part_id: string;
   article_number: string;
@@ -831,9 +831,27 @@ export type PickLine = {
   van_stock: number | null;
   source_location_id: string;
   source_stock: number;
+  // What the source has left once jobs planned earlier have got theirs.
+  available: number;
+  missing: number;
+  // Where the missing quantity lies: other shelves, then other vans.
+  elsewhere: { location_id: string; quantity: number }[];
+};
+
+// GET /workshop/locations/{id}/unused
+export type UnusedPart = {
+  part_id: string;
+  article_number: string;
+  name: string;
+  unit: string;
+  stock: number;
+  needed: number;
+  surplus: number;
+  target_location_id: string;
 };
 
 export type PickListJob = {
+  planned_date: string;
   work_order_id: string;
   order_number: string;
   description: string | null;

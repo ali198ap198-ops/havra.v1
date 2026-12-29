@@ -1545,6 +1545,30 @@
 .pick-job .button {
   margin-top: 8px;
 }
+.pick-elsewhere {
+  display: block;
+  font-size: 0.9em;
+}
+.pick-elsewhere .link-button {
+  margin-left: 6px;
+}
+.pick-totals,
+.van-unused {
+  margin: 12px 0;
+}
+.van-unused-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.van-unused-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--color-line);
+}
 .pick-done td {
   color: var(--color-text-muted, #52657a);
 }

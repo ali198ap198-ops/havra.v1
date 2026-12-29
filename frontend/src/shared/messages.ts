@@ -288,6 +288,7 @@ const BACKEND_MESSAGES: Record<string, string> = {
   "The data changed during the import; nothing was saved. Try again":
     "Uppgifterna ändrades under importen, så inget sparades. Försök igen.",
   "Run not found": "Körningen hittades inte.",
+  "The location is not a service van": "Platsen är ingen servicebil.",
   // Fortnox (backend/app/workshop/economy).
   "Fortnox is not set up on this server": "Kopplingen till Fortnox är inte påslagen på servern.",
   "The company is not connected to Fortnox": "Företaget är inte anslutet till Fortnox. Anslut igen.",

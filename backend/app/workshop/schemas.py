@@ -2136,6 +2136,11 @@ class PlannedPartResponse(BaseModel):
     on_job: QuantityOut
 
 
+class PickElsewhere(BaseModel):
+    location_id: uuid.UUID
+    quantity: QuantityOut
+
+
 class PickLine(BaseModel):
     part_id: uuid.UUID
     article_number: str
@@ -2148,9 +2153,29 @@ class PickLine(BaseModel):
     van_stock: QuantityOut | None
     source_location_id: uuid.UUID
     source_stock: QuantityOut
+    # What the source has left for this job, once jobs planned before it
+    # have got theirs, and what is short after that.
+    available: QuantityOut
+    missing: QuantityOut
+    # Where the missing quantity lies: other shelves, then other vans.
+    elsewhere: list[PickElsewhere]
+
+
+class UnusedPart(BaseModel):
+    """A part in a van beyond its level and what the open jobs need."""
+
+    part_id: uuid.UUID
+    article_number: str
+    name: str
+    unit: str
+    stock: QuantityOut
+    needed: QuantityOut
+    surplus: QuantityOut
+    target_location_id: uuid.UUID
 
 
 class PickListJob(BaseModel):
+    planned_date: Day
     work_order_id: uuid.UUID
     order_number: str
     description: str | None
