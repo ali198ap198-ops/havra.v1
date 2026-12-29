@@ -84,10 +84,16 @@
   margin-top: var(--space-2);
 }
 
+.purchase-actions > .workshop-field {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .purchase-actions .part-picker,
 .purchase-actions .part-picker-selected {
-  flex: 1 1 calc(260px * var(--scale));
-  max-width: calc(420px * var(--scale));
+  width: calc(420px * var(--scale));
+  min-width: 0;
+  max-width: 100%;
 }
 
 .purchase-actions .part-picker .panel-select {

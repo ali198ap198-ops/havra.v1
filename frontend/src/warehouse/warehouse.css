@@ -416,11 +416,14 @@
   font-weight: 400;
 }
 
+/* The name keeps room for itself: in a narrow column the stock and the
+   button go to the next line instead of over the name. */
 .part-picker-selected > div {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  flex: 1 1 calc(120px * var(--scale));
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .part-picker-selected button {
