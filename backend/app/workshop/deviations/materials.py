@@ -369,6 +369,8 @@ def detect(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID | None = 
     net = _net_quantities_per_order(db, tenant_id, ids)
     parts = {part.id: part for part in db.scalars(select(PartDB).where(
         PartDB.tenant_id == tenant_id, PartDB.id.in_({part_id for each in net.values() for part_id in each})))}
+    templates = {template.id: template for template in db.scalars(select(ServiceTemplateDB).where(
+        ServiceTemplateDB.tenant_id == tenant_id, ServiceTemplateDB.id.in_({order.template_id for order in orders})))}
     own_prices = set(db.execute(select(WorkOrderPartPriceDB.work_order_id, WorkOrderPartPriceDB.part_id).where(
         WorkOrderPartPriceDB.tenant_id == tenant_id, WorkOrderPartPriceDB.work_order_id.in_(ids))).all())
     prices = billing.company_prices(db, tenant_id)
@@ -395,9 +397,11 @@ def detect(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID | None = 
                 f"Order {order.order_number} har {number(hours)} h arbete men inget material.",
                 work_order_id=order.id, machine_id=order.machine_id, confidence="low", sources=[where],
             ))
+        template = templates.get(order.template_id)
+        included = {row.part_id for row in template.parts} if template and template.billing != "normal" else set()
         for part_id, quantity in booked.items():
             part = parts[part_id]
-            if part.unit_price == 0 and (order.id, part_id) not in own_prices:
+            if part_id not in included and part.unit_price == 0 and (order.id, part_id) not in own_prices:
                 found.append(Finding(
                     "unbilled_material", f"unbilled:{order.id}:{part_id}",
                     f"{number(quantity)} {part.unit} {part.article_number} {part.name} på order {order.order_number} "

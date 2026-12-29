@@ -36,7 +36,7 @@ from app.workshop.common import (
     not_found,
     now,
 )
-from app.workshop import approval, backorders, billing
+from app.workshop import approval, backorders, billing, templates_service
 from app.workshop.campaigns_service import campaign_for
 from app.workshop.deviations import materials, records
 from app.workshop.material_trace import material_events
@@ -556,6 +556,8 @@ class WorkOrderService:
             work_order.id = uuid.uuid4()
             _audit_campaign(db, work_order, user_id, None, campaign)
         db.add(work_order)
+        if data.template_id is not None:
+            templates_service.apply(db, work_order, templates_service.usable(db, tenant_id, data.template_id), user_id)
         # The pre-check above gives a friendly error in the common case;
         # the unique constraint is the real guard against concurrent inserts.
         commit(
@@ -1148,6 +1150,7 @@ class WorkOrderService:
             "campaign": priced["campaign"],
             "invoice_holds": work_order.invoice_holds,
             "backorders": backorders.listed(db, tenant_id, work_order),
+            **templates_service.of_order(db, work_order),
             "reviews": _reviews(db, work_order),
         }
 
@@ -1379,8 +1382,15 @@ def billing_check(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -
     if hours >= materials.MANY_HOURS and not parts and not gaps:
         warn("hours_without_parts",
              f"{_comma(hours)} h arbete men inget material. Har delar tagits utan att registreras?")
+    template = templates_service.of_order(db, work_order)["template"]
+    included = {row.part_id for row in template.parts} if template and template.billing != "normal" else set()
     for line in lines:
-        if line["unit_price"] is not None and Decimal(line["unit_price"]) == 0:
+        if line["ref_id"] in included and line["kind"] == "part":
+            # Material of an agreed price is to be at 0 kr, and nothing else.
+            if line["amount"]:
+                warn("included_charged", f"{line['description']} {materials.BILLING_TEXT[template.billing]} enligt mallen "
+                                         f"{template.name} men debiteras. Sätt 0 kr på raden om det inte ska med.", "confirm")
+        elif line["unit_price"] is not None and Decimal(line["unit_price"]) == 0:
             warn("zero_price", f"{line['description']} står på 0 kr.")
     if parts:
         purchase = dict(db.execute(

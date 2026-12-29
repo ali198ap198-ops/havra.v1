@@ -19,7 +19,7 @@ from pydantic import (
 
 from app.workshop.barcodes import barcode_problem
 from app.workshop.deviations.kinds import KINDS
-from app.workshop.models import COUNT_REASONS, DEVIATION_SEVERITIES, DEVIATION_STATUSES, MATERIAL_DECISIONS
+from app.workshop.models import COUNT_REASONS, DEVIATION_SEVERITIES, DEVIATION_STATUSES, MATERIAL_DECISIONS, TEMPLATE_BILLING
 from app.workshop.part_number_rules import find_forbidden_character
 
 
@@ -169,6 +169,8 @@ class WorkOrderCreate(BaseModel):
     # The customer of an order without a machine, e.g. for loose parts.
     # With a machine, its owner is the customer.
     customer_id: uuid.UUID | None = None
+    # Its material is planned on the order and its check points added.
+    template_id: uuid.UUID | None = None
 
 
 class WorkOrderResponse(BaseModel):
@@ -954,6 +956,39 @@ class InvoiceBasis(BaseModel):
     locked_at: datetime | None = None
 
 
+class JobCheck(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    text: str
+    done_at: datetime | None
+    done_by: uuid.UUID | None
+
+
+class JobTemplateName(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    billing: Literal[TEMPLATE_BILLING]
+    expected_hours: Decimal | None
+
+
+class JobTemplate(BaseModel):
+    """The service template a job follows, and its check points."""
+
+    template: JobTemplateName | None
+    checks: list[JobCheck]
+
+
+class JobTemplateChoice(BaseModel):
+    template_id: uuid.UUID | None
+
+
+class CheckTick(BaseModel):
+    done: bool
+
+
 class WorkOrderDetail(BaseModel):
     """Everything a technician needs on site, and the invoice basis."""
 
@@ -989,6 +1024,8 @@ class WorkOrderDetail(BaseModel):
     backorders: list[BackorderResponse] = []
     # Every step between the technician and the office, newest first.
     reviews: list[WorkOrderReviewResponse] = []
+    template: JobTemplateName | None = None
+    checks: list[JobCheck] = []
 
 
 class PartPriceSet(BaseModel):
@@ -2398,3 +2435,62 @@ class MaterialGap(BaseModel):
     part_name: str | None
     unit: str | None
     quantity: QuantityOut | None
+
+
+# -------------------------
+# Service templates (servicemallar)
+# -------------------------
+
+TemplateWord = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=60)]
+
+
+class TemplatePart(BaseModel):
+    part_id: uuid.UUID
+    quantity: Quantity
+
+
+class TemplatePartWithAlternatives(TemplatePart):
+    # Parts that may be used instead: another brand of the same filter.
+    alternatives: Annotated[list[TemplatePart], Field(max_length=10)] = []
+
+
+class ServiceTemplateSave(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
+    description: str | None = Field(default=None, max_length=2000)
+    # Suggested for an order that names the interval or one of the words.
+    interval_hours: int | None = Field(default=None, ge=1, le=100_000)
+    keywords: Annotated[list[TemplateWord], Field(max_length=20)] = []
+    # Makes, models or types; empty for every machine.
+    machines: Annotated[list[TemplateWord], Field(max_length=50)] = []
+    expected_hours: Decimal | None = Field(default=None, gt=0, le=1000, max_digits=6, decimal_places=2)
+    billing: Literal[TEMPLATE_BILLING] = "normal"
+    checkpoints: Annotated[
+        list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]], Field(max_length=50),
+    ] = []
+    parts: Annotated[list[TemplatePartWithAlternatives], Field(max_length=100)] = []
+
+
+class TemplatePartResponse(BaseModel):
+    part_id: uuid.UUID
+    article_number: str
+    name: str
+    unit: str
+    quantity: QuantityOut
+
+
+class TemplatePartsResponse(TemplatePartResponse):
+    alternatives: list[TemplatePartResponse]
+
+
+class ServiceTemplateResponse(BaseModel):
+    id: uuid.UUID
+    name: str
+    description: str | None
+    interval_hours: int | None
+    keywords: list[str]
+    machines: list[str]
+    expected_hours: Decimal | None
+    billing: Literal[TEMPLATE_BILLING]
+    checkpoints: list[str]
+    parts: list[TemplatePartsResponse]
+    archived_at: datetime | None
