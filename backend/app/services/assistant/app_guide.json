@@ -236,7 +236,7 @@
           "steps": [
             "Öppna jobbet och skriv under ”Utfört arbete”.",
             "Tryck ”Diktera” om du hellre pratar in texten. Knappen syns bara om webbläsaren klarar det.",
-            "Texten sparas av sig själv och följer med till fakturan, så kunden läser den.",
+            "Texten sparas av sig själv medan du skriver, även utan täckning, och följer med till fakturan. Under rutan ser du om den är sparad.",
             "Vill du ha hjälp att snygga till texten: skriv till mig ”Skriv servicerapport för order” och ordernumret."
           ],
           "page": "/jobb", "next": ["finish-job", "photo"]
@@ -669,7 +669,7 @@
           "also": ["nytt jobb", "ny arbetsorder", "lägga upp ett jobb", "boka ett jobb", "registrera ett jobb", "er referens", "akut jobb", "prioritet"],
           "steps": [
             "Öppna Arbetsordrar och ”Ny arbetsorder”.",
-            "Välj maskin. Kund och adress följer med. Skriv vad som ska göras.",
+            "Välj maskin. Kund och adress följer med. Finns ingen maskin väljer du kunden. Skriv vad som ska göras.",
             "Välj tekniker, dag och prioritet, eller lämna det tomt och planera senare i schemat.",
             "Tryck ”Skapa arbetsorder”. Ordernumret sätts av sig självt."
           ],
@@ -705,7 +705,7 @@
           "steps": [
             "Öppna ordern under Arbetsordrar. Prioritet, dag och tekniker ändrar du direkt.",
             "Uppdrag, er referens och maskin ligger under ”Ändra uppdrag, er referens”.",
-            "Det går tills teknikern har skickat in jobbet."
+            "Maskinen ändrar du tills teknikern har skickat in jobbet, resten tills ordern är fakturerad. Har ordern ingen maskin väljer du kunden på samma ställe."
           ],
           "page": "/arbetsordrar", "next": ["schedule", "delete-order"]
         },
@@ -734,7 +734,7 @@
           "steps": [
             "Öppna Arbetsordrar och ”Kunder” och tryck ”Ny kund”.",
             "Fyll i namn och gärna telefon, e-post, adress och avstånd. Eget timpris och rabatt sätter du också här.",
-            "Tryck ”Spara kund”.",
+            "Tryck ”Spara kund”. Finns kunden redan säger appen till. Två olika företag kan heta samma sak, fyll då i organisationsnumret.",
             "En kund kan inte raderas, men du kan trycka ”Arkivera” på kundens sida. Historiken finns kvar."
           ],
           "page": "/kunder", "next": ["machine", "import", "new-order"]
@@ -774,7 +774,8 @@
           "steps": [
             "Öppna ordern under ”Klara för granskning” på Arbetsordrar.",
             "Kontrollera tid, artiklar, resor och text.",
-            "Tryck ”Godkänn för fakturering”.",
+            "Frågar appen om något stämmer, till exempel en klocka som gått hela natten, kontrollerar du det och kryssar i att det stämmer.",
+            "Tryck ”Godkänn för fakturering”. Då låses priserna. Ändras ordern sedan ska den godkännas igen.",
             "Saknas något trycker du ”Begär komplettering” och skriver vad. Då går ordern tillbaka till teknikern."
           ],
           "page": "/arbetsordrar", "next": ["invoice", "adjust-basis"]
@@ -782,14 +783,26 @@
         {
           "id": "invoice", "start": true, "can": ["invoice"], "who": "Kontoret, verkmästaren eller administratören gör det.",
           "question": "Hur fakturerar jag ett jobb?",
-          "also": ["göra en faktura", "skicka faktura", "markera fakturerad", "fakturaunderlag", "underlag till faktura", "ångra fakturerad", "skapa faktura"],
+          "also": ["göra en faktura", "skicka faktura", "markera fakturerad", "fakturaunderlag", "underlag till faktura", "skapa faktura"],
           "text": "Appen gör underlaget. Själva fakturan gör ni i ert affärssystem.",
           "steps": [
             "Öppna en order under ”Klara för fakturering” på Arbetsordrar och kontrollera underlaget.",
             "För över det: tryck ”Kopiera underlag”, hämta ”Fakturaunderlag (PDF)” eller gör en fil under ”Pyramid”.",
-            "Tryck ”Markera fakturerad”. Då låses underlaget och ordern kan inte öppnas igen, så kontrollera först."
+            "Tryck ”Markera fakturerad”, kontrollera belopp och kund och bekräfta. Då låses underlaget."
           ],
-          "page": "/arbetsordrar", "next": ["cannot-invoice", "pyramid", "adjust-basis"]
+          "page": "/arbetsordrar", "next": ["correct-invoice", "cannot-invoice", "pyramid"]
+        },
+        {
+          "id": "correct-invoice", "can": ["invoice"], "who": "Kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur rättar jag en faktura som blev fel?",
+          "also": ["ångra fakturerad", "ångra faktura", "fakturan blev fel", "kreditera faktura", "makulera faktura", "kreditfaktura", "fel på fakturan", "rätta faktura"],
+          "steps": [
+            "Öppna den fakturerade ordern på Arbetsordrar och tryck ”Rätta fakturan”.",
+            "Skriv vad som är fel och svara om fakturan har skickats eller bokförts. Då krediteras den, annars makuleras den.",
+            "Ordern är öppen för kontoret igen. Rätta den, godkänn den och markera den fakturerad på nytt.",
+            "Den gamla fakturan sparas alltid och ligger kvar under ”Fakturor på ordern”."
+          ],
+          "page": "/arbetsordrar", "next": ["adjust-basis", "invoice"]
         },
         {
           "id": "cannot-invoice", "can": ["invoice"], "who": "Kontoret, verkmästaren eller administratören fakturerar.",
@@ -798,6 +811,7 @@
           "facts": [
             "Ordern måste vara godkänd. Öppna den och tryck ”Godkänn för fakturering”.",
             "En rad kan sakna pris. Sätt det med pennan vid raden.",
+            "Ordern kan sakna kund. Välj kunden under ”Ändra uppdrag, er referens”.",
             "Ordern kan vänta på en leverantörs faktura. Tryck ”Fakturan har kommit” på ordern när den är här.",
             "En del som beställts hem kan vara på väg. Ta emot den i lagret eller avbeställ den på ordern."
           ],
@@ -810,7 +824,7 @@
           "steps": [
             "Öppna ordern när teknikern är klar och gå till ”Underlag för faktura”.",
             "Tryck på pennan vid raden, ändra och tryck ”Spara”. Det gäller bara den ordern.",
-            "Varje ändring sparas i ändringsloggen. När ordern är fakturerad är underlaget låst."
+            "Varje ändring sparas i ändringsloggen. Var ordern godkänd ska den godkännas igen. När ordern är fakturerad är underlaget låst."
           ],
           "page": "/arbetsordrar", "next": ["campaign", "prices", "invoice"]
         },
@@ -952,7 +966,7 @@
             "Öppna ”Användare” i menyn och tryck ”Lägg till”.",
             "Skriv personens e-post, välj ett tillfälligt lösenord på minst 12 tecken och en roll.",
             "Berätta lösenordet för personen. Appen mejlar det inte.",
-            "Slutar någon trycker du ”Inaktivera”. Personen kan inte logga in men allt den har gjort finns kvar."
+            "Slutar någon trycker du ”Inaktivera”. Personen kan inte logga in, klockan stoppas och jobb som inte är klara blir lediga. Allt personen har gjort finns kvar."
           ],
           "page": "/anvandare", "next": ["roles", "locations"]
         },

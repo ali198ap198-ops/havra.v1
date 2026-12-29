@@ -733,7 +733,8 @@ function WarehousePage({ apiRequest, currentUser, tab, onTab: setTab }: Warehous
           <div hidden={tab !== "reports"}>
             {tab === "reports" && (
               <>
-                <WarehouseReports />
+                {/* The files hold prices; the server refuses them to the others. */}
+                {can(currentUser.role, "view_prices") && <WarehouseReports />}
                 <section className="list-section">
                   <h2>Alla lagerhändelser</h2>
                   <p className="part-picker-hint">

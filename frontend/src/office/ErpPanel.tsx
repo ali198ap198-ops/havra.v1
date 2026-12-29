@@ -211,16 +211,19 @@ function InvoiceExport({
         ) : (
           <>
             <p className="job-note">
-              Fakturerade order från och med {pending.export_invoices_from} som inte har exporterats. Varje order
-              exporteras en gång; filen sparas under Körningar.
+              Fakturerade order från och med {pending.export_invoices_from} som inte har exporterats. Varje faktura
+              och kredit exporteras en gång; filen sparas under Körningar.
             </p>
             {pending.orders.length === 0 ? (
               <p className="job-note">Inga order väntar.</p>
             ) : (
               <ul className="erp-list">
                 {pending.orders.map((order) => (
-                  <li key={order.work_order_id} className={order.problem ? "warn" : ""}>
-                    <strong>{order.order_number}</strong>
+                  <li key={order.basis_id} className={order.problem ? "warn" : ""}>
+                    <strong>
+                      {order.order_number}
+                      {order.kind === "credit" ? " (kredit)" : ""}
+                    </strong>
                     <span>{order.customer_name ?? "Ingen kund"}</span>
                     <span className="job-muted">{order.customer_number ? `Kundnr ${order.customer_number}` : ""}</span>
                     <span>{formatMoney(order.total_amount)}</span>

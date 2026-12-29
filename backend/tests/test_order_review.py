@@ -57,9 +57,10 @@ def test_what_the_technician_changes_after_the_approval_is_reviewed_again(wide):
     _, users, as_ = wide
     order = finished_job(as_, users)
     ok(as_("office").post(path(order, "/approve")))
-    # The office's own changes keep it.
+    # The office's own changes too: what is invoiced is what was approved.
     ok(as_("office").patch(path(order), json={"billed_hours": "2", "work_text": "Bytt skivor och belägg."}))
-    assert detail(as_, order)["work_order"]["approved_at"]
+    assert detail(as_, order)["work_order"]["approved_at"] is None
+    ok(as_("office").post(path(order, "/approve")))
 
     ok(as_("tech").patch(path(order), json={"work_text": "Bytt skivor, belägg och slang."}))
     seen = detail(as_, order)

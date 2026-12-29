@@ -4,6 +4,8 @@ import { describe, it } from "node:test";
 
 import {
   billableHours,
+  forgottenClock,
+  forgottenClockText,
   elapsedSeconds,
   findParts,
   formatClock,
@@ -45,8 +47,9 @@ describe("time", () => {
     assert.equal(formatClock(3725), "01:02:05");
   });
 
-  it("bills every started quarter, at least one", () => {
-    assert.equal(billableHours(0), 0.25);
+  it("bills every started quarter", () => {
+    assert.equal(billableHours(0), 0, "nothing worked is nothing billed");
+    assert.equal(billableHours(1), 0.25);
     assert.equal(billableHours(900), 0.25);
     assert.equal(billableHours(901), 0.5);
     assert.equal(billableHours(3700), 1.25);
@@ -221,5 +224,18 @@ describe("officeGroups", () => {
     assert.deepEqual(groups.waiting.map((j) => j.id), ["b", "a"]);
     assert.deepEqual(groups.active.map((j) => j.id), ["e"]);
     assert.deepEqual(groups.invoiced.map((j) => j.id), ["f"]);
+  });
+});
+
+describe("a clock that was forgotten", () => {
+  const pass = (hours: number) => ({ seconds: hours * 3600, started_at: "2026-12-28T07:00:00Z", ended_at: "2026-12-28T15:00:00Z" });
+
+  it("is told about after twelve hours without a pause, also while it runs", () => {
+    assert.equal(forgottenClock([pass(8), pass(9)], 0), null, "two ordinary days");
+    assert.equal(forgottenClock([pass(8), pass(26.4)], 0), 26.4 * 3600);
+    assert.equal(forgottenClock([pass(8)], 13 * 3600), 13 * 3600);
+    // The running session has no end: its seconds are the caller's.
+    assert.equal(forgottenClock([{ ...pass(50), ended_at: null }], 60), null);
+    assert.equal(forgottenClockText(26.4 * 3600), "Klockan har gått 26,4 h i sträck.");
   });
 });

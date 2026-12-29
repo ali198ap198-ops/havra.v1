@@ -6,6 +6,7 @@ import { STAGE_LABELS, jobStage, isClosed } from "../shared/jobLogic";
 import type { ApiRequest } from "../shared/types";
 import { EMPTY_MACHINE_FORM, customerForm, customerTermsText, machineForm } from "./registryLogic";
 import { CustomerFields, MachineFields } from "./registryForms";
+import SimilarCustomer from "./SimilarCustomer";
 import { useRegistrySend } from "./useRegistrySend";
 import type { Customer, Job, Machine } from "../shared/jobTypes";
 
@@ -26,7 +27,7 @@ type Props = {
 // One customer: how to reach them, the machines they own, every job on
 // those machines, and their prices and terms.
 function CustomerDetail({ apiRequest, canEdit, canPlan, customer, customers, machines, jobs, onChanged, onNewJob }: Props) {
-  const { error, notice, busy, send } = useRegistrySend(apiRequest, onChanged);
+  const { error, notice, busy, send, similar } = useRegistrySend(apiRequest, onChanged);
   const [editing, setEditing] = useState(false);
   const [editingMachine, setEditingMachine] = useState<string | null>(null);
   const [addingMachine, setAddingMachine] = useState(false);
@@ -51,6 +52,7 @@ function CustomerDetail({ apiRequest, canEdit, canPlan, customer, customers, mac
         <ArrowLeft size={16} aria-hidden="true" /> Alla kunder
       </Link>
 
+      <SimilarCustomer question={similar} />
       {error && <p className="job-error">{error}</p>}
       {notice && (
         <p className="job-success" role="status">

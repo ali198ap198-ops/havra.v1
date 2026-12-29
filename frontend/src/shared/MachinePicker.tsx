@@ -40,7 +40,7 @@ function MachinePicker({ machines, customerById, value, onChange, disabled = fal
         value={query}
         disabled={disabled}
         onChange={(event) => search(event.target.value)}
-        placeholder="Sök MK-nr, modell, reg.nr eller kund"
+        placeholder="Sök maskin, reg.nr eller kund"
         aria-label="Sök maskin"
       />
       <select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} aria-label="Maskin">

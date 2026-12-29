@@ -221,10 +221,11 @@
   padding: 0 6px;
 }
 
+/* The whole name, on as many lines as it takes: in a narrow column a cut
+   name says nothing about whose job it is. */
 .schedule-job-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .schedule-editor .schedule-editor-fields {

@@ -16,7 +16,7 @@ test('teknikern gör jobbet i telefonen och skickar det till kontoret', async ({
   await expect(page.getByText('MK-0877').first()).toBeVisible()
   // Opening an own new job for today starts its clock.
   await expect(page.getByText('Klockan startade när du öppnade ordern.')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Pausa' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pausa', exact: true })).toBeVisible()
 
   // The brake pads by their EAN, as a hand scanner types it.
   await page.getByLabel('Sök artikel').fill('7350012440152')
@@ -90,7 +90,9 @@ test('kontoret justerar underlaget, laddar ner det och markerar ordern fakturera
   const pdf = await readFile((await download.path())!)
   expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-')
 
+  // One press is not enough: what and to whom is confirmed first.
   await page.getByRole('button', { name: 'Markera fakturerad' }).click()
+  await page.getByRole('button', { name: 'Ja, markera fakturerad' }).click()
   await expect(page.getByText('Markerad som fakturerad. Underlaget är låst.')).toBeVisible()
 
   const order = await orderByNumber('1001')

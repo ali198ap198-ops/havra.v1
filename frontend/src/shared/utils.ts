@@ -15,8 +15,8 @@ export type UserDirectory = ReadonlyMap<string, string>;
 
 export const EMPTY_USER_DIRECTORY: UserDirectory = new Map();
 
-export function buildUserDirectory(users: { id: string; email: string }[]): UserDirectory {
-  return new Map(users.map((user) => [user.id, personName(user.email)]));
+export function buildUserDirectory(users: { id: string; email: string; is_active?: boolean }[]): UserDirectory {
+  return new Map(users.map((user) => [user.id, `${personName(user.email)}${user.is_active === false ? " (avstängd)" : ""}`]));
 }
 
 // A person as people say it: "patrik@demo.se" is "Patrik" and

@@ -279,7 +279,7 @@ def test_the_stock_value_list_values_every_balance_at_the_purchase_price(shop):
                          headers={"Idempotency-Key": "4d6c6b0e-5a7e-4b55-8d0a-1f1b6cf1a001"}), 201)
     car = van(as_, users)
     # Taken from the van with nothing there: the van goes below zero.
-    order = ok(as_("office").post("/workshop/work-orders", json={"assigned_to": str(users["tech"])}), 201)
+    order = ok(as_("office").post("/workshop/work-orders", json={"description": "Service", "assigned_to": str(users["tech"])}), 201)
     ok(as_("tech").post("/workshop/withdrawals", json={
         "part_id": oil["id"], "work_order_id": order["id"], "quantity": 2, "location_id": car["id"],
     }), 201)

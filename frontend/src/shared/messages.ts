@@ -29,6 +29,21 @@ const BACKEND_MESSAGES: Record<string, string> = {
   "The work order is already invoiced": "Arbetsordern är redan fakturerad.",
   "The work order must be approved before it is invoiced": "Ordern måste granskas och godkännas innan den faktureras.",
   "The work order is already approved": "Ordern är redan godkänd.",
+  "The work order needs a customer before it is invoiced": "Ordern har ingen kund. Välj kund innan den faktureras.",
+  "The work order has changed since it was approved. Approve it again.":
+    "Ordern har ändrats sedan den godkändes. Granska den och godkänn igen.",
+  "The amount has changed since you opened the work order. Check it and approve again.":
+    "Beloppet har ändrats sedan du öppnade ordern. Kontrollera det nya beloppet och godkänn igen.",
+  "Give a machine, a customer or a description": "Välj en maskin eller en kund, eller skriv vad som ska göras.",
+  "A clock ran for more than 24 hours. Correct the work session, or the billed hours, first.":
+    "En klocka har gått i mer än 24 timmar. Rätta arbetspasset, eller de debiterade timmarna, först.",
+  "Confirm that the warnings are checked before you approve": "Bekräfta att du har kontrollerat varningarna innan du godkänner.",
+  "Only an invoiced work order can be corrected": "Bara en fakturerad order kan rättas.",
+  "The invoice was made before invoice bases were kept, and cannot be corrected here":
+    "Fakturan gjordes innan appen sparade fakturaunderlag och kan inte rättas här. Rätta den i ekonomisystemet.",
+  "The work order is not approved": "Ordern är inte godkänd.",
+  "Many people are using the system right now, try again in a moment":
+    "Det är många som använder systemet just nu. Försök igen om en stund.",
   "Only a completed work order can be approved": "Bara en order som teknikern har skickat in kan godkännas.",
   "Only a completed, not yet invoiced work order can be sent back":
     "Bara en order som är klar och inte fakturerad kan skickas tillbaka.",
@@ -281,6 +296,9 @@ function sessionSpan(text: string): string {
 // Messages with a batch or serial number, a date, a location or a quantity
 // in them. Quantities come as "2.5"; shown as "2,5".
 const PATTERN_MESSAGES: [RegExp, (match: RegExpExecArray) => string][] = [
+  [/^The customer already exists: (.+)$/, (match) => `Kunden finns redan: ${match[1]}.`],
+  [/^There may already be such a customer: (.+)$/, (match) => `Det kan vara samma kund som ${match[1]}.`],
+  [/^The registration number already exists: (.+)$/, (match) => `Registreringsnumret finns redan på ${match[1]}.`],
   [
     /^The time runs into the work on order (\S+), (.+)$/,
     (match) => `Tiden krockar med passet på order ${match[1]}, ${sessionSpan(match[2] ?? "")}.`,

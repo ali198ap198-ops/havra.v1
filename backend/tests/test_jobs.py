@@ -41,19 +41,29 @@ def shop(client):
     return tenant_id, users, as_
 
 
-def make_machine(as_, number="MK-1042"):
+def make_customer(as_, name="Ekholms Åkeri AB"):
+    """The customer of that name, created if needed."""
     api = as_("admin")
+    for customer in api.get("/workshop/customers").json():
+        if customer["name"] == name:
+            return customer
     customer = api.post("/workshop/customers", json={
-        "name": "Ekholms Åkeri AB", "phone": "070-174 06 11",
+        "name": name, "phone": "070-174 06 11",
         "address": "Industrivägen 4, Enköping",
     })
     assert customer.status_code == 201, customer.text
+    return customer.json()
+
+
+def make_machine(as_, number="MK-1042"):
+    customer = make_customer(as_)
+    api = as_("admin")
     machine = api.post("/workshop/machines", json={
         "machine_number": number, "model": "Volvo L60H", "year": 2018,
-        "customer_id": customer.json()["id"],
+        "customer_id": customer["id"],
     })
     assert machine.status_code == 201, machine.text
-    return customer.json(), machine.json()
+    return customer, machine.json()
 
 
 def shelf(as_, code):
@@ -109,7 +119,7 @@ def shift_clock(work_order_id, seconds):
 # -------------------------
 
 @pytest.mark.parametrize("seconds, hours", [
-    (0, "0.25"), (1, "0.25"), (900, "0.25"), (901, "0.5"), (3600, "1"), (4500, "1.25"),
+    (0, "0"), (1, "0.25"), (900, "0.25"), (901, "0.5"), (3600, "1"), (4500, "1.25"),
 ])
 def test_every_started_quarter_is_billed(seconds, hours):
     assert billable_hours(seconds) == Decimal(hours)

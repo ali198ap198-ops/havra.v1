@@ -1,6 +1,6 @@
 // Pure helpers for the job flow, tested in tests/jobs.test.ts.
 
-import type { BackorderStatus, Campaign, ChargeKind, Job, JobDetail, PhotoKind, Priority, ReviewKind, StockPart, WorkOrderStatus } from "./jobTypes";
+import type { BackorderStatus, Campaign, ChargeKind, Job, JobDetail, PhotoKind, Priority, ReviewKind, StockPart, WorkOrderStatus, WorkSession } from "./jobTypes";
 import { addDays } from "./lots.ts";
 import { searchList } from "./search.ts";
 
@@ -90,8 +90,9 @@ export const REVIEW_LABELS: Record<ReviewKind, string> = {
   submitted: "Skickad till kontoret",
   returned: "Komplettering begärd",
   approved: "Godkänd för fakturering",
-  approval_withdrawn: "Ändrad efter godkännandet, granskas igen",
+  approval_withdrawn: "Godkännandet är borta, granskas igen",
   reopened: "Öppnad igen",
+  invoice_corrected: "Fakturan rättas",
 };
 
 /** What the technician should look at before sending the job to the office.
@@ -110,6 +111,23 @@ export function missingBeforeSubmit(
   if ((detail.backorders ?? []).some((line) => line.status === "to_order" || line.status === "ordered"))
     missing.push("En orderlagd del har inte kommit.");
   return missing;
+}
+
+// A clock that has run this long without a pause was probably forgotten
+// (LONG_SESSION in the backend, which asks the office about it).
+export const LONG_CLOCK_SECONDS = 12 * 3600;
+
+/** Seconds of the longest stretch without a pause, when it was probably
+ * forgotten; else null. `running`: the seconds of the clock now running. */
+export function forgottenClock(sessions: Pick<WorkSession, "seconds" | "started_at" | "ended_at">[], running: number): number | null {
+  const finished = sessions.filter((each) => each.started_at && each.ended_at).map((each) => each.seconds);
+  const longest = Math.max(running, 0, ...finished);
+  return longest > LONG_CLOCK_SECONDS ? longest : null;
+}
+
+/** "Klockan har gått 26,4 h i sträck." */
+export function forgottenClockText(seconds: number): string {
+  return `Klockan har gått ${formatHours(Math.round(seconds / 360) / 10)} i sträck.`;
 }
 
 export const BACKORDER_LABELS: Record<BackorderStatus, string> = {
@@ -173,9 +191,10 @@ export function formatClock(seconds: number): string {
   return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
 }
 
-/** Hours to bill, as the backend counts them: every started quarter, at least one. */
+/** Hours to bill, as the backend counts them: every started quarter, and
+ * nothing when no time was worked. */
 export function billableHours(seconds: number): number {
-  return Math.max(1, Math.ceil(seconds / 900)) / 4;
+  return Math.ceil(Math.max(0, seconds) / 900) / 4;
 }
 
 /** "1.25" -> "1,25 h"; numbers as Swedish decimals. */

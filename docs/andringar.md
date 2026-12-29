@@ -117,6 +117,7 @@ downgrade som är provad i CI; vad en downgrade raderar står i
 | `d2f6b8a4c1e7` | Passtämpling: arbetsdagar, raster och om arbetsrapporten är på (downgrade vägrar medan det finns stämplade dagar) |
 | `e8a4c2f6d1b9` | Granskning av arbetsorder, orsak vid rättad tid, belopp, datum och ansvarig på väntande fakturor (downgrade vägrar medan det finns granskningar) |
 | `f1b7d3e9a5c2` | Meddelanden (downgrade vägrar medan det finns meddelanden) |
+| `a4c8e2b6d0f3` | Låst underlag vid godkännande och flera fakturor per order: makulering och kredit (downgrade vägrar medan det finns rättade fakturor) |
 
 ## Hjälpen i arbetet
 
@@ -142,6 +143,28 @@ göra det säger svaret vem som gör det, och finns inget svar säger
 assistenten det i stället för att gissa. Under "Ny i appen?" finns
 exempelfrågor för rollen. Byter en knapp namn eller en sida adress ska
 svaret ändras; `frontend/tests/appGuide.test.ts` säger ifrån.
+
+## Tillförlitlighet: text, klockor, fakturor och många användare
+
+Genomgången av appen hittade 17 fel. De är rättade vid grundorsaken:
+
+- Teknikerns text skrivs till enheten vid varje tangenttryck och tas bort
+  därifrån först när servern har den. Går den inte att spara visas den, med
+  orsaken, tills användaren har tagit hand om den.
+- Klockan stoppas när jobbet går till någon annan eller kontot stängs av.
+  En klocka som gått över 12 timmar ska bekräftas innan ordern godkänns, och
+  en över 24 timmar ska rättas.
+- Priserna låses när ordern godkänns. Ändras innehållet försvinner
+  godkännandet. Att markera en order fakturerad bekräftas med belopp och
+  kund, och en felaktig faktura makuleras eller krediteras med orsak. Inget
+  raderas.
+- Servern släpper in så många anrop samtidigt som databasen klarar och
+  låter resten vänta på sin tur.
+- Ett datum sparas när det är helt inskrivet. En order utan maskin får sin
+  kund. Dubbletter av kunder och registreringsnummer stoppas, men två
+  företag får heta samma sak. Ett jobb utan tid debiterar ingen tid.
+- Assistenten räknar själv fram svar om fakturerat, försenat, vem som är på
+  jobbet och den egna dagen.
 
 ## Lagret som huvudsak
 

@@ -16,7 +16,7 @@ from conftest import TestingSessionLocal, alembic_config, test_engine
 from app.core.config import settings
 from app.security.permissions import UserRole
 
-from test_jobs import make_machine, make_order, make_part, shift_clock, shop  # noqa: F401
+from test_jobs import make_customer, make_machine, make_order, make_part, shift_clock, shop  # noqa: F401
 from test_workshop import act_as, create_tenant, create_user
 
 
@@ -50,7 +50,8 @@ def ok(response, code=200):
 def finished_job(as_, users, hours_seconds=3600, part=None, quantity=2, machine_id=None):
     """A job the technician worked on and completed, with `quantity` of
     `part` on it."""
-    order = make_order(as_, assigned_to=users["tech"], machine_id=machine_id)
+    owner = {} if machine_id else {"customer_id": make_customer(as_)["id"]}
+    order = make_order(as_, assigned_to=users["tech"], machine_id=machine_id, **owner)
     ok(as_("tech").post(f"/workshop/work-orders/{order['id']}/start"))
     shift_clock(order["id"], hours_seconds)
     if part is not None:
@@ -253,7 +254,10 @@ def test_invoicing_freezes_the_basis(shop, office):
     assert office().post(invoice).status_code == 409
     assert detail(as_, order)["work_order"]["status"] == "completed"
 
+    # A new price is a new invoice: it is approved again.
     ok(office().patch(f"{charges}/{callout['id']}", json={"unit_price": "450"}))
+    assert office().post(invoice).status_code == 409
+    ok(office().post(f"/workshop/work-orders/{order['id']}/approve"))
     before = detail(as_, order)["basis"]
     ok(office().post(invoice))
 

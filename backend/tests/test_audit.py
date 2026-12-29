@@ -240,7 +240,7 @@ def test_hours_reopening_and_invoicing_are_recorded(client, company, workshop):
     assert office.patch(order_path, json={"billed_hours": "1.25"}).status_code == 200
     assert office.post(f"{order_path}/reopen").status_code == 200
     assert as_(client, company, "tech").post(f"{order_path}/complete", json={}).status_code == 200
-    assert as_(client, company, "office").post(f"{order_path}/approve").status_code == 200
+    assert as_(client, company, "office").post(f"{order_path}/approve", json={"confirmed": True}).status_code == 200
     assert as_(client, company, "office").post(f"{order_path}/invoiced").status_code == 200
 
     actions = [e.action for e in entries() if e.entity_type == "work_order"]

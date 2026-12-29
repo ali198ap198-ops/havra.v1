@@ -56,6 +56,8 @@ STOCK_FIELDS = (
 INVOICE_ORDER_FIELDS = (
     Field("order_number", key=True),
     Field("customer_number", required=True),
+    # "Faktura", or "Kredit" for one that takes back an exported invoice.
+    Field("invoice_type"),
     Field("invoice_date", "date"),
     Field("completed_date", "date"),
     # The first and last day work was done, from the work sessions.

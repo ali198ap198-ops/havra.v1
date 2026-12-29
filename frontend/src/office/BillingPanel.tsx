@@ -1,7 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Check, Copy, FileText, Pencil } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { Check, Copy, FileText, Pencil, Undo2 } from "lucide-react";
 import type { ApiRequest, WorkshopUser } from "../shared/types";
-import { byUserLabel, type UserDirectory } from "../shared/utils";
+import { byUserLabel, formatDateTime, type UserDirectory } from "../shared/utils";
 import DownloadButton from "../shared/DownloadButton";
 import { formatQuantity } from "../shared/quantities";
 import { CHARGE_UNITS, formatClock, formatMoney, waitsFor } from "../shared/jobLogic";
@@ -21,7 +21,7 @@ import {
   workDoneText,
   type Change,
 } from "./billingLogic";
-import type { ChargeKind, InvoiceBasis, InvoiceBasisLine, JobDetail } from "../shared/jobTypes";
+import type { BillingWarning, ChargeKind, InvoiceBasis, InvoiceBasisLine, InvoiceVersion, JobDetail } from "../shared/jobTypes";
 
 type Act = (run: () => Promise<unknown>, fallback: string, success?: string) => Promise<boolean>;
 
@@ -35,6 +35,9 @@ type Props = {
   canInvoice: boolean;
   currentUser: WorkshopUser;
   directory: UserDirectory;
+  // Shown here, those that must be confirmed where the order is approved
+  // (JobReview).
+  warnings: BillingWarning[];
   // Runs a change, reloads the job and shows the outcome.
   act: Act;
   onCopied: (copied: boolean) => void;
@@ -46,8 +49,10 @@ const lineKey = (line: InvoiceBasisLine) => `${line.kind}:${line.ref_id ?? ""}`;
 // row can be adjusted before the job is invoiced (hours, the rate, travel,
 // the price of a part); the backend logs each change. Once invoiced the
 // basis is frozen and shown as it was invoiced.
-function BillingPanel({ apiRequest, detail, basis, busy, isOffice, canInvoice, currentUser, directory, act, onCopied }: Props) {
+function BillingPanel({ apiRequest, detail, basis, busy, isOffice, canInvoice, currentUser, directory, warnings, act, onCopied }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
+  // The question before the order is marked as invoiced.
+  const [asking, setAsking] = useState(false);
   const job = detail.work_order;
   const customer = detail.customer;
   const machine = detail.machine;
@@ -57,27 +62,6 @@ function BillingPanel({ apiRequest, detail, basis, busy, isOffice, canInvoice, c
   const party = billingParty(basis, customer, machine, job.work_text);
   const facts = detail.invoice_facts;
   const done = facts ? workDoneText(facts) : null;
-  // Suspected leakage, checked by the backend before invoicing: many hours
-  // without material, 0 kr rows, low margin, hours under the clock.
-  const [warnings, setWarnings] = useState<{ code: string; text: string }[]>([]);
-  const checkKey = `${job.id}:${job.status}:${basis.net_amount}`;
-  useEffect(() => {
-    if (!canInvoice || job.status !== "completed") return;
-    let cancelled = false;
-    (apiRequest(`/workshop/work-orders/${job.id}/billing-check`) as Promise<{ warnings: { code: string; text: string }[] }>).then(
-      (result) => {
-        if (!cancelled) setWarnings(result.warnings);
-      },
-      () => undefined,
-    );
-    return () => {
-      cancelled = true;
-      setWarnings([]);
-    };
-    // checkKey covers the job, its status and its total.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiRequest, canInvoice, checkKey]);
-
   // A corrected time is no longer what the clock said.
   const corrected = correctedSessions(detail.sessions).length > 0;
   const workedLabel = corrected ? "Arbetad tid" : "Klockan visade";
@@ -271,7 +255,12 @@ function BillingPanel({ apiRequest, detail, basis, busy, isOffice, canInvoice, c
       {isOffice && corrected && (
         <p className="job-note warn">Arbetstiden är ändrad i efterhand. Se vad klockan visade under Arbetspass.</p>
       )}
-      {mayAdjust && <p className="job-note">Ändringar i underlaget sparas i ändringsloggen.</p>}
+      {mayAdjust && (
+        <p className="job-note">
+          Ändringar i underlaget sparas i ändringsloggen.
+          {job.approved_at ? " Ordern är godkänd: ändrar du något ska den godkännas igen." : ""}
+        </p>
+      )}
       {warnings.length > 0 && (
         <div className="job-note warn billing-check" role="status">
           <strong>Kontrollera innan ni fakturerar</strong>
@@ -305,21 +294,200 @@ function BillingPanel({ apiRequest, detail, basis, busy, isOffice, canInvoice, c
             <button
               type="button"
               className="button primary"
-              disabled={busy || unpriced > 0 || waits !== null || !job.approved_at}
-              onClick={() =>
-                act(
-                  () => apiRequest(`${jobPath}/invoiced`, { method: "POST" }),
-                  "Kunde inte markera som fakturerad.",
-                  "Markerad som fakturerad. Underlaget är låst.",
-                )
-              }
+              disabled={busy || unpriced > 0 || waits !== null || !job.approved_at || !customer}
+              aria-expanded={asking}
+              onClick={() => setAsking(true)}
             >
               <Check size={18} /> Markera fakturerad
             </button>
           )}
         </div>
       )}
+      {asking && canInvoice && job.status === "completed" && job.approved_at && customer && (
+        <div className="invoice-confirm" role="alertdialog" aria-label="Bekräfta fakturan">
+          <p>
+            Fakturera <strong>{formatMoney(basis.total_amount)}</strong> inkl. moms till <strong>{customer.name}</strong>?
+          </p>
+          <p className="job-note">Underlaget låses. Blir något fel rättar du det med Rätta fakturan, och båda sparas.</p>
+          <div className="job-row wrap">
+            <button
+              type="button"
+              className="button primary"
+              disabled={busy}
+              onClick={() =>
+                void act(
+                  () => apiRequest(`${jobPath}/invoiced`, { method: "POST" }),
+                  "Kunde inte markera som fakturerad.",
+                  "Markerad som fakturerad. Underlaget är låst.",
+                ).then(() => setAsking(false))
+              }
+            >
+              Ja, markera fakturerad
+            </button>
+            <button type="button" className="button ghost" autoFocus onClick={() => setAsking(false)}>
+              Avbryt
+            </button>
+          </div>
+        </div>
+      )}
+      {canInvoice && job.status === "invoiced" && (
+        <CorrectInvoice
+          exported={currentInvoice(detail.invoices ?? [])?.exported ?? false}
+          busy={busy}
+          onCorrect={(reason, alreadySent) =>
+            act(
+              () =>
+                apiRequest(`${jobPath}/correct-invoice`, {
+                  method: "POST",
+                  body: JSON.stringify({ reason, already_sent: alreadySent }),
+                }),
+              "Kunde inte rätta fakturan.",
+              alreadySent
+                ? "Fakturan är krediterad. Rätta ordern, godkänn den och markera den fakturerad igen."
+                : "Fakturan är makulerad. Rätta ordern, godkänn den och markera den fakturerad igen.",
+            )
+          }
+        />
+      )}
+      {isOffice && (detail.invoices ?? []).length > 0 && (
+        <InvoiceHistory
+          invoices={detail.invoices ?? []}
+          orderNumber={job.order_number}
+          currentUser={currentUser}
+          directory={directory}
+          fetchPdf={(version) => apiRequest(`${jobPath}/invoice-basis.pdf?version=${version}`)}
+        />
+      )}
     </section>
+  );
+}
+
+/** The invoice that holds: the last one that nothing took back. */
+function currentInvoice(invoices: InvoiceVersion[]): InvoiceVersion | undefined {
+  const takenBack = new Set(invoices.map((each) => each.corrects_id));
+  return invoices.findLast((each) => each.kind === "invoice" && !takenBack.has(each.id));
+}
+
+// An invoice that was wrong: why, and whether it has left the company. The
+// backend voids or credits it and opens the order; nothing is erased.
+function CorrectInvoice({
+  exported,
+  busy,
+  onCorrect,
+}: {
+  exported: boolean;
+  busy: boolean;
+  onCorrect: (reason: string, alreadySent: boolean) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [sent, setSent] = useState<boolean | null>(exported ? true : null);
+
+  if (!open) {
+    return (
+      <div className="job-actions">
+        <button type="button" className="button secondary" disabled={busy} onClick={() => setOpen(true)}>
+          <Undo2 size={18} aria-hidden="true" /> Rätta fakturan
+        </button>
+      </div>
+    );
+  }
+  return (
+    <form
+      className="basis-edit invoice-correct"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (busy || !reason.trim() || sent === null) return;
+        void onCorrect(reason.trim(), sent);
+      }}
+    >
+      <label className="job-field">
+        <span>Vad är fel på fakturan?</span>
+        <textarea
+          rows={2}
+          maxLength={500}
+          autoFocus
+          value={reason}
+          placeholder="T.ex. fel antal timmar, fel kund."
+          onChange={(event) => setReason(event.target.value)}
+        />
+      </label>
+      {exported ? (
+        <p className="job-note">Fakturan är exporterad till ekonomisystemet. Den krediteras, och krediten exporteras på samma sätt.</p>
+      ) : (
+        <fieldset className="invoice-sent">
+          <legend>Har fakturan skickats till kunden eller bokförts?</legend>
+          <label className="job-check">
+            <input type="radio" name="invoice-sent" checked={sent === true} onChange={() => setSent(true)} />
+            Ja, då krediteras den
+          </label>
+          <label className="job-check">
+            <input type="radio" name="invoice-sent" checked={sent === false} onChange={() => setSent(false)} />
+            Nej, då makuleras den
+          </label>
+        </fieldset>
+      )}
+      <p className="job-note">
+        Den gamla fakturan sparas i historiken. Ordern öppnas för kontoret, rättas, godkänns och faktureras på nytt.
+      </p>
+      <div className="job-row wrap">
+        <button type="submit" className="button primary" disabled={busy || !reason.trim() || sent === null}>
+          {sent === false ? "Makulera och öppna ordern" : "Kreditera och öppna ordern"}
+        </button>
+        <button type="button" className="button ghost" onClick={() => setOpen(false)}>
+          Avbryt
+        </button>
+      </div>
+    </form>
+  );
+}
+
+const INVOICE_KINDS: Record<InvoiceVersion["kind"], string> = { invoice: "Faktura", void: "Makulering", credit: "Kredit" };
+
+// Every invoice of the order and what took it back.
+function InvoiceHistory({
+  invoices,
+  orderNumber,
+  currentUser,
+  directory,
+  fetchPdf,
+}: {
+  invoices: InvoiceVersion[];
+  orderNumber: string;
+  currentUser: WorkshopUser;
+  directory: UserDirectory;
+  fetchPdf: (version: number) => Promise<unknown>;
+}) {
+  const versionOf = new Map(invoices.map((each) => [each.id, each.version]));
+  return (
+    <details className="invoice-history" open={invoices.length > 1}>
+      <summary>Fakturor på ordern ({invoices.length})</summary>
+      <ul>
+        {invoices.map((each) => (
+          <li key={each.id}>
+            <div>
+              <strong>
+                {INVOICE_KINDS[each.kind]} {each.version}
+                {each.corrects_id ? ` av faktura ${versionOf.get(each.corrects_id) ?? ""}` : ""}
+              </strong>{" "}
+              {formatMoney(each.total_amount)}
+              {each.reason && <p>{each.reason}</p>}
+              <small className="job-muted">
+                {formatDateTime(each.created_at)} av {byUserLabel(each.created_by, currentUser, directory)}
+                {each.exported ? " · exporterad" : ""}
+              </small>
+            </div>
+            <DownloadButton
+              className="button ghost"
+              fetchFile={() => fetchPdf(each.version)}
+              fileName={`fakturaunderlag-${orderNumber}-${each.version}.pdf`}
+            >
+              <FileText size={16} aria-hidden="true" /> PDF
+            </DownloadButton>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

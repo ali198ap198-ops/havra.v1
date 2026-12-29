@@ -222,7 +222,7 @@ def test_concurrent_duplicate_work_order_insert_returns_409(
         work_order_service.create_work_order(
             db=db_session,
             tenant_id=tenant.id,
-            data=schemas.WorkOrderCreate(order_number="WO-1"),
+            data=schemas.WorkOrderCreate(order_number="WO-1", description="Service"),
         )
 
     assert error.value.status_code == 409
@@ -1035,7 +1035,7 @@ def test_customer_admin_can_manage_workshop(client, workshop_tenant):
     )
 
     assert client.post(
-        "/workshop/work-orders", json={"order_number": "WO-1"},
+        "/workshop/work-orders", json={"order_number": "WO-1", "description": "Service"},
     ).status_code == 201
 
     part = client.post(
@@ -1339,7 +1339,7 @@ def test_reconciliation_creator_is_isolated_per_tenant(client):
         assert [row["created_by"] for row in listed] == [str(admin_id)]
 
         users = client.get("/workshop/users").json()
-        assert users == [{"id": str(admin_id), "email": emails[admin_id]}]
+        assert users == [{"id": str(admin_id), "email": emails[admin_id], "is_active": True}]
 
 
 def test_user_identities_are_isolated_per_tenant(db_session):
@@ -1404,7 +1404,7 @@ def test_user_identities_endpoint_returns_only_id_and_email(client, workshop_ten
     response = client.get("/workshop/users")
 
     assert response.status_code == 200
-    assert response.json() == [{"id": str(technician_id), "email": email}]
+    assert response.json() == [{"id": str(technician_id), "email": email, "is_active": True}]
 
 
 # -------------------------

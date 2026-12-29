@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.audit.service import AuditAction, record
 from app.security.models import UserDB
 from app.security.permissions import ASSIGNABLE_ROLES
+from app.workshop import approval, duplicates
 from app.workshop.common import commit, conflict, not_found, now
 from app.workshop.models import (
     CustomerDB,
@@ -121,6 +122,10 @@ class RegistryService:
 
     @staticmethod
     def create_customer(db: Session, tenant_id: uuid.UUID, data) -> CustomerDB:
+        duplicates.check_customer(
+            db, tenant_id, name=data.name, org_number=data.org_number,
+            customer_number=_clean(data.customer_number), allow_similar=data.allow_similar,
+        )
         customer = CustomerDB(
             tenant_id=tenant_id,
             name=data.name.strip(),
@@ -145,6 +150,8 @@ class RegistryService:
         """Change the fields sent. Every change is logged with the value
         before and after, since rates and discounts change what is billed."""
         try:
+            # Before the row, like the imports.
+            duplicates.claim_registry(db, tenant_id)
             customer = _customer(db, tenant_id, customer_id, lock=True)
             fields = data.model_fields_set
             if "name" in fields and data.name is None:
@@ -158,6 +165,15 @@ class RegistryService:
             for field in ("hourly_rate", "parts_discount_percent", "distance_km"):
                 if field in fields:
                     values[field] = getattr(data, field)
+            name, org_number = values.get("name", customer.name), values.get("org_number", customer.org_number)
+            # Two that are alike since before do not stop other changes.
+            if (duplicates.name_key(name) != duplicates.name_key(customer.name)
+                    or duplicates.org_key(org_number) != duplicates.org_key(customer.org_number)):
+                duplicates.check_customer(
+                    db, tenant_id, name=name, org_number=org_number,
+                    customer_number=values.get("customer_number", customer.customer_number),
+                    allow_similar=data.allow_similar, other_than=customer.id,
+                )
             changes = _apply(customer, values)
             if changes:
                 record(db, AuditAction.CUSTOMER_UPDATED, tenant_id=tenant_id, actor_id=user_id,
@@ -201,6 +217,7 @@ class RegistryService:
         number = data.machine_number.strip()
         if _machine_number_taken(db, tenant_id, number):
             raise conflict(MACHINE_EXISTS)
+        duplicates.check_registration(db, tenant_id, data.registration_number)
 
         machine = MachineDB(
             tenant_id=tenant_id,
@@ -226,6 +243,7 @@ class RegistryService:
         """Change the fields sent; a new owner must be an active customer.
         Logged with the value before and after."""
         try:
+            duplicates.claim_registry(db, tenant_id)
             machine = _machine(db, tenant_id, machine_id, lock=True)
             fields = data.model_fields_set
             for required in ("machine_number", "model", "customer_id"):
@@ -240,7 +258,11 @@ class RegistryService:
             if "model" in fields:
                 values["model"] = data.model.strip()
             if "registration_number" in fields:
-                values["registration_number"] = _clean(data.registration_number)
+                registration = _clean(data.registration_number)
+                if (machine.archived_at is None and duplicates.registration_key(registration)
+                        != duplicates.registration_key(machine.registration_number)):
+                    duplicates.check_registration(db, tenant_id, registration, other_than=machine.id)
+                values["registration_number"] = registration
             if "year" in fields:
                 values["year"] = data.year
             if "notes" in fields:
@@ -255,6 +277,9 @@ class RegistryService:
                 record(db, AuditAction.MACHINE_UPDATED, tenant_id=tenant_id, actor_id=user_id,
                        entity_type="machine", entity_id=machine.id,
                        details={"machine_number": machine.machine_number, "changes": changes})
+            if "customer_id" in changes:
+                db.flush()
+                approval.recheck_machine(db, machine, user_id)
             commit(db, unique_constraint="uq_machines_tenant_machine_number", duplicate_detail=MACHINE_EXISTS)
             db.refresh(machine)
             return machine
@@ -266,7 +291,10 @@ class RegistryService:
     def set_machine_archived(db: Session, tenant_id: uuid.UUID, machine_id: uuid.UUID,
                              user_id: uuid.UUID, archive: bool) -> MachineDB:
         try:
+            duplicates.claim_registry(db, tenant_id)
             machine = _machine(db, tenant_id, machine_id, lock=True)
+            if not archive:
+                duplicates.check_registration(db, tenant_id, machine.registration_number, other_than=machine.id)
             _set_archived(db, machine, archive, user_id, AuditAction.MACHINE_ARCHIVED,
                           AuditAction.MACHINE_RESTORED, "machine", {"machine_number": machine.machine_number})
             commit(db)
@@ -288,7 +316,7 @@ class RegistryService:
     def get_technicians(db: Session, tenant_id: uuid.UUID):
         """Active users of the tenant who can be given a job, as (id, email)."""
         return db.execute(
-            select(UserDB.id, UserDB.email)
+            select(UserDB.id, UserDB.email, UserDB.is_active)
             .where(
                 UserDB.tenant_id == tenant_id,
                 UserDB.is_active.is_(True),
@@ -370,7 +398,7 @@ class RegistryService:
         ).subquery()
 
         return db.execute(
-            select(UserDB.id, UserDB.email)
+            select(UserDB.id, UserDB.email, UserDB.is_active)
             .where(
                 UserDB.tenant_id == tenant_id,
                 UserDB.id.in_(select(referenced.c.user_id)),

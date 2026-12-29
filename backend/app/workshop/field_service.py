@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.audit.service import AuditAction, record
 from app.core.config import settings
-from app.workshop import billing, part_images
+from app.workshop import approval, billing, part_images
 from app.workshop.schemas import CHARGE_LIMITS, CHARGE_STEP_TEXT, CHARGE_STEPS, SERVICE_TRIP
 from app.workshop.common import (
     CLOSED_STATUSES,
@@ -262,6 +262,7 @@ class FieldService:
                 trip_date=trip_date if kind in ("callout", "mileage") else None,
             )
             db.add(charge)
+            approval.recheck(db, work_order, user_id)
             commit(db)
             db.refresh(charge)
             return _priced(db, tenant_id, work_order, charge)
@@ -288,6 +289,7 @@ class FieldService:
                 },
             )
             db.delete(charge)
+            approval.recheck(db, work_order, user_id)
             commit(db)
         except Exception:
             db.rollback()

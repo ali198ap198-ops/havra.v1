@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app.audit.service import AuditAction, record
 from app.security.models import UserDB
+from app.workshop import approval
 from app.workshop.billing import CENT, HUNDRED, company_prices, local_day, money
 from app.workshop.common import (
     check_may_work_on,
@@ -387,6 +388,7 @@ def release_hold(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID, ho
         _audit(db, work_order, AuditAction.WORK_ORDER_HOLD_RELEASED, user_id, {
             "supplier": hold.supplier, "price": None if data.price is None else f"{data.price:.2f}",
         })
+        approval.recheck(db, work_order, user_id)
         commit(db)
     except Exception:
         db.rollback()

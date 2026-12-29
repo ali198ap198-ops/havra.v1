@@ -158,8 +158,8 @@ def test_says_plainly_when_it_does_not_know(shops):  # noqa: F811
 def test_questions_about_the_companys_data_are_answered_as_before(shops):  # noqa: F811
     as_a, _ = shops["a"]
     for question, tool in (
-        ("Vad ska jag göra idag?", "work_orders"),
-        ("Vilka jobb är sena?", "work_orders"),
+        ("Vad ska jag göra idag?", "today"),
+        ("Vilka jobb är sena?", "late_jobs"),
         ("Vad behöver beställas?", "to_order"),
         ("Vad är det för fel på MK-1001?", "machine_history"),
     ):

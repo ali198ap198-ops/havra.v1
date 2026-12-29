@@ -98,7 +98,26 @@ export type OpenInvoiceHold = InvoiceHold & {
   overdue: boolean;
 };
 
-export type ReviewKind = "submitted" | "returned" | "approved" | "approval_withdrawn" | "reopened";
+export type ReviewKind = "submitted" | "returned" | "approved" | "approval_withdrawn" | "reopened" | "invoice_corrected";
+
+// What may make the invoice wrong (GET .../billing-check). "info" is only
+// shown, "confirm" is confirmed by whoever approves, "stop" is corrected
+// first.
+export type BillingWarning = { code: string; level: "info" | "confirm" | "stop"; text: string };
+
+// An invoice of the order, or what took one back: a void of one that never
+// left the company, a credit of one that did.
+export type InvoiceVersion = {
+  id: string;
+  version: number;
+  kind: "invoice" | "void" | "credit";
+  corrects_id: string | null;
+  reason: string | null;
+  created_at: string;
+  created_by: string;
+  total_amount: string;
+  exported: boolean;
+};
 
 // One step between the technician and the office.
 export type Review = {
@@ -291,6 +310,9 @@ export type JobDetail = {
   backorders?: Backorder[];
   // Newest first.
   reviews?: Review[];
+  // Every invoice and correction of the order, oldest first; empty for a
+  // role that does not see prices.
+  invoices?: InvoiceVersion[];
 };
 
 export type InvoiceFacts = {
@@ -338,6 +360,8 @@ export type BilledTo = {
 // prices (backend/app/workshop/billing.py).
 export type InvoiceBasis = {
   frozen: boolean;
+  // The prices are those approved then, whatever the registers say now.
+  locked_at?: string | null;
   created_at: string | null;
   created_by: string | null;
   lines: InvoiceBasisLine[];
@@ -397,4 +421,5 @@ export type StockPart = {
   tracks_best_before?: boolean;
 };
 
-export type Person = { id: string; email: string };
+// is_active: false for one who no longer can sign in.
+export type Person = { id: string; email: string; is_active?: boolean };

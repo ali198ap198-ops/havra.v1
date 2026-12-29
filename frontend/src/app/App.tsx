@@ -13,6 +13,8 @@ import AppRoutes from "./AppRoutes";
 import LoginPage from "./LoginPage";
 import { SERVICE_WORKER_FILE } from "./serviceWorkerProtocol";
 import { AppUpdateContext } from "./AppUpdateContext";
+import UnsavedTexts from "../field/UnsavedTexts";
+import { textDrafts } from "../field/workText";
 
 // One session, one offline store (the phone's storage and the changes
 // waiting to be sent) and one API client for the whole app. Who was signed
@@ -38,6 +40,8 @@ const updates =
         every: (callback, ms) => window.setInterval(callback, ms),
       })
     : NO_UPDATES;
+
+const LOGOUT_WAIT_MS = 3000;
 
 function errorText(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
@@ -140,7 +144,15 @@ function App() {
     };
   }, [token]);
 
-  function logout() {
+  async function logout() {
+    // A text typed just before is sent first, while the session holds. What
+    // does not get there stays on the device until they sign in again.
+    if (user) {
+      await Promise.race([
+        textDrafts.flushAll(user.id, client.request),
+        new Promise((resolve) => window.setTimeout(resolve, LOGOUT_WAIT_MS)),
+      ]);
+    }
     // Ends the session on the server too; the local state goes regardless.
     void session.logout().catch(() => undefined);
     signedOut();
@@ -162,7 +174,7 @@ function App() {
               {profileError ? (
                 <>
                   <p className="notice error">{profileError}</p>
-                  <button type="button" className="button secondary" onClick={logout}>
+                  <button type="button" className="button secondary" onClick={() => void logout()}>
                     Logga ut
                   </button>
                 </>
@@ -173,7 +185,8 @@ function App() {
           </div>
         ) : (
           <AccountContext.Provider value={createAccountRequest(session, signedIn)}>
-            <AppRoutes user={user} onLogout={logout} />
+            <AppRoutes user={user} onLogout={() => void logout()} />
+            <UnsavedTexts userId={user.id} />
           </AccountContext.Provider>
         )}
       </BrowserRouter>

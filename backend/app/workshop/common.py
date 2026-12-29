@@ -169,6 +169,7 @@ def get_work_order(
     tenant_id: uuid.UUID,
     work_order_id: uuid.UUID,
     lock: bool = False,
+    share: bool = False,
 ) -> WorkOrderDB:
     query = select(WorkOrderDB).where(
         WorkOrderDB.id == work_order_id,
@@ -176,6 +177,8 @@ def get_work_order(
     )
     if lock:
         query = query.with_for_update()
+    elif share:
+        query = query.with_for_update(read=True)
     work_order = db.scalar(query)
     if not work_order:
         raise not_found("Work order")
@@ -218,9 +221,12 @@ def get_open_work_order(
     tenant_id: uuid.UUID,
     work_order_id: uuid.UUID,
     lock: bool = False,
+    share: bool = False,
 ) -> WorkOrderDB:
-    """The work order, or 404; 409 if it is completed or invoiced."""
-    work_order = get_work_order(db, tenant_id, work_order_id, lock=lock)
+    """The work order, or 404; 409 if it is completed or invoiced.
+    `share` holds off whoever changes the order, but not others who only
+    add material to it."""
+    work_order = get_work_order(db, tenant_id, work_order_id, lock=lock, share=share)
     if work_order.status in CLOSED_STATUSES:
         raise conflict(WORK_ORDER_CLOSED)
     return work_order

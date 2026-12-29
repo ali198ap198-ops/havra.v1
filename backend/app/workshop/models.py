@@ -285,6 +285,11 @@ class WorkOrderDB(Base):
     approved_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_orders_approved_by_users"), nullable=True,
     )
+    # What was approved: the priced basis, and the order's content that it
+    # was made from (app/workshop/approval.py). Prices changed elsewhere do
+    # not reach an approved order; a change of its content withdraws the
+    # approval. Loaded only where it is used, since order lists are long.
+    approved_basis: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True, deferred=True)
     returned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     returned_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", name="fk_work_orders_returned_by_users"), nullable=True,
@@ -521,7 +526,11 @@ class WorkOrderInvoiceHoldDB(Base):
     )
 
 
-REVIEW_KINDS = ("submitted", "returned", "approved", "approval_withdrawn", "reopened")
+REVIEW_KINDS = ("submitted", "returned", "approved", "approval_withdrawn", "reopened", "invoice_corrected")
+# "invoice": what the customer is billed. The other two take back an earlier
+# one, with every amount negated: "void" one that never left the company,
+# "credit" one that was sent, booked or exported.
+INVOICE_KINDS = ("invoice", "void", "credit")
 
 
 class WorkOrderReviewDB(Base):
@@ -1019,12 +1028,29 @@ class WorkOrderPartPriceDB(Base):
 class InvoiceBasisDB(Base):
     """The invoice basis of an invoiced work order, frozen when the office
     marks it invoiced: what the customer is billed, with prices and VAT as
-    they were then. Rows are never changed or deleted (a trigger refuses)."""
+    they were then. Rows are never changed or deleted (a trigger refuses).
+
+    An invoice that was wrong is taken back by a row of its own that negates
+    it (kind "void" or "credit", `corrects_id`, with a reason); the order is
+    then corrected and invoiced again as the next version."""
 
     __tablename__ = "invoice_bases"
 
     __table_args__ = (
-        UniqueConstraint("work_order_id", name="uq_invoice_bases_work_order"),
+        UniqueConstraint("work_order_id", "version", name="uq_invoice_bases_work_order_version"),
+        # An invoice is taken back at most once.
+        UniqueConstraint("corrects_id", name="uq_invoice_bases_corrects"),
+        CheckConstraint(_in("kind", INVOICE_KINDS), name="ck_invoice_bases_kind"),
+        CheckConstraint(
+            "(kind = 'invoice') = (corrects_id IS NULL)"
+            " AND (kind = 'invoice' OR btrim(coalesce(reason, '')) <> '')",
+            name="ck_invoice_bases_correction",
+        ),
+        ForeignKeyConstraint(
+            ["corrects_id", "tenant_id"],
+            ["invoice_bases.id", "invoice_bases.tenant_id"],
+            name="fk_invoice_bases_corrects_same_tenant",
+        ),
         UniqueConstraint("id", "tenant_id", name="uq_invoice_bases_id_tenant"),
         CheckConstraint("vat_percent >= 0 AND vat_percent <= 100", name="ck_invoice_bases_vat_percent"),
         ForeignKeyConstraint(
@@ -1046,6 +1072,11 @@ class InvoiceBasisDB(Base):
     )
     work_order_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     order_number: Mapped[str] = mapped_column(String(100), nullable=False)
+    # 1 for the order's first basis, then one more for each.
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    kind: Mapped[str] = mapped_column(String(10), nullable=False, default="invoice", server_default="invoice")
+    corrects_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     # The customer as it was billed; the id links to the register.
     customer_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     customer_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -3292,7 +3323,7 @@ class IntegrationRunDB(Base):
 
 
 class IntegrationRunOrderDB(Base):
-    """A work order in an export of invoice bases."""
+    """An invoice basis in an export, and the work order it belongs to."""
 
     __tablename__ = "integration_run_orders"
 
@@ -3305,11 +3336,17 @@ class IntegrationRunOrderDB(Base):
             ["work_order_id", "tenant_id"], ["work_orders.id", "work_orders.tenant_id"],
             name="fk_integration_run_orders_work_order_same_tenant",
         ),
+        ForeignKeyConstraint(
+            ["basis_id", "tenant_id"], ["invoice_bases.id", "invoice_bases.tenant_id"],
+            name="fk_integration_run_orders_basis_same_tenant",
+        ),
+        Index("ix_integration_run_orders_basis", "basis_id"),
         Index("ix_integration_run_orders_tenant_work_order", "tenant_id", "work_order_id"),
     )
 
     run_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
-    work_order_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    basis_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    work_order_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
 
 

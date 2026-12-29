@@ -345,3 +345,100 @@ def test_manual_passages_are_found_without_the_embedding_model(shops, monkeypatc
     # The other company never sees it.
     as_b, _ = shops["b"]
     assert document_id not in str(ask(as_b, "admin", "Hur byter man hydraulslang enligt manualen?"))
+
+
+# ---------------------------------------------------------------------------
+# Questions with one exact answer (precise.py)
+# ---------------------------------------------------------------------------
+
+def _facts(reply):
+    return {each["tool"]: [fact.replace("\xa0", " ") for fact in each["facts"]] for each in reply["facts"]}
+
+
+def test_what_was_invoiced_in_a_period(shops):
+    as_, seed = shops["a"]
+    question = "Hur mycket har vi fakturerat denna månad?"
+    nothing = _facts(ask(as_, "office", question))
+    assert list(nothing) == ["invoiced"] and ": 0,00 kr exkl. moms" in nothing["invoiced"][0]
+    path = f"/workshop/work-orders/{seed['done']['id']}"
+    assert as_("office").post(f"{path}/invoiced").status_code == 200
+    basis = as_("office").get(path).json()["basis"]
+    amount = kronor(Decimal(basis["net_amount"])).replace("\xa0", " ")
+    for asked in (question, "Vad har vi fakturerat idag?", "hur mycket är fakturerat i år", "Vad är omsättningen denna vecka?",
+                  "Hur mycket har vi fakturerat Kund 1001 de senaste 30 dagarna?"):
+        assert amount in _facts(ask(as_, "office", asked))["invoiced"][0], asked
+    assert ": 0,00 kr" in _facts(ask(as_, "office", "Hur mycket fakturerade vi förra månaden?"))["invoiced"][0]
+    # A corrected invoice does not count.
+    assert as_("office").post(f"{path}/correct-invoice", json={"reason": "Fel", "already_sent": True}).status_code == 200
+    after = _facts(ask(as_, "office", question))["invoiced"]
+    assert ": 0,00 kr" in after[0] and "krediterade" in after[2]
+    # What waits to be invoiced is still another question, and money is the office's.
+    assert "billing" in _facts(ask(as_, "office", "Vilka jobb är inte fakturerade ännu?"))
+    refused = ask(as_, "tech", question)
+    assert refused["refused"] and amount not in refused["answer"]
+    assert ": 0,00 kr" in _facts(ask(shops["b"][0], "office", question))["invoiced"][0]
+
+
+def test_which_jobs_are_late(shops):
+    as_, seed = shops["a"]
+    reply = ask(as_, "office", "Vilka jobb är försenade?")
+    [facts] = _facts(reply).values()
+    assert facts[0] == "Försenade jobb: 1" and seed["late"]["order_number"] in facts[1] and "3 dagar sen" in facts[1]
+    assert [source["id"] for source in reply["sources"]] == [seed["late"]["id"]]
+    as_("office").patch(f"/workshop/work-orders/{seed['late']['id']}", json={"planned_date": date.today().isoformat()})
+    assert "Inga jobb är försenade" in ask(as_, "office", "Har vi några försenade jobb?")["answer"]
+
+
+def test_what_a_person_has_to_do_today(shops):
+    as_, seed = shops["a"]
+    late = f"/workshop/work-orders/{seed['late']['id']}"
+    assert "inga jobb planerade idag" in ask(as_, "tech", "Vad ska jag göra idag?")["answer"]
+    as_("office").patch(late, json={"assigned_to": str(as_.users["tech"])})
+    mine = _facts(ask(as_, "tech", "Vad ska jag göra idag?"))
+    assert list(mine) == ["my_day"] and seed["late"]["order_number"] in mine["my_day"][0]
+    # The office has no jobs of its own, and is told what waits for it.
+    assert list(_facts(ask(as_, "office", "Vad ska jag göra idag?"))) == ["today", "foresight"]
+
+
+def test_who_is_at_work_now(shops):
+    as_, seed = shops["a"]
+    assert _facts(ask(as_, "office", "Vem är inne just nu?"))["at_work"] == ["Instämplade: 0"]
+    assert as_("tech").post("/workshop/attendance/clock", json={"action": "in"}).status_code == 200
+    late = f"/workshop/work-orders/{seed['late']['id']}"
+    assert as_("tech").post(f"{late}/start").status_code == 200
+    facts = _facts(ask(as_, "office", "Vem är inne just nu?"))["at_work"]
+    assert facts[0] == "Instämplade: 1" and seed["late"]["order_number"] in facts[1]
+    # Others see themselves only, as under Tider.
+    other = _facts(ask(as_, "warehouse", "Vilka är instämplade?"))["at_work"]
+    assert other[0] == "Du är inte instämplad." and seed["late"]["order_number"] not in " ".join(other)
+
+
+def test_what_an_hour_costs(shops):
+    as_, _ = shops["a"]
+    facts = _facts(ask(as_, "office", "Vad kostar en timme?"))
+    assert list(facts) == ["prices"] and "895,00 kr exkl. moms, 1 118,75 kr inkl. moms" in facts["prices"][0]
+    refused = ask(as_, "tech", "Vad kostar en timme?")
+    assert "895" not in refused["answer"] and refused["refused"]
+    assert ask(as_, "office", "Hur ändrar jag timpriset?")["facts"][0]["tool"] == "app_guide"
+
+
+@pytest.mark.parametrize("question, first, after", [
+    ("fakturerat i mars", "2026-03-01", "2026-04-01"),
+    ("fakturerat i december", "2025-12-01", "2026-01-01"),
+    ("fakturerat förra månaden", "2026-05-01", "2026-06-01"),
+    ("fakturerat förra veckan", "2026-06-08", "2026-06-15"),
+    ("fakturerat 2025", "2025-01-01", "2026-01-01"),
+    ("fakturerat senaste 7 dagarna", "2026-06-11", "2026-06-18"),
+    ("fakturerat", "2026-06-01", "2026-07-01"),
+])
+def test_the_period_of_a_question(question, first, after):
+    from app.services.assistant.precise import period
+    assert [each.isoformat() for each in period(question, date(2026, 6, 17))[1:]] == [first, after]
+
+
+def test_only_those_who_can_open_pyramid_are_sent_there(shops):
+    as_, _ = shops["a"]
+    question = "Stämmer lagret med företagets saldo?"
+    assert "Arbetsordrar → Pyramid → Importera" in ask(as_, "office", question)["answer"]
+    tech = ask(as_, "tech", question)["answer"]
+    assert "Pyramid" not in tech and "Kontoret kan läsa in" in tech

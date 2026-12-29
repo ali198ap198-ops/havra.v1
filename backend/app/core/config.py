@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     DATABASE_URL: str = DEVELOPMENT_DATABASE_URL
     TEST_DATABASE_URL: str = "postgresql+psycopg://localhost/ai_platform_test"
 
+    # Database connections per worker process. All of WEB_CONCURRENCY times
+    # this must fit in the database's max_connections (100 by default).
+    DB_POOL_SIZE: int = Field(default=20, ge=8, le=200)
+    # Questions to the language model answered at once, per worker process.
+    AI_MAX_CONCURRENT: int = Field(default=4, ge=1, le=100)
+
     JWT_SECRET_KEY: str = DEVELOPMENT_JWT_SECRET
     # Short-lived access token in the Authorization header; long-lived,
     # rotating refresh token in an httpOnly cookie.
@@ -156,6 +162,18 @@ class Settings(BaseSettings):
                 origin.strip().rstrip("/") for origin in origins.split(",") if origin.strip()
             ]
         return values
+
+    @model_validator(mode="after")
+    def check_pool(self):
+        if self.request_slots < 1:
+            raise ValueError("DB_POOL_SIZE must be at least AI_MAX_CONCURRENT + 5")
+        return self
+
+    @property
+    def request_slots(self) -> int:
+        """How many other requests are worked on at once; a few connections
+        are left for work outside a request's own session."""
+        return self.DB_POOL_SIZE - self.AI_MAX_CONCURRENT - 4
 
     @model_validator(mode="after")
     def check_production(self):

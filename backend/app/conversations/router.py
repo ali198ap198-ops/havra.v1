@@ -28,6 +28,7 @@ from app.security.permissions import Permission, UserRole
 from app.services import assistant_ops
 from app.services.ai_router.router import ai_router
 from app.services.assistant import tools
+from app.services.assistant.answer import precise_answers
 from app.services.assistant.facts import ToolResult
 from app.workshop.dependencies import WorkshopActor
 
@@ -56,7 +57,8 @@ async def _answer(
 ) -> str:
     """Live state + knowledge base hits, worded by the model if it answers;
     otherwise a deterministic answer from the same facts."""
-    results: list[ToolResult] = assistant_ops.live_results(db, actor, question)
+    exact = precise_answers(db, actor, question)
+    results: list[ToolResult] = exact[0] if exact and exact[0] else assistant_ops.live_results(db, actor, question)
     manuals = await tools.manuals(db, actor, question)
     if manuals.sources:
         results.append(manuals)

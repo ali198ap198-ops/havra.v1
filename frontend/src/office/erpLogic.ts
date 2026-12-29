@@ -98,6 +98,9 @@ export type IntegrationRunDetail = IntegrationRun & {
 
 export type PendingInvoice = {
   work_order_id: string;
+  basis_id: string;
+  // A credit takes back an invoice that was sent, booked or exported.
+  kind?: "invoice" | "credit";
   order_number: string;
   invoiced_at: string;
   customer_name: string | null;

@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
+import { useLocation } from "react-router";
 import { ChevronLeft, FileText, MapPin, Mic, Minus, Phone, Plus } from "lucide-react";
 import { workshopErrorMessage } from "../shared/messages";
 import type { ApiRequest, LotLine, PartWithdrawal, StockLocation, WorkshopUser } from "../shared/types";
@@ -23,6 +24,7 @@ import JobPhotos from "./JobPhotos";
 import JobWaits from "./JobWaits";
 import JobReview from "./JobReview";
 import SubmitJob from "./SubmitJob";
+import { textDrafts, type DraftState } from "./workText";
 import MachineHistory from "./MachineHistory";
 import type { AdjustSession } from "./SessionEditor";
 import PartAdder from "./PartAdder";
@@ -32,6 +34,8 @@ import LineAmount from "./LineAmount";
 import BillingPanel from "../office/BillingPanel";
 import OrderEditor from "../office/OrderEditor";
 import PlannedParts from "../office/PlannedParts";
+import { useBillingCheck } from "../office/useBillingCheck";
+import DateField from "../shared/DateField";
 import DownloadButton from "../shared/DownloadButton";
 import EmailDocument from "../shared/EmailDocument";
 import { emailOptions } from "../shared/emailLogic";
@@ -160,10 +164,15 @@ function JobView({
   const needOf = (partId: string) => needs?.find((need) => need.part_id === partId);
   const [directory, setDirectory] = useState<UserDirectory>(EMPTY_USER_DIRECTORY);
   const recognition = useRef<SpeechRecognitionLike | null>(null);
-  const saveTimer = useRef<number | undefined>(undefined);
+  const { pathname } = useLocation();
   // The text the next save starts from: the server's, then each text sent
   // or kept on the phone. The server keeps both texts when it differs.
   const basedOn = useRef<string>("");
+  // The text as typed, for the dictation, which adds to it.
+  const typedText = useRef<string>("");
+  // Whether the text is saved; workText.ts sends it and keeps what is not.
+  const textState = useSyncExternalStore(textDrafts.subscribe, () => textDrafts.state(currentUser.id, jobId));
+  const [textSaved, setTextSaved] = useState(false);
   // Its own changes, and the breaks that pause its clock.
   const queued = useOffline().entries.filter((entry) => entry.target === jobId || entry.kind === "attendance");
   const queuedRef = useRef(queued);
@@ -188,13 +197,32 @@ function JobView({
   // key).
   useEffect(() => {
     let cancelled = false;
-    (apiRequest(`/workshop/work-orders/${jobId}`) as Promise<JobDetail>)
+    textDrafts
+      // A text on its way from the last visit first, so its answer counts.
+      .settled(currentUser.id, jobId)
+      .then(() => apiRequest(`/workshop/work-orders/${jobId}`) as Promise<JobDetail>)
       .then((data) => {
         if (cancelled) return;
         setDetail(data);
-        const start = queuedText(queuedRef.current) ?? data.work_order.work_text ?? "";
+        const order = data.work_order;
+        const start = queuedText(queuedRef.current) ?? order.work_text ?? "";
         basedOn.current = start;
-        setText(start);
+        // What was typed and never saved is still on the device. It is
+        // shown where the user may still write; else UnsavedTexts shows it.
+        const draft = textDrafts.read(currentUser.id, jobId);
+        const own = order.assigned_to === null || order.assigned_to === currentUser.id;
+        const mayType = draft?.manual ? isOffice && order.status === "completed" : canWork && (isOffice || own) && !isClosed(order.status);
+        const shown = draft && mayType ? draft.text : start;
+        typedText.current = shown;
+        setText(shown);
+        if (draft && mayType && draft.text !== start) {
+          setNotice(
+            draft.manual
+              ? "Din ändring av texten var inte sparad. Den är tillbaka i rutan."
+              : "Texten du skrev senast hann inte sparas då. Den är tillbaka och sparas nu.",
+          );
+          if (!draft.manual) void textDrafts.flush(currentUser.id, jobId, apiRequest).catch(() => undefined);
+        }
       })
       .catch((err) => {
         if (!cancelled) setError(workshopErrorMessage(err, "Kunde inte hämta arbetsordern."));
@@ -202,7 +230,7 @@ function JobView({
     return () => {
       cancelled = true;
     };
-  }, [apiRequest, jobId]);
+  }, [apiRequest, jobId, currentUser.id, isOffice, canWork]);
 
   // Who worked, drove and took the photos; without it they show as
   // "Okänd användare", and the job still works.
@@ -246,7 +274,33 @@ function JobView({
     return () => window.clearInterval(timer);
   }, [running]);
 
-  useEffect(() => () => window.clearTimeout(saveTimer.current), []);
+  // Leaving the order, or the app: the text is sent now instead of when the
+  // typing has paused. It is on the device either way, until it is saved.
+  useEffect(() => {
+    const send = () => void textDrafts.flush(currentUser.id, jobId, apiRequest).catch(() => undefined);
+    return () => {
+      recognition.current?.stop();
+      send();
+    };
+  }, [apiRequest, currentUser.id, jobId]);
+
+  const textArrived = useEffectEvent((outcome: { sent: string; saved: string; queued: boolean }) => {
+    basedOn.current = outcome.saved;
+    setTextSaved(!outcome.queued);
+    if (outcome.queued || outcome.saved === outcome.sent) return;
+    // A later text from someone else won; this one is kept as a version.
+    typedText.current = outcome.saved;
+    setText(outcome.saved);
+    setNotice("Någon annan ändrade texten senare. Din text finns under Tidigare versioner av texten.");
+    void load().catch(() => undefined);
+  });
+  useEffect(
+    () =>
+      textDrafts.onSent((sentJob, outcome) => {
+        if (sentJob === jobId) textArrived(outcome);
+      }),
+    [jobId],
+  );
 
   // Changes kept on the phone have reached the server: show its answer.
   useReloadWhenDelivered(jobId, () => {
@@ -263,15 +317,20 @@ function JobView({
     setBusy(true);
     setError("");
     setNotice("");
+    const wasApproved = Boolean(serverDetail?.work_order.approved_at);
     try {
       const result = await run();
-      await load();
+      const after = (await load()).work_order;
       onChanged();
       if (isQueued(result)) {
         setLotQuestion(null);
         setNotice(QUEUED_NOTICE);
       } else if (success) {
         setNotice(typeof success === "string" ? success : success(result));
+      }
+      // Whatever changed an approved order: say that it is reviewed again.
+      if (wasApproved && after.status === "completed" && !after.approved_at) {
+        setNotice((said) => `${said} Godkännandet är borttaget. Granska ordern och godkänn den igen.`.trim());
       }
       return true;
     } catch (err) {
@@ -283,38 +342,24 @@ function JobView({
     }
   }
 
-  // Saves the technician's text, with the text it was written from and
-  // when, so that a text written by someone else meanwhile is not lost:
-  // the later one wins and the server keeps the other as a version.
-  async function saveText(value: string) {
-    const from = basedOn.current;
-    basedOn.current = value;
-    const result = await apiRequest(`/workshop/work-orders/${jobId}`, {
-      method: "PATCH",
-      queue: true,
-      body: JSON.stringify({
-        work_text: value,
-        work_text_based_on: from,
-        work_text_edited_at: new Date().toISOString(),
-      }),
-    });
-    if (isQueued(result)) return;
-    const saved = (result as { work_text: string | null }).work_text ?? "";
-    if (saved !== value) {
-      // A later text from someone else won; this one is kept as a version.
-      basedOn.current = saved;
-      setText(saved);
-      setNotice("Någon annan ändrade texten senare. Din text finns under Tidigare versioner av texten.");
-      await load().catch(() => undefined);
-    }
-  }
-
-  function saveTextSoon(value: string) {
+  // The technician's text is saved with the text it was written from and
+  // when, so that a text written by someone else meanwhile is not lost: the
+  // later one wins and the server keeps the other as a version. `manual`:
+  // the office's correction, which waits for Spara text.
+  function typeText(value: string, manual = false) {
+    typedText.current = value;
     setText(value);
-    window.clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(() => {
-      saveText(value).catch((err) => setError(workshopErrorMessage(err, "Texten kunde inte sparas.")));
-    }, 800);
+    setTextSaved(false);
+    if (manual && value === basedOn.current) {
+      textDrafts.discard(currentUser.id, jobId);
+      return;
+    }
+    textDrafts.typed(
+      currentUser.id,
+      jobId,
+      { text: value, basedOn: basedOn.current, order: serverDetail?.work_order.order_number ?? "", path: pathname, ...(manual ? { manual } : {}) },
+      apiRequest,
+    );
   }
 
   function toggleDictation() {
@@ -333,11 +378,8 @@ function JobView({
       for (let i = event.resultIndex; i < event.results.length; i++) {
         added += event.results[i]?.[0]?.transcript ?? "";
       }
-      setText((previous) => {
-        const next = `${previous.trimEnd()}${previous.trim() ? " " : ""}${added.trim()}`;
-        saveTextSoon(next);
-        return next;
-      });
+      const previous = typedText.current;
+      typeText(`${previous.trimEnd()}${previous.trim() ? " " : ""}${added.trim()}`);
     };
     r.onend = () => setListening(false);
     r.onerror = () => setListening(false);
@@ -345,6 +387,12 @@ function JobView({
     r.start();
     setListening(true);
   }
+
+  const check = useBillingCheck(
+    apiRequest,
+    canInvoice && serverDetail?.work_order.status === "completed" ? `/workshop/work-orders/${jobId}/billing-check` : null,
+    serverDetail,
+  );
 
   if (error && !detail) {
     return (
@@ -485,8 +533,7 @@ function JobView({
   // Klar: the text first, as any save, so a text written by someone else
   // meanwhile is kept; then the press itself.
   const complete = async () => {
-    window.clearTimeout(saveTimer.current);
-    if (text !== basedOn.current) await saveText(text);
+    await textDrafts.flush(currentUser.id, jobId, apiRequest);
     return apiRequest(`${jobPath}/complete`, { method: "POST", queue: true, body: JSON.stringify({}) });
   };
 
@@ -663,18 +710,14 @@ function JobView({
               </label>
               <label className="job-field grow">
                 <span>Planerad dag</span>
-                <input
-                  type="date"
-                  value={job.planned_date ?? ""}
+                <DateField
+                  value={job.planned_date}
                   disabled={busy}
-                  onChange={(event) =>
-                    act(
-                      () => apiRequest(jobPath, {
-                        method: "PATCH",
-                        body: JSON.stringify({ planned_date: event.target.value || null }),
-                      }),
+                  onSave={(day) =>
+                    void act(
+                      () => apiRequest(jobPath, { method: "PATCH", body: JSON.stringify({ planned_date: day }) }),
                       "Kunde inte ändra dagen.",
-                      event.target.value ? "Dagen är ändrad." : "Jobbet har ingen planerad dag.",
+                      day ? `Dagen är ändrad till ${day}.` : "Jobbet har ingen planerad dag.",
                     )
                   }
                 />
@@ -696,7 +739,10 @@ function JobView({
                         body: JSON.stringify({ assigned_to: event.target.value || null }),
                       }),
                     "Kunde inte byta tekniker.",
-                    "Teknikern är ändrad.",
+                    (result) =>
+                      job.timer_started_at && !(result as Job).timer_started_at
+                        ? "Teknikern är ändrad. Klockan var igång och stoppades. Tiden hittills är kvar på ordern."
+                        : "Teknikern är ändrad.",
                   )
                 }
               >
@@ -710,11 +756,11 @@ function JobView({
             </label>
           )}
 
-          {isOffice && !closed && (
+          {isOffice && job.status !== "invoiced" && job.status !== "no_charge" && (
             <OrderEditor
-              key={`${job.description ?? ""}|${job.machine_id ?? ""}|${job.customer_reference ?? ""}`}
+              key={`${job.description ?? ""}|${job.machine_id ?? ""}|${job.customer_id ?? ""}|${job.customer_reference ?? ""}`}
               job={job}
-              machines={machines}
+              machines={closed ? undefined : machines}
               customers={customers}
               busy={busy}
               onSave={(body) =>
@@ -766,6 +812,7 @@ function JobView({
           seconds={seconds}
           closed={closed}
           mayWork={mayWork}
+          mayStop={isOffice && !closed}
           busy={busy}
           currentUser={currentUser}
           directory={directory}
@@ -926,14 +973,16 @@ function JobView({
             rows={5}
             value={text}
             readOnly={!mayWork && !textAdjustable}
-            onChange={(event) => (mayWork ? saveTextSoon(event.target.value) : setText(event.target.value))}
+            onChange={(event) => typeText(event.target.value, !mayWork)}
             placeholder="T.ex. bytt bromsskivor och belägg fram, fyllt på bromsvätska, provkört."
           />
           {mayWork && (
-            <p className="job-note">
-              {projected.pendingText && <span className="pending-tag">Väntar på täckning</span>} Texten sparas automatiskt och
-              följer med till fakturan.
-            </p>
+            <TextState
+              state={textState}
+              waitsForConnection={projected.pendingText}
+              saved={textSaved}
+              onRetry={() => void textDrafts.flush(currentUser.id, jobId, apiRequest).catch(() => undefined)}
+            />
           )}
           {detail.text_versions.length > 0 && (
             <details className="text-versions">
@@ -963,21 +1012,37 @@ function JobView({
                   className="button secondary"
                   disabled={busy || text === (job.work_text ?? "")}
                   onClick={() =>
-                    act(
+                    void act(
                       () => apiRequest(jobPath, { method: "PATCH", body: JSON.stringify({ work_text: text }) }),
                       "Texten kunde inte sparas.",
                       "Texten är ändrad. Ändringen är loggad.",
-                    )
+                    ).then((saved) => {
+                      if (!saved) return;
+                      basedOn.current = text;
+                                        textDrafts.discard(currentUser.id, jobId);
+                    })
                   }
                 >
                   Spara text
                 </button>
                 {text !== (job.work_text ?? "") && (
-                  <button type="button" className="button ghost" onClick={() => setText(job.work_text ?? "")}>
+                  <button
+                    type="button"
+                    className="button ghost"
+                    onClick={() => {
+                      basedOn.current = job.work_text ?? "";
+                      typeText(basedOn.current, true);
+                    }}
+                  >
                     Ångra
                   </button>
                 )}
               </div>
+              {text !== (job.work_text ?? "") && (
+                <p className="job-note warn" role="status">
+                  Ändringen är inte sparad än. Tryck Spara text.
+                </p>
+              )}
             </>
           )}
         </section>
@@ -1142,13 +1207,19 @@ function JobView({
             busy={busy}
             currentUser={currentUser}
             directory={directory}
-            onApprove={() =>
+            check={check}
+            onApprove={(confirmed) =>
               act(
-                () => apiRequest(`${jobPath}/approve`, { method: "POST" }),
+                () =>
+                  apiRequest(`${jobPath}/approve`, {
+                    method: "POST",
+                    body: JSON.stringify({ confirmed, expected_total: detail.basis?.total_amount ?? null }),
+                  }),
                 "Kunde inte godkänna arbetsordern.",
-                "Godkänd. Ordern kan faktureras.",
+                "Godkänd. Priserna är låsta och ordern kan faktureras.",
               )
             }
+            onWithdraw={() => act(() => apiRequest(`${jobPath}/withdraw-approval`, { method: "POST" }), "Kunde inte ta tillbaka godkännandet.")}
             onReturn={(comment) =>
               act(
                 () => apiRequest(`${jobPath}/return`, { method: "POST", body: JSON.stringify({ comment }) }),
@@ -1169,6 +1240,7 @@ function JobView({
             canInvoice={canInvoice}
             currentUser={currentUser}
             directory={directory}
+            warnings={stage === "review" ? check.warnings.filter((each) => each.level === "info") : check.warnings}
             act={act}
             onCopied={(copied) => {
               setError(copied ? "" : "Kunde inte kopiera. Markera texten och kopiera själv.");
@@ -1214,6 +1286,45 @@ function JobView({
         </div>
       </div>
     </div>
+  );
+}
+
+// Whether the text is saved, right under it: nobody should have to guess.
+function TextState({
+  state,
+  waitsForConnection,
+  saved,
+  onRetry,
+}: {
+  state: DraftState;
+  waitsForConnection: boolean;
+  saved: boolean;
+  onRetry: () => void;
+}) {
+  if (state === "failed") {
+    return (
+      <div className="job-note warn text-state" role="alert">
+        <strong>Texten är inte sparad på ordern.</strong> Den finns kvar på den här enheten.
+        <button type="button" className="button secondary" onClick={onRetry}>
+          Försök spara igen
+        </button>
+      </div>
+    );
+  }
+  return (
+    <p className="job-note text-state" role="status">
+      {state !== "none" ? (
+        "Sparar…"
+      ) : waitsForConnection ? (
+        <>
+          <span className="pending-tag">Väntar på täckning</span> Texten är sparad på enheten och skickas när du har täckning.
+        </>
+      ) : saved ? (
+        "Sparat. Texten följer med till fakturan."
+      ) : (
+        "Texten sparas automatiskt och följer med till fakturan."
+      )}
+    </p>
   );
 }
 

@@ -24,7 +24,7 @@ test('teknikern: servicebil en gång per dag, del hem och legofaktura', async ({
 
   const { context, page } = await signIn(browser, 'patrik@demo.se', PHONE)
   await page.locator('.job-list-item', { hasText: 'Drivaxel svarvas' }).click()
-  await expect(page.getByRole('button', { name: 'Pausa' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pausa', exact: true })).toBeVisible()
 
   // The first trip asks for the distance, the second one does not, and the
   // day's fee is on the order once.
@@ -62,7 +62,7 @@ test('kunden ringer: numret känns igen, jobbet pausas och fortsätter efteråt'
 
   await page.getByRole('button', { name: `Lägg på och fortsätt med ${order.order_number}` }).click()
   await expect(page.getByText(`Arbetsorder ${order.order_number}`)).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Pausa' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pausa', exact: true })).toBeVisible()
 
   const orders = await apiGet<(WorkOrder & { kind: string })[]>('kontor@demo.se', '/workshop/work-orders')
   expect(orders.filter((each) => each.kind === 'phone_support').map((each) => each.status)).toEqual(['no_charge'])
@@ -101,6 +101,7 @@ test('kontoret: kampanj med ett tryck, och fakturan väntar tills allt har kommi
   // What came in after the approval would need a new one: approve last.
   await page.getByRole('button', { name: 'Godkänn för fakturering' }).click()
   await invoice.click()
+  await page.getByRole('button', { name: 'Ja, markera fakturerad' }).click()
   await expect(page.getByText('Markerad som fakturerad. Underlaget är låst.')).toBeVisible()
   await context.close()
 })

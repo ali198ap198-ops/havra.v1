@@ -36,10 +36,11 @@ from app.workshop.common import (
     not_found,
     now,
 )
-from app.workshop import backorders, billing
+from app.workshop import approval, backorders, billing
 from app.workshop.campaigns_service import campaign_for
 from app.workshop.models import (
     CustomerDB,
+    IntegrationRunOrderDB,
     MachineDB,
     PartDB,
     StockLotDB,
@@ -78,6 +79,14 @@ WAITS_FOR_PARTS = "The work order waits for parts on order"
 NOT_APPROVED = "The work order must be approved before it is invoiced"
 ALREADY_APPROVED = "The work order is already approved"
 UNPRICED_ROWS = "Every row needs a price before the work order is invoiced"
+NO_CUSTOMER = "The work order needs a customer before it is invoiced"
+APPROVAL_OUTDATED = "The work order has changed since it was approved. Approve it again."
+TOTAL_CHANGED = "The amount has changed since you opened the work order. Check it and approve again."
+ORDER_NEEDS_CONTENT = "Give a machine, a customer or a description"
+CLOCK_FAR_TOO_LONG = "A clock ran for more than 24 hours. Correct the work session, or the billed hours, first."
+CONFIRM_FIRST = "Confirm that the warnings are checked before you approve"
+NOT_INVOICED = "Only an invoiced work order can be corrected"
+NO_BASIS = "The invoice was made before invoice bases were kept, and cannot be corrected here"
 PART_NOT_ON_ORDER = "The part is not on the work order"
 # A press of Påbörja, Pausa or Klar saved on a phone while offline may be
 # sent this long afterwards.
@@ -97,8 +106,9 @@ _ASSIGNABLE = {role.value for role in ASSIGNABLE_ROLES}
 
 
 def billable_hours(seconds: int) -> Decimal:
-    """Hours to bill: every started quarter counts, at least one quarter."""
-    quarters = max(1, math.ceil(seconds / SECONDS_PER_QUARTER))
+    """Hours to bill: every started quarter counts. A clock that never ran
+    has started none; the office is told that the order has no time."""
+    quarters = math.ceil(seconds / SECONDS_PER_QUARTER)
     return Decimal(quarters) / Decimal(4)
 
 
@@ -212,7 +222,7 @@ def _hours_follow(db: Session, work_order: WorkOrderDB, seconds_before: int, use
                    {"minutes": math.ceil(work_order.worked_seconds / 60)})
         work_order.billed_hours = Decimal("0")
         work_order.status = "no_charge"
-        work_order.approved_at = work_order.approved_by = None
+        work_order.approved_at = work_order.approved_by = work_order.approved_basis = None
     else:
         work_order.billed_hours = billable_hours(work_order.worked_seconds)
         work_order.status = "completed"
@@ -284,6 +294,70 @@ def _stop_clock(db: Session, work_order: WorkOrderDB, at: datetime) -> None:
     if running is not None:
         _end_session(running, at)
         db.flush()
+
+
+def _email(db: Session, user_id: uuid.UUID) -> str | None:
+    """Who, for the log's reader."""
+    return db.scalar(select(UserDB.email).where(UserDB.id == user_id))
+
+
+def _stop_clock_of_others(db: Session, work_order: WorkOrderDB, actor_id: uuid.UUID) -> None:
+    """The order was given to someone else: a clock running for a person who
+    may no longer work on it stops now, since they cannot stop it
+    themselves. Their time so far stays theirs. The office's own people may
+    work on any job, so their clock goes on."""
+    running = work_order.running_session
+    if running is None or running.user_id is None or running.user_id == work_order.assigned_to:
+        return
+    role = db.scalar(select(UserDB.role).where(UserDB.id == running.user_id, UserDB.is_active.is_(True)))
+    if role is not None and is_office(role):
+        return
+    owner, stopped = running.user_id, now()
+    _stop_clock(db, work_order, stopped)
+    if work_order.status == "in_progress":
+        work_order.status = "paused"
+    _audit(db, work_order, AuditAction.WORK_ORDER_CLOCK_STOPPED, actor_id,
+           {"of_user_id": str(owner), "of_email": _email(db, owner), "at": stopped.isoformat()})
+
+
+def release_person(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, actor_id: uuid.UUID | None) -> int:
+    """A person who can no longer be given jobs: their clock stops and their
+    unfinished jobs become free, so that nothing waits for someone who does
+    not come. Finished jobs keep who did them. In the caller's transaction;
+    returns how many jobs were released."""
+    WorkOrderService.stop_running(db, tenant_id, user_id, now())
+    orders = db.scalars(
+        select(WorkOrderDB).where(
+            WorkOrderDB.tenant_id == tenant_id, WorkOrderDB.assigned_to == user_id,
+            WorkOrderDB.status.not_in(CLOSED_STATUSES),
+        ).order_by(WorkOrderDB.id).with_for_update()
+    ).all()
+    for order in orders:
+        order.assigned_to = None
+        record(db, AuditAction.WORK_ORDER_RELEASED, tenant_id=tenant_id, actor_id=actor_id,
+               entity_type="work_order", entity_id=order.id,
+               details={"order_number": order.order_number, "of_user_id": str(user_id),
+                        "of_email": _email(db, user_id)})
+    return len(orders)
+
+
+def _shorten_own_time(db: Session, work_order: WorkOrderDB, user_id: uuid.UUID, pressed: datetime) -> bool:
+    """Pausa pressed on a phone without coverage before the office gave the
+    job to someone else, which stopped the clock later than the press: the
+    person's own last session ends at the press."""
+    if work_order.status in CLOSED_STATUSES:
+        return False
+    last = db.scalar(
+        select(WorkSessionDB).where(
+            WorkSessionDB.tenant_id == work_order.tenant_id, WorkSessionDB.work_order_id == work_order.id,
+            WorkSessionDB.user_id == user_id, WorkSessionDB.ended_at.is_not(None),
+            WorkSessionDB.adjusted_at.is_(None),
+        ).order_by(WorkSessionDB.started_at.desc()).limit(1).with_for_update()
+    )
+    if last is None or not last.started_at <= pressed < last.ended_at:
+        return False
+    _end_session(last, pressed)
+    return True
 
 
 def _check_customer(db: Session, tenant_id: uuid.UUID, customer_id: uuid.UUID | None) -> None:
@@ -371,14 +445,11 @@ def _review(db: Session, work_order: WorkOrderDB, kind: str, user_id: uuid.UUID,
                              comment=comment, user_id=user_id))
 
 
-def _withdraw_approval(db: Session, work_order: WorkOrderDB, user_id: uuid.UUID, role: str) -> None:
-    """The technician changed what the office approved, so the office has to
-    look at it again. The office's own changes keep the approval."""
-    if work_order.approved_at is None or is_office(role):
-        return
-    work_order.approved_at = work_order.approved_by = None
-    _review(db, work_order, "approval_withdrawn", user_id)
-    _audit(db, work_order, AuditAction.WORK_ORDER_APPROVAL_WITHDRAWN, user_id, {})
+def _time_changed(db: Session, work_order: WorkOrderDB, user_id: uuid.UUID) -> None:
+    """The recorded time changed although the hours to bill did not: still
+    not what the office approved."""
+    if work_order.status == "completed" and work_order.approved_at is not None:
+        approval.withdraw(db, work_order, user_id, "Ändrat: arbetstiden.")
 
 
 def _reviews(db: Session, work_order: WorkOrderDB) -> list[WorkOrderReviewDB]:
@@ -394,7 +465,7 @@ def _open_again(work_order: WorkOrderDB) -> None:
     work_order.status = "paused"
     work_order.billed_hours = None
     work_order.completed_at = work_order.completed_by = None
-    work_order.approved_at = work_order.approved_by = None
+    work_order.approved_at = work_order.approved_by = work_order.approved_basis = None
 
 
 def _save(db: Session, work_order: WorkOrderDB) -> WorkOrderDB:
@@ -415,7 +486,13 @@ class WorkOrderService:
 
     @staticmethod
     def create_work_order(db: Session, tenant_id: uuid.UUID, data) -> WorkOrderDB:
+        """A new order for a machine, or for a customer without one (loose
+        parts). An order that says nothing at all is refused."""
+        description = (data.description or "").strip() or None
+        if data.machine_id is None and data.customer_id is None and description is None:
+            raise HTTPException(status_code=422, detail=ORDER_NEEDS_CONTENT)
         _check_machine(db, tenant_id, data.machine_id)
+        _check_customer(db, tenant_id, data.customer_id)
         _check_assignee(db, tenant_id, data.assigned_to)
 
         order_number = (data.order_number or "").strip() or _next_order_number(db, tenant_id)
@@ -430,8 +507,10 @@ class WorkOrderService:
         work_order = WorkOrderDB(
             tenant_id=tenant_id,
             order_number=order_number,
-            description=data.description,
+            description=description,
             machine_id=data.machine_id,
+            # A machine's owner is the order's customer.
+            customer_id=data.customer_id if data.machine_id is None else None,
             assigned_to=data.assigned_to,
             priority=data.priority,
             planned_date=data.planned_date,
@@ -480,10 +559,7 @@ class WorkOrderService:
                     raise conflict(WORK_ORDER_INVOICED)
                 based_on = data.work_text_based_on if "work_text_based_on" in fields else work_order.work_text
                 written_at = action_time(data.work_text_edited_at)
-                before = work_order.work_text
                 _write_text(db, work_order, data.work_text, based_on, written_at, user_id)
-                if work_order.work_text != before:
-                    _withdraw_approval(db, work_order, user_id, role)
             if "description" in fields:
                 work_order.description = data.description
             if "priority" in fields:
@@ -515,7 +591,9 @@ class WorkOrderService:
                 work_order.hourly_rate = data.hourly_rate
             if "assigned_to" in fields:
                 _check_assignee(db, tenant_id, data.assigned_to)
-                work_order.assigned_to = data.assigned_to
+                if data.assigned_to != work_order.assigned_to:
+                    work_order.assigned_to = data.assigned_to
+                    _stop_clock_of_others(db, work_order, user_id)
             if "billed_hours" in fields:
                 if work_order.status != "completed":
                     raise conflict("Hours can be adjusted when the job is completed and not yet invoiced")
@@ -526,6 +604,7 @@ class WorkOrderService:
                            {"from": _hours(work_order.billed_hours), "to": _hours(data.billed_hours)})
                 work_order.billed_hours = data.billed_hours
 
+            approval.recheck(db, work_order, user_id)
             return _save(db, work_order)
         except Exception:
             db.rollback()
@@ -651,6 +730,9 @@ class WorkOrderService:
         try:
             pressed = action_time(at)
             work_order = get_work_order(db, tenant_id, work_order_id, lock=True)
+            if at is not None and work_order.assigned_to not in (None, user_id) and not is_office(role):
+                if _shorten_own_time(db, work_order, user_id, pressed):
+                    return _save(db, work_order)
             check_may_work_on(work_order, user_id, role)
             if work_order.status in CLOSED_STATUSES:
                 raise conflict(WORK_ORDER_CLOSED)
@@ -761,8 +843,8 @@ class WorkOrderService:
                    _set_times(session, started, ended, user_id, data.reason))
             for order_id, order in locked.items():
                 _hours_follow(db, order, seconds_before[order_id], user_id)
-                if order.status == "completed" and order.worked_seconds != seconds_before[order_id]:
-                    _withdraw_approval(db, order, user_id, role)
+                if order.worked_seconds != seconds_before[order_id]:
+                    approval.recheck(db, order, user_id) or _time_changed(db, order, user_id)
             return _save(db, work_order)
         except Exception:
             db.rollback()
@@ -805,19 +887,34 @@ class WorkOrderService:
             raise
 
     @staticmethod
-    def approve(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID, user_id: uuid.UUID) -> WorkOrderDB:
+    def approve(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID, user_id: uuid.UUID,
+                confirmed: bool = False, expected_total: Decimal | None = None) -> WorkOrderDB:
         """The office has checked the order: it may be invoiced when nothing
-        else holds it."""
+        else holds it, at the prices it has now. Hours that cannot be right
+        are corrected first; warnings that need it are confirmed, and what
+        was confirmed is kept in the history."""
         try:
             work_order = get_work_order(db, tenant_id, work_order_id, lock=True)
             if work_order.status != "completed":
                 raise conflict("Only a completed work order can be approved")
             if work_order.approved_at is not None:
                 raise conflict(ALREADY_APPROVED)
+            basis = _priced_order(db, tenant_id, work_order)["basis"]
+            if expected_total is not None and expected_total != basis["total_amount"]:
+                raise conflict(TOTAL_CHANGED)
+            warnings = billing_check(db, tenant_id, work_order_id)
+            if any(each["level"] == "stop" for each in warnings):
+                raise conflict(CLOCK_FAR_TOO_LONG)
+            to_confirm = [each["text"] for each in warnings if each["level"] == "confirm"]
+            if to_confirm and not confirmed:
+                raise conflict(CONFIRM_FIRST)
+            approval.approve(db, work_order, basis)
             work_order.approved_at, work_order.approved_by = now(), user_id
-            _review(db, work_order, "approved", user_id)
+            comment = "Kontrollerat: " + " ".join(to_confirm) if to_confirm else None
+            _review(db, work_order, "approved", user_id, comment)
             _audit(db, work_order, AuditAction.WORK_ORDER_APPROVED, user_id,
-                   {"billed_hours": _hours(work_order.billed_hours)})
+                   {"billed_hours": _hours(work_order.billed_hours),
+                    "total_amount": _money_text(basis["total_amount"]), "confirmed": to_confirm})
             return _save(db, work_order)
         except Exception:
             db.rollback()
@@ -836,8 +933,14 @@ class WorkOrderService:
                 raise conflict(WAITS_FOR_INVOICE)
             if work_order.open_backorders:
                 raise conflict(WAITS_FOR_PARTS)
+            if approval.recheck(db, work_order, user_id):
+                # Kept, so that the order is back among those to review.
+                db.commit()
+                raise conflict(APPROVAL_OUTDATED)
             priced = _priced_order(db, tenant_id, work_order)
             basis = priced["basis"]
+            if priced["customer"] is None:
+                raise conflict(NO_CUSTOMER)
             if basis["unpriced"]:
                 raise conflict(UNPRICED_ROWS)
             billing.freeze(db, tenant_id, work_order, user_id, basis, priced["machine"], priced["customer"])
@@ -849,6 +952,52 @@ class WorkOrderService:
                 "net_amount": _money_text(basis["net_amount"]),
                 "vat_amount": _money_text(basis["vat_amount"]),
                 "total_amount": _money_text(basis["total_amount"]),
+            })
+            return _save(db, work_order)
+        except Exception:
+            db.rollback()
+            raise
+
+    @staticmethod
+    def withdraw_approval(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID,
+                          user_id: uuid.UUID) -> WorkOrderDB:
+        """The office takes its approval back, e.g. to get today's prices."""
+        try:
+            work_order = get_work_order(db, tenant_id, work_order_id, lock=True)
+            if work_order.status != "completed" or work_order.approved_at is None:
+                raise conflict("The work order is not approved")
+            approval.withdraw(db, work_order, user_id, "Kontoret tog tillbaka godkännandet.")
+            return _save(db, work_order)
+        except Exception:
+            db.rollback()
+            raise
+
+    @staticmethod
+    def correct_invoice(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID, user_id: uuid.UUID,
+                        reason: str, already_sent: bool) -> WorkOrderDB:
+        """An invoiced order was wrong. Its invoice basis stays as it is; a
+        row that negates it is added, and the order is open for the office
+        again: corrected, approved and invoiced as a new version.
+
+        A basis that never left the company is voided. One that was sent,
+        booked or exported is credited, and the credit goes to the ERP the
+        same way as the invoice did."""
+        try:
+            work_order = get_work_order(db, tenant_id, work_order_id, lock=True)
+            if work_order.status != "invoiced":
+                raise conflict(NOT_INVOICED)
+            basis = billing.basis_of(db, tenant_id, work_order.id)
+            if basis is None:
+                raise conflict(NO_BASIS)
+            kind = "credit" if already_sent or _exported(db, tenant_id, basis.id) else "void"
+            billing.take_back(db, basis, kind, reason, user_id)
+            work_order.status = "completed"
+            work_order.invoiced_at = work_order.invoiced_by = None
+            work_order.approved_at = work_order.approved_by = work_order.approved_basis = None
+            _review(db, work_order, "invoice_corrected", user_id, reason)
+            _audit(db, work_order, AuditAction.WORK_ORDER_INVOICE_CORRECTED, user_id, {
+                "kind": kind, "reason": reason, "version": basis.version,
+                "net_amount": _money_text(basis.net_amount), "total_amount": _money_text(basis.total_amount),
             })
             return _save(db, work_order)
         except Exception:
@@ -894,6 +1043,7 @@ class WorkOrderService:
                     "from": _money_text(before), "to": _money_text(after),
                     "own_price": unit_price is not None,
                 })
+            approval.recheck(db, work_order, user_id)
             commit(db, unique_constraint="uq_work_order_part_prices_part",
                    duplicate_detail="The change conflicted with a concurrent change. Try again.")
             return WorkOrderService.detail(db, tenant_id, work_order.id)
@@ -957,11 +1107,29 @@ class WorkOrderService:
             "total_amount": basis["net_amount"],
             "basis": basis,
             "invoice_facts": billing.work_facts(db, tenant_id, work_order),
+            "invoices": _invoices(db, tenant_id, work_order.id),
             "campaign": priced["campaign"],
             "invoice_holds": work_order.invoice_holds,
             "backorders": backorders.listed(db, tenant_id, work_order),
             "reviews": _reviews(db, work_order),
         }
+
+
+def _exported(db: Session, tenant_id: uuid.UUID, basis_id: uuid.UUID) -> bool:
+    return db.scalar(select(IntegrationRunOrderDB.run_id).where(
+        IntegrationRunOrderDB.tenant_id == tenant_id, IntegrationRunOrderDB.basis_id == basis_id).limit(1)) is not None
+
+
+def _invoices(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -> list[dict]:
+    """Every invoice of the order and what took one back, oldest first."""
+    return [
+        {
+            "id": basis.id, "version": basis.version, "kind": basis.kind, "corrects_id": basis.corrects_id,
+            "reason": basis.reason, "created_at": basis.created_at, "created_by": basis.created_by,
+            "total_amount": basis.total_amount, "exported": _exported(db, tenant_id, basis.id),
+        }
+        for basis in billing.bases_of(db, tenant_id, work_order_id)
+    ]
 
 
 def _part_lines(db: Session, tenant_id: uuid.UUID, work_order: WorkOrderDB) -> list[dict]:
@@ -1025,7 +1193,8 @@ def _part_lines(db: Session, tenant_id: uuid.UUID, work_order: WorkOrderDB) -> l
 
 def _priced_order(db: Session, tenant_id: uuid.UUID, work_order: WorkOrderDB) -> dict:
     """The order's machine, customer, parts, travel rows and invoice basis:
-    frozen once invoiced, else computed from today's prices."""
+    frozen once invoiced, as approved while the approval holds, else
+    computed from today's prices."""
     machine, customer = billing.machine_and_customer(db, tenant_id, work_order)
     prices = billing.company_prices(db, tenant_id)
     campaign = billing.order_campaign(db, tenant_id, work_order)
@@ -1033,14 +1202,18 @@ def _priced_order(db: Session, tenant_id: uuid.UUID, work_order: WorkOrderDB) ->
     lines = _part_lines(db, tenant_id, work_order)
     charges = billing.charge_rows(charges_of(db, tenant_id, work_order.id), prices, rate)
     frozen = billing.basis_of(db, tenant_id, work_order.id)
-    if frozen is not None:
-        basis = billing.frozen_basis(frozen)
-        # The parts at the prices they were invoiced at.
-        invoiced = {line["ref_id"]: line["unit_price"] for line in basis["lines"] if line["kind"] == "part"}
+    basis = billing.frozen_basis(frozen) if frozen is not None else approval.approved_basis(db, work_order)
+    if basis is not None:
+        # The parts and rows at the prices they were invoiced or approved at.
+        settled = {line["ref_id"]: line["unit_price"] for line in basis["lines"] if line["ref_id"] is not None}
         for line in lines:
-            if line["part_id"] in invoiced:
-                line["unit_price"] = invoiced[line["part_id"]]
+            if line["part_id"] in settled:
+                line["unit_price"] = settled[line["part_id"]]
                 line["amount"] = billing.money(line["unit_price"] * line["quantity"])
+        for row in charges:
+            if settled.get(row["id"]) is not None:
+                row["unit_price"] = settled[row["id"]]
+                row["amount"] = billing.money(row["unit_price"] * row["quantity"])
     else:
         hours = (
             Decimal(work_order.billed_hours)
@@ -1074,26 +1247,94 @@ MANY_HOURS = Decimal("3")
 LOW_MARGIN = Decimal("1.15")
 # Billed hours this much under the clock are flagged.
 HOURS_SHORTFALL = Decimal("0.75")
+# Billed hours this many above the clock are probably a slip of the keyboard.
+HOURS_ABOVE_CLOCK = Decimal("8")
+# A clock that ran longer without a pause, or a person's day on one order
+# with more hours, was probably forgotten. Beyond MAX_SESSION it is certain.
+LONG_SESSION = timedelta(hours=12)
+LONG_DAY = timedelta(hours=16)
+
+
+def _comma(value: Decimal, decimals: int | None = None) -> str:
+    """A number as Swedish text: 2,5."""
+    text = f"{Decimal(value).normalize():f}" if decimals is None else f"{value:.{decimals}f}"
+    return text.replace(".", ",")
+
+
+def _long_times(db: Session, work_order: WorkOrderDB) -> list[dict]:
+    """Clocks that were probably forgotten, while the hours to bill still
+    follow them. Hours the office has lowered are already dealt with."""
+    worked = work_order.worked_seconds
+    if work_order.billed_hours is None or not worked or work_order.billed_hours < billable_hours(worked):
+        return []
+    sessions = [each for each in work_order.sessions if each.user_id and each.started_at and each.ended_at]
+    emails = dict(db.execute(
+        select(UserDB.id, UserDB.email).where(UserDB.id.in_({each.user_id for each in sessions}))
+    ).all()) if sessions else {}
+    zone = ZoneInfo(settings.WORKSHOP_TIMEZONE)
+
+    def who(user_id: uuid.UUID) -> str:
+        return billing.person_name(emails[user_id]) if user_id in emails else "Okänd användare"
+
+    found, days = [], {}
+    for each in sessions:
+        length = timedelta(seconds=each.seconds)
+        if length > LONG_SESSION:
+            start, end = (moment.astimezone(zone).strftime("%Y-%m-%d %H:%M") for moment in (each.started_at, each.ended_at))
+            too_long = length > MAX_SESSION
+            found.append({
+                "code": "long_session", "level": "stop" if too_long else "confirm",
+                "text": f"{who(each.user_id)}: klockan gick {_comma(Decimal(each.seconds) / 3600, 1)} h i sträck, "
+                        f"{start} till {end}. "
+                        + ("Rätta arbetspasset eller de debiterade timmarna innan ordern kan godkännas." if too_long
+                           else "Stämmer det, eller glömdes klockan på?"),
+            })
+        else:
+            key = (each.user_id, billing.local_day(each.started_at))
+            days[key] = days.get(key, 0) + each.seconds
+    for (user_id, day), seconds in days.items():
+        if timedelta(seconds=seconds) > LONG_DAY:
+            found.append({"code": "long_day", "level": "confirm",
+                          "text": f"{who(user_id)} har {_comma(Decimal(seconds) / 3600, 1)} h på ordern "
+                                  f"{day.isoformat()}. Stämmer det?"})
+    return found
 
 
 def billing_check(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -> list[dict]:
-    """What may make the invoice too low, for the office before invoicing:
-    many hours without material, rows at 0 kr, parts with low margin, and
-    billed hours well under the clock. Internal: shows purchase prices."""
+    """What may make the invoice wrong, for the office before it approves:
+    times that cannot be right, an order without time or customer, many
+    hours without material, rows at 0 kr, parts with low margin, and billed
+    hours far from the clock. Internal: shows purchase prices.
+
+    level: "info" is only shown, "confirm" must be confirmed by whoever
+    approves, "stop" has to be corrected first."""
     work_order = get_work_order(db, tenant_id, work_order_id)
     priced = _priced_order(db, tenant_id, work_order)
     lines = priced["basis"]["lines"]
-    warnings: list[dict] = []
+    warnings: list[dict] = _long_times(db, work_order)
+
+    def warn(code: str, text: str, level: str = "info") -> None:
+        warnings.append({"code": code, "level": level, "text": text})
+
     labor = next(line for line in lines if line["kind"] == "labor")
     parts = [line for line in lines if line["kind"] == "part"]
     hours = Decimal(labor["quantity"])
+    clock = Decimal(work_order.worked_seconds) / Decimal(3600)
+    if priced["customer"] is None:
+        warn("no_customer", "Ordern har ingen kund. Välj kund innan den faktureras.")
+    if work_order.billed_hours is not None and not work_order.worked_seconds:
+        if hours == 0:
+            warn("no_time", "Ingen arbetstid är registrerad, så inget arbete debiteras. Har teknikern glömt klockan?",
+                 "info" if len(lines) > 1 else "confirm")
+    if work_order.billed_hours is not None and hours - clock > HOURS_ABOVE_CLOCK:
+        warn("hours_above_clock", f"Debiterade timmar ({_comma(hours)}) är betydligt fler än klockan visade "
+                                  f"({_comma(clock, 1)} h).", "confirm")
     if hours >= MANY_HOURS and not parts:
-        warnings.append({"code": "hours_without_parts",
-                         "text": f"{hours.normalize():f} h arbete men inget material. Har delar tagits utan att "
-                                 "registreras?".replace(".", ",", 1)})
+        warn("hours_without_parts",
+             f"{_comma(hours)} h arbete men inget material. Har delar tagits utan att registreras?")
     for line in lines:
         if line["unit_price"] is not None and Decimal(line["unit_price"]) == 0:
-            warnings.append({"code": "zero_price", "text": f"{line['description']} står på 0 kr."})
+            warn("zero_price", f"{line['description']} står på 0 kr.")
     if parts:
         purchase = dict(db.execute(
             select(PartDB.id, PartDB.purchase_price).where(
@@ -1105,14 +1346,9 @@ def billing_check(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -
                 continue
             sold = Decimal(line["unit_price"]) * (1 - Decimal(line["discount_percent"]) / 100)
             if sold < Decimal(cost) * LOW_MARGIN:
-                warnings.append({"code": "low_margin",
-                                 "text": f"Låg marginal på {line['description']}: säljs för "
-                                         f"{sold:.2f} kr/{line['unit']}, inköp {Decimal(cost):.2f} kr."
-                                         .replace(".", ",")})
-    if work_order.billed_hours is not None and work_order.worked_seconds:
-        clock = Decimal(work_order.worked_seconds) / Decimal(3600)
-        if clock >= 1 and Decimal(work_order.billed_hours) < clock * HOURS_SHORTFALL:
-            warnings.append({"code": "hours_below_clock",
-                             "text": f"Debiterade timmar ({Decimal(work_order.billed_hours).normalize():f}) är "
-                                     f"betydligt färre än klockan visade ({clock:.1f} h).".replace(".", ",")})
+                warn("low_margin", f"Låg marginal på {line['description']}: säljs för {_comma(sold, 2)} "
+                                   f"kr/{line['unit']}, inköp {_comma(Decimal(cost), 2)} kr.")
+    if work_order.billed_hours is not None and clock >= 1 and hours < clock * HOURS_SHORTFALL:
+        warn("hours_below_clock", f"Debiterade timmar ({_comma(hours)}) är betydligt färre än klockan visade "
+                                  f"({_comma(clock, 1)} h).")
     return warnings

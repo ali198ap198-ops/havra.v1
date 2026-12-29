@@ -113,7 +113,7 @@ def test_slow_movers_are_parts_in_stock_nobody_took(shop):
     idle = new_part(as_, stock=5, default_location=location, name="Kamremssats", purchase_price="1480.00")
     used = new_part(as_, stock=5, default_location=location, name="Oljefilter", purchase_price="120.00")
     empty = new_part(as_, stock=0, default_location=location, name="Tom")
-    order = ok(as_("office").post("/workshop/work-orders", json={"assigned_to": str(users["tech"])}), 201)
+    order = ok(as_("office").post("/workshop/work-orders", json={"description": "Service", "assigned_to": str(users["tech"])}), 201)
     ok(as_("tech").post("/workshop/withdrawals", json={
         "part_id": used["id"], "work_order_id": order["id"], "quantity": 1, "location_id": location["id"],
     }), 201)

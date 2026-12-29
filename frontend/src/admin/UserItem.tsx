@@ -35,6 +35,7 @@ function UserItem({ user, currentUser, lastAdmin, van, onDone }: Props) {
   const manages = !isSelf && (companyRoles === null || companyRoles.includes(user.role));
   const roles = assignableRoles(currentUser.role, user.tenant_id);
   const changesRole = manages && !lastAdmin && roles.length > 1 && canChangeRole(currentUser.role, user.role, user.tenant_id);
+  const worksJobs = can(user.role, "work_on_jobs");
   const vans = user.role === "technician" || van !== undefined;
 
   function show(next: Open) {
@@ -148,7 +149,10 @@ function UserItem({ user, currentUser, lastAdmin, van, onDone }: Props) {
                   </option>
                 ))}
               </select>
-              <small className="muted">{ROLE_DESCRIPTIONS[role]} Gäller direkt.</small>
+              <small className="muted">
+                {ROLE_DESCRIPTIONS[role]} Gäller direkt.
+                {worksJobs && !can(role, "work_on_jobs") ? ` ${name}s jobb som inte är klara blir lediga, och en klocka som går stoppas.` : ""}
+              </small>
             </label>
           )}
           {open === "password" && (
@@ -161,7 +165,7 @@ function UserItem({ user, currentUser, lastAdmin, van, onDone }: Props) {
           {open === "status" && (
             <p>
               {user.is_active
-                ? `${name} loggas ut och kan inte logga in. Allt ${name} har räknat, tagit ut och jobbat med finns kvar under samma namn, och du kan aktivera kontot igen.`
+                ? `${name} loggas ut och kan inte logga in. ${worksJobs ? `Jobb som inte är klara blir lediga för någon annan, och en klocka som går stoppas. ` : ""}Allt ${name} har räknat, tagit ut och jobbat med finns kvar under samma namn, och du kan aktivera kontot igen.`
                 : `${name} kan logga in igen med samma lösenord och roll som förut.`}
             </p>
           )}

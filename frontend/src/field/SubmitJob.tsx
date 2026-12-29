@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AlertTriangle, Send } from "lucide-react";
-import { billableHours, formatClock, formatHours, missingBeforeSubmit } from "../shared/jobLogic";
+import { billableHours, forgottenClock, forgottenClockText, formatClock, formatHours, missingBeforeSubmit } from "../shared/jobLogic";
 import type { JobDetail } from "../shared/jobTypes";
 
 type Props = {
@@ -28,6 +28,10 @@ function SubmitJob({ detail, seconds, workText, queuedPhotos, busy, onSubmit }: 
     );
   }
   const missing = missingBeforeSubmit(detail, seconds, workText, queuedPhotos);
+  const longest = forgottenClock(detail.sessions, seconds - detail.work_order.worked_seconds);
+  if (longest !== null) {
+    missing.unshift(`${forgottenClockText(longest)} Glömdes den på? Rätta tiden under Arbetspass först.`);
+  }
   return (
     <section className="job-card submit-card" aria-label="Kontrollera innan du skickar">
       <h2>Kontrollera innan du skickar</h2>

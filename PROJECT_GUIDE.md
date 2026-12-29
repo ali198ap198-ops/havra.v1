@@ -55,6 +55,8 @@ backend/
                          refuses to start in production with unsafe values
     core/logging.py      text or JSON log lines with the request id
     core/middleware.py   request id, security headers, access log, 500 handler
+    core/concurrency.py  no more requests at once than there are database
+                         connections for; the rest wait their turn
     core/client_ip.py    client IP behind TRUSTED_PROXY_HOPS reverse proxies
     core/system_router.py  GET /, GET /health and GET /health/ready
     core/idempotency.py  Idempotency-Key on every write (offline replay)
@@ -136,6 +138,8 @@ committed.
 | `ENVIRONMENT` | `development` | `development`, `test` or `production` |
 | `DATABASE_URL` | local `ai_platform` | Application database |
 | `TEST_DATABASE_URL` | local `ai_platform_test` | Test database; all its tables are dropped by the tests |
+| `DB_POOL_SIZE` | `20` | Database connections per worker process. `core/concurrency.py` lets in no more requests at once than they can carry; the others wait (503 after 30 s). Workers times this must stay under PostgreSQL's `max_connections` |
+| `AI_MAX_CONCURRENT` | `4` | Requests to the assistant at the same time, per worker, so slow answers never take every connection |
 | `JWT_SECRET_KEY` | development key | Signing key for access tokens, at least 32 characters in production |
 | `ACCESS_TOKEN_MINUTES` | `15` | Lifetime of an access token (1 to 60) |
 | `REFRESH_TOKEN_DAYS` | `30` | Lifetime of a refresh token (1 to 90); each refresh replaces it |
@@ -241,7 +245,9 @@ true, or `PDF_FONT_DIR` lacks the two DejaVu fonts.
     copied refresh token detected; part price changed; the company's
     prices changed; every adjustment of an invoice basis (hours, hourly
     rate, travel rows, part prices on the order, the work text), work order
-    reopened, marked invoiced (with net, VAT and total); a customer or
+    reopened, marked invoiced (with net, VAT and total), its invoice
+    credited or voided (with the reason), a clock stopped or a job released
+    because the order or the account changed; a customer or
     machine changed, archived or restored; stock count approved or
     rejected (expected, counted, difference, who counted, the lot); a
     part's tracking changed (from, to, the lots its stock was put into);
@@ -287,17 +293,33 @@ record is always taken from the logged-in session, never from the request.
   fakturering, Fakturerad.
   `start` assigns the job to the user if it is free; a technician may not
   work on a job assigned to someone else (403). `complete` stops the clock
-  and sets `billed_hours` to every started quarter of the time worked (at
-  least 0.25). The office adjusts the invoice basis while `completed` (see
+  and sets `billed_hours` to every started quarter of the time worked, 0
+  when no time was worked. The office adjusts the invoice basis while `completed` (see
   Office and invoicing below), can `reopen` it, or mark it `invoiced`.
   Withdrawals, returns and receipts to a closed order give 409.
-- **Review.** `POST …/approve` (`INVOICE`) sets `approved_at` and
-  `approved_by`; `POST …/return` with a comment sends the order back to the
+- **Review.** `POST …/approve` (`MANAGE_WORK_ORDERS`) sets `approved_at` and
+  `approved_by` and locks the priced basis (`approved_basis`,
+  `approval.py`): a price changed in the registers afterwards changes
+  neither what the order shows nor what it is invoiced as.
+  `GET …/billing-check` lists what may be wrong, each with a `level`:
+  `info`, `confirm` (a clock over 12 h without a pause, a day over 16 h, no
+  time, hours far above the clock: `approve` needs `confirmed`) and `stop`
+  (a clock over 24 h: corrected first). `expected_total` gives 409 when the
+  amount is not the one on the screen. `POST …/withdraw-approval` takes the
+  approval back; `POST …/return` with a comment sends the order back to the
   technician (`returned_at`, `return_comment`), who corrects it and sends
   it again. `invoiced` answers 409 without an approval. A later change to
   what is billed (time, lines, travel, text, prices) withdraws the
   approval in the same transaction. Every step is a row in
   `work_order_reviews` and in the audit log.
+- When an order is given to someone else, or unassigned, a clock running
+  for a technician who may no longer work on it stops, and the time stays
+  theirs. When an account is deactivated, or gets a role that does no jobs,
+  its clock stops, its open day is closed and its unfinished jobs become
+  free (`release_person`).
+- An order needs a machine, a customer or a description. Without a machine
+  the office picks the customer, until it is invoiced; without a customer it
+  cannot be invoiced (409).
 - The office changes the description and the machine of an order until
   it is completed. An archived machine, or a machine of an archived
   customer, gets no new orders (409).
@@ -441,6 +463,13 @@ Havra makes the invoice basis; the invoice itself is made in the ERP
   invoiced; the work order shows the frozen basis from then on
   (`basis.frozen`, `basis.billed_to`). Orders invoiced before
   `f2b8d4c6a1e3` have no frozen basis and are shown with today's prices.
+- **A wrong invoice** (`POST …/correct-invoice` with `reason` and
+  `already_sent`): the basis stays as it is. A new version that negates it
+  is added: `void` when it never left the company, `credit` when it was
+  sent, booked or exported (an exported one is always credited). The order
+  is `completed` again, unapproved, and is corrected, approved and invoiced
+  as the next version. `invoices` on the work order lists every version;
+  `invoice-basis.pdf?version=` prints one.
 
 #### Campaigns, van fee, waits and phone support (`campaigns_service.py`, `field_service.py`, `backorders.py`, `work_order_service.py`)
 
@@ -582,7 +611,8 @@ administrators).
   invoiced order with a frozen basis, invoiced on or after
   `export_invoices_from` (the workshop's time zone; required before the
   first export, so orders already invoiced in Pyramid stay out) and not
-  exported before (`integration_run_orders`). An order whose customer has
+  exported before (`integration_run_orders`, per basis). A credit goes out
+  the same way, with negative amounts and `invoice_type` "Kredit". An order whose customer has
   no customer number is skipped and listed; it goes in a later file once
   the number is set. CSV has one row per line with the order's columns
   repeated; XML nests the lines in the order. Labour, travel, call-outs
@@ -616,6 +646,13 @@ administrators).
 - A customer has a name, phone, address, e-mail, organisation number, its
   own hourly rate (empty: the company's), a discount on parts (0–100 %)
   and agreement terms (shown on the invoice basis).
+- **Duplicates** (`duplicates.py`): a customer with the same name and
+  organisation number, however they are written, is refused (409). The same
+  organisation number with another name, or the same name while one of them
+  lacks a number, is asked about and saved with `allow_similar`. Two
+  companies with the same name and different numbers are two customers, as
+  are two customer numbers in the ERP. A registration number belongs to one
+  active machine. The imports use the same comparison.
 - `PATCH /workshop/customers/{id}` and `PATCH /workshop/machines/{id}`
   change the fields sent (a machine can get another owner); every change
   is logged with the value before and after (`customer.updated`,
