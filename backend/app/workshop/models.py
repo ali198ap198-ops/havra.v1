@@ -21,6 +21,7 @@ from sqlalchemy import (
     Identity,
     Index,
     UniqueConstraint,
+    false,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -1197,6 +1198,15 @@ class PartDB(Base):
             name="ck_parts_supplier_article_number",
         ),
         CheckConstraint(
+            "min_order_quantity IS NULL OR min_order_quantity > 0",
+            name="ck_parts_min_order_quantity",
+        ),
+        CheckConstraint(
+            "replacement_number IS NULL OR (replacement_number = btrim(replacement_number) "
+            "AND replacement_number <> '')",
+            name="ck_parts_replacement_number",
+        ),
+        CheckConstraint(
             "unit_price >= 0",
             name="ck_parts_unit_price_nonnegative",
         ),
@@ -1305,6 +1315,12 @@ class PartDB(Base):
 
     # Days from ordering to delivery, as a note for the buyer.
     lead_time_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The smallest quantity the supplier sells.
+    min_order_quantity: Mapped[Decimal | None] = mapped_column(QUANTITY, nullable=True)
+    # The supplier no longer sells the article, and the number it names
+    # instead. Another article: whether it fits is for a person to say.
+    discontinued: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    replacement_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     # File name of the part's image under STORAGE_DIR/part-images/<tenant>.
     # A new name for every upload, so a replaced image is never served
@@ -3437,7 +3453,7 @@ class EconomyEventDB(Base):
     )
 
 
-SETUP_IMPORT_ENTITIES = ("parts", "customers", "machines")
+SETUP_IMPORT_ENTITIES = ("parts", "customers", "machines", "prices")
 SETUP_IMPORT_SYSTEMS = ("pyramid", "winbas", "fortnox", "other")
 SETUP_IMPORT_STATUSES = ("done", "partly_undone", "undone")
 SETUP_IMPORT_OBJECTS = ("part", "customer", "machine", "supplier", "location", "barcode", "alias")
@@ -3468,6 +3484,8 @@ class SetupImportRunDB(Base):
     entity: Mapped[str] = mapped_column(String(20), nullable=False)
     # The system the file came from, as the user chose or the titles told.
     system: Mapped[str] = mapped_column(String(20), nullable=False)
+    # Whose price file it was.
+    supplier_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     file_name: Mapped[str] = mapped_column(String(255), nullable=False)
     file_size: Mapped[int] = mapped_column(Integer, nullable=False)
     file_sha256: Mapped[str] = mapped_column(String(64), nullable=False)

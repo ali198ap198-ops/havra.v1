@@ -149,7 +149,7 @@ def totals(db: Session, tenant_id: uuid.UUID, entity: str) -> dict:
     """What the import's list amounts to now, read from the database: the
     articles with their units and purchase value, or the customers and
     machines."""
-    if entity != "parts":
+    if entity not in ("parts", "prices"):
         counts = {"customers": _count(db, CustomerDB, tenant_id)}
         return counts | {"machines": _count(db, MachineDB, tenant_id)} if entity == "machines" else counts
     held = (select(StockBalanceDB.part_id, func.sum(StockBalanceDB.quantity).label("quantity"))
@@ -172,11 +172,12 @@ def control(before: dict, expected: dict, after: dict) -> dict:
     return {"before": shown(before), "after": shown(after), "unexplained": differences}
 
 
-def save(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, *, entity: str, system: str,
+def save(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, *, entity: str, system: str, supplier_name: str | None,
          file_name: str | None, content: bytes, mapping: dict, counts: dict, control: dict, changes: Changes,
          skipped: dict | None) -> uuid.UUID:
     run = SetupImportRunDB(
-        id=uuid.uuid4(), tenant_id=tenant_id, entity=entity, system=system, file_name=(file_name or "fil")[:255],
+        id=uuid.uuid4(), tenant_id=tenant_id, entity=entity, system=system, supplier_name=supplier_name,
+        file_name=(file_name or "fil")[:255],
         file_size=len(content), file_sha256=hashlib.sha256(content).hexdigest(), mapping=mapping, counts=counts,
         control=control, skipped=skipped, status="done", created_by=user_id, created_at=now(),
     )
@@ -210,7 +211,8 @@ def taken_back(db: Session, tenant_id: uuid.UUID, part_ids: list[uuid.UUID]) -> 
 
 def _shown(run: SetupImportRunDB, emails: dict[uuid.UUID, str], has_skipped: bool) -> dict:
     return {
-        "id": run.id, "entity": run.entity, "system": run.system, "file_name": run.file_name,
+        "id": run.id, "entity": run.entity, "system": run.system, "supplier_name": run.supplier_name,
+        "file_name": run.file_name,
         "file_size": run.file_size, "mapping": run.mapping, "counts": run.counts, "control": run.control,
         "status": run.status, "created_at": run.created_at, "created_by": emails.get(run.created_by),
         "undone_at": run.undone_at, "undone_by": emails.get(run.undone_by) if run.undone_by else None,
@@ -318,7 +320,7 @@ class _Undo:
         return [change for change in self.changes if change.object_type == kind and change.created is created]
 
     def everything(self) -> None:
-        if self.run.entity == "parts":
+        if self.run.entity in ("parts", "prices"):
             claim_all_codes(self.db, self.tenant_id)
             lock_stock_counts(self.db, self.tenant_id)
         else:

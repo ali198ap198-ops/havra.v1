@@ -41,9 +41,9 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.audit.service import AuditAction, record
-from app.workshop import duplicates, ledger, setup_runs
+from app.workshop import duplicates, ledger, setup_runs, supplier_prices
 from app.workshop.barcodes import barcode_problem
-from app.workshop.common import CONCURRENCY_SQLSTATES, conflict, now, sqlstate
+from app.workshop.common import CONCURRENCY_SQLSTATES, claim_all_codes, conflict, now, sqlstate
 from app.workshop.integration.fields import Field
 from app.workshop.integration.files import Problem
 from app.workshop.integration.service import (
@@ -89,6 +89,8 @@ MAX_WARNINGS = 50
 PRICE_JUMP = 5
 
 ENTITIES = ("parts", "customers", "machines")
+# Never guessed from a file's columns: they look like a list of articles.
+ALL_ENTITIES = (*ENTITIES, "prices")
 
 FILE_TOO_LARGE = "The file is larger than 50 MB"
 UNPACKED_TOO_LARGE = "The workbook is too large to read; save the sheet as CSV"
@@ -102,6 +104,7 @@ MISSING_FIELD = "Choose a column for {field!r}"
 MISSING_ONE_OF = "Choose a column for one of {fields}"
 UNKNOWN_CORRECTION = "A correction names a row or a column that is not in the file"
 ALREADY_IMPORTED = "The file has already been imported; confirm that it should be imported again"
+NO_SUPPLIER = "Choose the supplier whose price file it is"
 CHANGED_DURING_IMPORT = "The data changed during the import; nothing was saved. Try again"
 
 
@@ -224,7 +227,38 @@ MACHINE_FIELDS = (
     _f("customer_name", max_length=255, names=("kundnamn", "kund", "agare", "agarnamn", "namn", "foretag")),
 )
 
-SETUP_FIELDS = {"parts": PART_FIELDS, "customers": CUSTOMER_FIELDS, "machines": MACHINE_FIELDS}
+# A supplier's price file (supplier_prices.py). Its titles say what they
+# say to the supplier: "Artikelnummer" is the supplier's number.
+PRICE_FIELDS = (
+    _f("supplier_article_number", max_length=100, required=True, names=(
+        "artikelnr", "artikelnummer", "artnr", "artikelkod", "artikelid", "bestallningsnummer", "bestallningsnr",
+        "leverantorensartikelnummer", "leverantorsartikelnummer", "produktnummer", "produktnr", "varunr", "varunummer",
+        "reservdelsnr", "reservdelsnummer", "detaljnr", "detaljnummer", "itemno", "itemnumber", "partno", "partnumber",
+        "articlenumber", "sku", "artikel", "nummer", "nr")),
+    _f("name", max_length=255, names=(
+        "benamning", "artikelnamn", "artikelbenamning", "produktnamn", "varunamn", "namn", "beskrivning", "name",
+        "description")),
+    _f("purchase_price", "money", names=(
+        "nettopris", "ertpris", "dittpris", "inpris", "inkopspris", "avtalspris", "kundpris", "aterforsaljarpris",
+        "netto", "netprice", "purchaseprice", "cost")),
+    _f("unit_price", "money", names=(
+        "cirkapris", "rekpris", "rekommenderatpris", "rekommenderatutpris", "bruttopris", "listpris", "utpris",
+        "forsaljningspris", "brutto", "listprice", "grossprice")),
+    _f("new_number", max_length=100, names=(
+        "nyttartikelnummer", "nyttartikelnr", "nyttartnr", "nyttnummer", "nyttnr", "newnumber", "newpartnumber")),
+    _f("replacement_number", max_length=100, names=(
+        "ersattsav", "ersattav", "ersattningsartikel", "ersattningsnummer", "ersattningsartikelnummer",
+        "ersattningsartnr", "replacedby", "supersededby", "replacement")),
+    _f("discontinued", max_length=50, names=(
+        "utgatt", "utgar", "utgangen", "utgaende", "status", "artikelstatus", "discontinued", "obsolete")),
+    _f("min_order_quantity", "quantity", names=(
+        "minstaorder", "minstaorderantal", "minstabestallning", "minstabestallningsantal", "minorder", "minorderantal",
+        "minbestallning", "moq", "minimumorder")),
+    _f("lead_time_days", "quantity", names=("ledtid", "ledtiddagar", "leveranstid", "leveranstiddagar", "leadtime")),
+)
+
+SETUP_FIELDS = {"parts": PART_FIELDS, "customers": CUSTOMER_FIELDS, "machines": MACHINE_FIELDS,
+                "prices": PRICE_FIELDS}
 
 # A column whose title holds one of these is not the field even when the
 # title starts or ends with one of its names: "Leverantörens artikelnummer"
@@ -388,7 +422,7 @@ def recognise(table: "Table") -> dict:
     hits = {source: len(plain & names) for source, names in _SOURCES.items()}
     source = max(hits, key=hits.get) if max(hits.values()) and len(set(hits.values())) > 1 else None
     suggestions, guessed = {}, {}
-    for entity in ENTITIES:
+    for entity in ALL_ENTITIES:
         suggestions[entity] = _assign(entity, table.headers)
         guessed[entity] = _by_content(table, entity, suggestions[entity])
     supplier = suggestions["parts"].get("supplier_name")
@@ -1282,11 +1316,13 @@ def _expected(before: dict, plan: list[dict], balances: dict[uuid.UUID, Decimal]
 def run(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, entity: str, content: bytes,
         mapping: dict[str, str | None], save: bool, file_name: str | None = None, *,
         exclude: set[int] | None = None, corrections: dict[int, dict[str, str]] | None = None,
-        again: bool = False, system: str | None = None, all_problems: bool = False) -> dict:
+        again: bool = False, system: str | None = None, all_problems: bool = False,
+        supplier_id: uuid.UUID | None = None) -> dict:
     """Steps 2 and 3: what the file does with these columns; saved only
     when `save` and nothing is wrong. `exclude`: the lines of the file the
     user leaves out. `corrections`: new texts per line and field. `again`:
-    the user knows that the same file has been imported before."""
+    the user knows that the same file has been imported before.
+    `supplier_id`: whose price file it is, for "prices"."""
     table = read_table(content)
     chosen = check_mapping(table, entity, mapping)
     _corrected(table, chosen, corrections or {})
@@ -1298,6 +1334,13 @@ def run(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, entity: str, cont
     warnings = _broken_text(rows)
     extra: dict = {}
     owners: list[dict] = []
+    prices: dict | None = None
+    supplier = None
+    if entity == "prices":
+        supplier = db.scalar(select(SupplierDB).where(
+            SupplierDB.id == supplier_id, SupplierDB.tenant_id == tenant_id, SupplierDB.archived_at.is_(None)))
+        if supplier is None:
+            raise HTTPException(status_code=422, detail=NO_SUPPLIER)
     try:
         if save:
             setup_runs.one_at_a_time(db, tenant_id)
@@ -1307,6 +1350,10 @@ def run(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, entity: str, cont
         if entity == "parts":
             plan, extra = _plan_setup_parts(db, tenant_id, rows, problems, lock=save)
             warnings += _part_warnings(db, tenant_id, plan)
+        elif entity == "prices":
+            if save:
+                claim_all_codes(db, tenant_id)
+            plan, prices = supplier_prices.plan(db, tenant_id, rows, problems, warnings, supplier, lock=save)
         elif entity == "customers":
             plan = _plan_customers(db, tenant_id, rows, problems, lock=save)
         else:
@@ -1337,6 +1384,7 @@ def run(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, entity: str, cont
             "opening_balances": extra.get("opening", 0),
             "balances_kept": extra.get("kept", 0),
             "already_imported": earlier,
+            "prices": prices,
             "saved": False,
             "run_id": None,
             "control": None,
@@ -1347,12 +1395,15 @@ def run(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, entity: str, cont
 
         changes = setup_runs.Changes()
         before = setup_runs.totals(db, tenant_id, entity)
-        if entity == "parts":
+        if entity in ("parts", "prices"):
             expected = _expected(before, plan, setup_runs.balances(db, tenant_id, [
                 change["_part"].id for change in plan
                 if change["_part"] is not None and change["action"] != "unchanged"
             ]))
-            _apply_setup_parts(db, tenant_id, user_id, plan, extra, changes.add)
+            if entity == "parts":
+                _apply_setup_parts(db, tenant_id, user_id, plan, extra, changes.add)
+            else:
+                supplier_prices.apply(db, tenant_id, user_id, plan, supplier, changes.add)
         elif entity == "customers":
             old = {id(change): {name: getattr(change["_customer"], name) for name in change["fields"]}
                    if change["_customer"] else {} for change in plan}
@@ -1373,6 +1424,7 @@ def run(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, entity: str, cont
         control = setup_runs.control(before, expected, setup_runs.totals(db, tenant_id, entity))
         run_id = setup_runs.save(
             db, tenant_id, user_id, entity=entity, system=system or recognise(table)["source"] or "other",
+            supplier_name=supplier.name if supplier else None,
             file_name=file_name, content=content, mapping=chosen, control=control, changes=changes,
             counts={name: result[name] for name in (
                 "rows", "created", "updated", "unchanged", "skipped", "corrected", "opening_balances",
@@ -1383,7 +1435,7 @@ def run(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, entity: str, cont
         )
         record(db, AuditAction.SETUP_IMPORTED, tenant_id=tenant_id, actor_id=user_id,
                entity_type="setup_import", entity_id=run_id,
-               details={"entity": entity, "file_name": (file_name or "")[:255], "rows": result["rows"],
+               details={"entity": entity, **({"supplier": supplier.name} if supplier else {}), "file_name": (file_name or "")[:255], "rows": result["rows"],
                         "created": result["created"], "updated": result["updated"], "skipped": len(skipped),
                         "new_customers": len(owners), "opening_balances": result["opening_balances"]})
         db.commit()

@@ -1082,6 +1082,9 @@ class PartCreate(BaseModel):
     supplier_id: uuid.UUID | None = None
     supplier_article_number: str | None = Field(default=None, max_length=100)
     lead_time_days: int | None = Field(default=None, ge=0, le=365)
+    min_order_quantity: Quantity | None = None
+    discontinued: bool = False
+    replacement_number: str | None = Field(default=None, max_length=100)
     # Where the part is kept and the initial stock is put. Default: the
     # company's default location.
     default_location_id: uuid.UUID | None = None
@@ -1129,6 +1132,9 @@ class PartUpdate(BaseModel):
     supplier_id: uuid.UUID | None = None
     supplier_article_number: str | None = Field(default=None, max_length=100)
     lead_time_days: int | None = Field(default=None, ge=0, le=365)
+    min_order_quantity: Quantity | None = None
+    discontinued: bool | None = None
+    replacement_number: str | None = Field(default=None, max_length=100)
     default_location_id: uuid.UUID | None = None
     # Only for a part with batch or serial numbers.
     tracks_best_before: bool | None = None
@@ -1246,6 +1252,9 @@ class PartResponse(BaseModel):
     supplier_id: uuid.UUID | None = None
     supplier_article_number: str | None = None
     lead_time_days: int | None = None
+    min_order_quantity: QuantityOut | None = None
+    discontinued: bool = False
+    replacement_number: str | None = None
     below_minimum: bool = False
     default_location_id: uuid.UUID | None = None
     # Code of the default location, shown as the part's shelf.
@@ -1267,6 +1276,37 @@ class PartResponse(BaseModel):
     tracks_best_before: bool = False
     # The first best-before date among the part's lots in stock.
     earliest_best_before: date | None = None
+
+
+class PartPriceChange(BaseModel):
+    """One change of an article's price (the audit log)."""
+
+    created_at: datetime
+    actor_email: str | None
+    price: Literal["sales", "purchase"]
+    before: Decimal | None
+    after: Decimal | None
+    # The supplier whose price file it came from; "undone": an import was
+    # taken back; None: changed by hand or by another list.
+    price_file: str | None
+    undone: bool
+
+
+class PartMachine(BaseModel):
+    """A machine the article has been used on: what has happened, not what
+    it is said to fit."""
+
+    machine_id: uuid.UUID
+    machine_number: str
+    name: str
+    orders: int
+    quantity: QuantityOut
+    last_used: datetime
+
+
+class PartHistory(BaseModel):
+    prices: list[PartPriceChange]
+    machines: list[PartMachine]
 
 
 class PartNumberResponse(BaseModel):
@@ -2000,6 +2040,20 @@ class SupplierResponse(BaseModel):
     created_at: datetime
 
 
+class PartReservation(BaseModel):
+    work_order_id: uuid.UUID
+    order_number: str
+    planned_date: date | None
+    quantity: QuantityOut
+
+
+class EarlierPurchase(BaseModel):
+    supplier_id: uuid.UUID
+    supplier_name: str
+    unit_price: Decimal | None
+    ordered_at: datetime | None
+
+
 class PurchaseSuggestion(BaseModel):
     part_id: uuid.UUID
     article_number: str
@@ -2021,13 +2075,25 @@ class PurchaseSuggestion(BaseModel):
     supplier_article_number: str | None
     purchase_price: Decimal | None
     lead_time_days: int | None
-
-
-class PartReservation(BaseModel):
-    work_order_id: uuid.UUID
-    order_number: str
-    planned_date: date | None
-    quantity: QuantityOut
+    # Why: work orders wait for it, more is planned on jobs than there is,
+    # it is below its minimum, or it runs out before a delivery would come.
+    reasons: list[Literal["orders_wait", "reserved", "below_minimum", "runs_out"]]
+    # The pace of the last months; None with too little to go by.
+    per_week: QuantityOut | None
+    # How the coming weeks differed from these last year.
+    season_factor: QuantityOut | None
+    out_on: date | None
+    # If ordered today; None without a registered lead time.
+    delivery_on: date | None
+    # When what is already on order is expected.
+    expected_on: date | None
+    amount: Decimal | None
+    jobs: list[PartReservation]
+    min_order_quantity: QuantityOut | None
+    discontinued: bool
+    replacement_number: str | None
+    # Others the part has been bought from, latest first.
+    other_suppliers: list[EarlierPurchase]
 
 
 class PartAvailability(BaseModel):

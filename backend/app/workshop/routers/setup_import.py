@@ -24,14 +24,14 @@ router = APIRouter(prefix="/setup-import", route_class=WorkshopRoute)
 
 setup_user = require_workshop_permission(Permission.MANAGE_PARTS, Permission.MANAGE_REGISTRY)
 
-Entity = Literal["parts", "customers", "machines"]
+Entity = Literal["parts", "customers", "machines", "prices"]
 System = Literal["pyramid", "winbas", "fortnox", "other"]
 _NEEDS = {"parts": Permission.MANAGE_PARTS, "customers": Permission.MANAGE_REGISTRY,
-          "machines": Permission.MANAGE_REGISTRY}
+          "machines": Permission.MANAGE_REGISTRY, "prices": Permission.MANAGE_PARTS}
 
 
 def _allowed(actor: WorkshopActor) -> list[str]:
-    return [entity for entity in setup_import.ENTITIES if has_permission(actor.role, _NEEDS[entity])]
+    return [entity for entity in setup_import.ALL_ENTITIES if has_permission(actor.role, _NEEDS[entity])]
 
 
 def _check_entity(actor: WorkshopActor, entity: str) -> None:
@@ -97,6 +97,7 @@ def _corrections(text: str) -> dict[int, dict[str, str]]:
 FileField = File(description="The same file as in read")
 MappingField = Form(description='JSON: {"field": "column name"}')
 ExcludeField = Form(default="[]", description="JSON: the rows of the file to leave out, e.g. [4, 17]")
+SupplierField = Form(default=None, description="Whose price file it is, for prices")
 CorrectionsField = Form(default="{}", description='JSON: new values by row, e.g. {"4": {"unit_price": "12,50"}}')
 
 
@@ -108,6 +109,7 @@ def check_file(
     exclude: str = ExcludeField,
     corrections: str = CorrectionsField,
     all_problems: bool = Form(default=False, description="Every error and warning, for the error report"),
+    supplier_id: uuid.UUID | None = SupplierField,
     db: Session = Depends(get_db),
     actor: WorkshopActor = Depends(setup_user),
 ):
@@ -117,7 +119,7 @@ def check_file(
     content = file.file.read(setup_import.MAX_FILE_BYTES + 1)
     return setup_import.run(db, actor.tenant_id, actor.user_id, entity, content, _mapping(mapping), False,
                             file.filename, exclude=_lines(exclude), corrections=_corrections(corrections),
-                            all_problems=all_problems)
+                            all_problems=all_problems, supplier_id=supplier_id)
 
 
 @router.post("/save")
@@ -129,6 +131,7 @@ def save_file(
     corrections: str = CorrectionsField,
     again: bool = Form(default=False, description="Import the file although it has been imported before"),
     system: System | None = Form(default=None, description="The system the file comes from"),
+    supplier_id: uuid.UUID | None = SupplierField,
     db: Session = Depends(get_db),
     actor: WorkshopActor = Depends(setup_user),
 ):
@@ -139,7 +142,7 @@ def save_file(
     content = file.file.read(setup_import.MAX_FILE_BYTES + 1)
     return setup_import.run(db, actor.tenant_id, actor.user_id, entity, content, _mapping(mapping), True,
                             file.filename, exclude=_lines(exclude), corrections=_corrections(corrections),
-                            again=again, system=system)
+                            again=again, system=system, supplier_id=supplier_id)
 
 
 @router.get("/runs")
@@ -189,7 +192,7 @@ def undo_run(run_id: uuid.UUID, db: Session = Depends(get_db), actor: WorkshopAc
 
 @router.get("/export/{entity}.{file_format}", response_class=Response)
 def export_list(
-    entity: Entity,
+    entity: Literal["parts", "customers", "machines"],
     file_format: Literal["csv", "xlsx"],
     db: Session = Depends(get_db),
     actor: WorkshopActor = Depends(setup_user),
