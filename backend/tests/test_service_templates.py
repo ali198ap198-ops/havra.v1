@@ -5,7 +5,7 @@ import uuid
 
 import pytest
 
-from test_billing import detail, ok
+from test_billing import audit, detail, ok
 from test_deviations import found, hand_over, named_part
 from test_jobs import make_machine, make_order
 from test_locations import new_shop
@@ -116,10 +116,15 @@ def test_templates_are_changed_and_archived_by_the_office(shop):
     assert as_("office").post("/workshop/service-templates", json={"name": "service 1000 H"}).status_code == 409
     assert as_("office").post("/workshop/service-templates", json={"name": "Dubbel", "parts": [
         {"part_id": oil["id"], "quantity": 1}, {"part_id": oil["id"], "quantity": 2}]}).status_code == 409
+    # The log tells what it was and what it became.
+    entry = audit(as_, "service_template.changed")[0]["details"]
+    assert entry["name"] == "Service 1000 h" and entry["changes"]["material"]["to"].endswith(" 10 l")
+    assert entry["changes"]["material"]["from"].count(",") == 1 and "billing" not in entry["changes"]
     for who in ("tech", "lager", "viewer"):
         assert as_(who).put(path, json={"name": "x2"}).status_code == 403
     assert as_("office").post(f"{path}/archive").status_code == 204
     assert ok(as_("tech").get("/workshop/service-templates")) == []
+    assert audit(as_, "service_template.archived")[0]["details"] == {"name": "Service 1000 h"}
     assert as_("office").post("/workshop/work-orders", json={
         "description": "Service", "template_id": made["id"]}).status_code == 409
     # Its name is free again.

@@ -7,6 +7,7 @@
 import { CHARGE_LABELS, formatCharge, PHOTO_KIND_LABELS } from "../shared/jobLogic.ts";
 import type { ChargeKind, PhotoKind } from "../shared/jobTypes";
 import { roleLabel, type UserRole } from "../shared/roles.ts";
+import { TEMPLATE_BILLING_LABELS, type TemplateBilling } from "../shared/serviceTemplates.ts";
 
 export type AuditEntry = {
   id: string;
@@ -93,6 +94,7 @@ export const AUDIT_FILTERS: ReadonlyArray<{ label: string; actions: readonly str
     label: "Pyramid",
     actions: ["integration.settings_changed", "integration.imported", "integration.exported"],
   },
+  { label: "Servicemallar", actions: ["service_template.created", "service_template.changed", "service_template.archived"] },
   { label: "Kemikalier", actions: ["chemical.added", "chemical.changed", "chemical.archived", "chemical.sheet_added", "chemical.verified"] },
   { label: "Import från fil", actions: ["setup_import.saved", "setup_import.undone"] },
   { label: "Fortnox", actions: ["economy.connected", "economy.disconnected", "economy.invoice_sent"] },
@@ -190,6 +192,10 @@ const FIELD_LABELS: Record<string, string> = {
   year: "årsmodell",
   notes: "anteckningar",
   customer_id: "ägare",
+  billing: "debitering",
+  interval_hours: "intervall",
+  expected_hours: "beräknad tid",
+  material: "material",
   quantity: "antal",
   unit_price: "pris",
   note: "notering",
@@ -209,6 +215,8 @@ function fieldValue(field: string, value: unknown): string {
   if (PERCENT_FIELDS.has(field)) return `${swedishNumber(Number(value))} %`;
   if (MONEY_FIELDS.has(field)) return kronor(value);
   if (KM_FIELDS.has(field)) return `${swedishNumber(Number(value))} km`;
+  if (field === "billing") return `"${TEMPLATE_BILLING_LABELS[value as TemplateBilling] ?? text(value)}"`;
+  if (field === "interval_hours" || field === "expected_hours") return `${swedishNumber(Number(value))} h`;
   if (field === "free_support_minutes") return `${text(value)} min`;
   if (typeof value === "boolean") return value ? "ja" : "nej";
   if (field === "quantity") return swedishNumber(Number(value));
@@ -317,6 +325,12 @@ export function describeEntry(entry: AuditEntry): string {
       return `Ändrade företagsuppgifterna på underlagen: ${describeChanges(d.changes)}`;
     case "company_logo.changed":
       return d.logo === "removed" ? "Tog bort företagets logga" : d.logo === "replaced" ? "Bytte företagets logga" : "Lade till företagets logga";
+    case "service_template.created":
+      return `Lade till servicemallen ${text(d.name)}`;
+    case "service_template.changed":
+      return `Ändrade servicemallen ${text(d.name)}: ${describeChanges(d.changes)}`;
+    case "service_template.archived":
+      return `Arkiverade servicemallen ${text(d.name)}`;
     case "customer.updated":
       return `Ändrade kunden ${text(d.name)}: ${describeChanges(d.changes)}${viaImport(entry)}`;
     case "customer.archived":

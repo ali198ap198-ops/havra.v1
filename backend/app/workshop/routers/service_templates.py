@@ -59,7 +59,7 @@ def archive_service_template(
     db: Session = Depends(get_db),
     actor: WorkshopActor = Depends(work_order_manager),
 ):
-    templates_service.archive(db, actor.tenant_id, template_id)
+    templates_service.archive(db, actor.tenant_id, actor.user_id, template_id)
 
 
 @router.put("/work-orders/{work_order_id}/template", response_model=schemas.JobTemplate)

@@ -40,7 +40,12 @@ class JsonFormatter(logging.Formatter):
             if key not in _STANDARD_ATTRIBUTES and value is not None:
                 entry[key] = value
         if record.exc_info:
-            entry["exception"] = self.formatException(record.exc_info)
+            # PostgreSQL's DETAIL lines quote the values that were saved, such
+            # as a customer's name: "Key (name)=(...) already exists".
+            entry["exception"] = "\n".join(
+                line for line in self.formatException(record.exc_info).splitlines()
+                if not line.lstrip().startswith("DETAIL:")
+            )
         return json.dumps(entry, ensure_ascii=False, default=str)
 
 

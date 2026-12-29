@@ -17,6 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type {
+  Chemical,
   Part,
   PurchaseOrder,
   Reconciliation,
@@ -140,10 +141,11 @@ function OverviewTab({
   const userDirectory = useUserDirectory();
   const ledger = useApiQuery<StockMovement[]>("/workshop/stock-movements?limit=100");
   const purchaseOrders = useApiQuery<PurchaseOrder[]>("/workshop/purchase-orders?status=ordered").data;
+  const chemicals = useApiQuery<Chemical[]>("/workshop/chemicals").data;
 
   const rows = useMemo(
-    () => attention({ parts, locationsById, expiringLots, reconciliations, stockCounts, purchaseOrders: purchaseOrders ?? [], today }),
-    [parts, locationsById, expiringLots, reconciliations, stockCounts, purchaseOrders, today],
+    () => attention({ parts, locationsById, expiringLots, reconciliations, stockCounts, purchaseOrders: purchaseOrders ?? [], chemicals, today }),
+    [parts, locationsById, expiringLots, reconciliations, stockCounts, purchaseOrders, chemicals, today],
   );
   const events = useMemo(
     () => stockEvents({ movements: ledger.data ?? [], partsById, locationsById, workOrders, receipts, stockCounts }, EVENTS_SHOWN),

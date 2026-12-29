@@ -9,10 +9,13 @@ missing on the invoice; the price itself is set by the office.
 
 import uuid
 
+from decimal import Decimal
+
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.audit.service import AuditAction, record
 from app.workshop.common import (
     CLOSED_STATUSES,
     INTERNAL_ORDER_NUMBERS,
@@ -83,6 +86,15 @@ def listed(db: Session, tenant_id: uuid.UUID, archived: bool = False) -> list[di
     return _shown(db, tenant_id, list(db.scalars(query.order_by(func.lower(ServiceTemplateDB.name)))))
 
 
+def _logged(shown: dict) -> dict:
+    """What decides the material and the price of the jobs, for the log."""
+    return {
+        "name": shown["name"], "billing": shown["billing"],
+        **{field: None if shown[field] is None else f"{Decimal(shown[field]).normalize():f}" for field in ("interval_hours", "expected_hours")},
+        "material": ", ".join(f"{line['article_number']} {line['quantity'].normalize():f} {line['unit']}" for line in shown["parts"]) or None,
+    }
+
+
 def save(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, data, template_id: uuid.UUID | None = None) -> dict:
     """Make a template, or give an existing one new content. Jobs that
     already have it keep their planned material and check points."""
@@ -93,6 +105,7 @@ def save(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, data, template_i
             template = _get(db, tenant_id, template_id, lock=True)
             if template.archived_at is not None:
                 raise conflict(ARCHIVED)
+        before = _logged(_shown(db, tenant_id, [template])[0]) if template_id is not None else None
         for field, value in data.model_dump(exclude={"parts"}).items():
             setattr(template, field, value)
         template.updated_at = now()
@@ -124,6 +137,13 @@ def save(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, data, template_i
             row_id = add(line, None)
             for other in line.alternatives:
                 add(other, row_id)
+        db.expire(template)
+        after = _logged(_shown(db, tenant_id, [template])[0])
+        changes = {field: {"from": before[field], "to": after[field]} for field in after if before and before[field] != after[field]}
+        if before is None or changes:
+            record(db, AuditAction.SERVICE_TEMPLATE_CREATED if before is None else AuditAction.SERVICE_TEMPLATE_CHANGED,
+                   tenant_id=tenant_id, actor_id=user_id, entity_type="service_template", entity_id=template.id,
+                   details=after if before is None else {"name": template.name, "changes": changes})
         commit(db)
         db.expire_all()
         return _shown(db, tenant_id, [_get(db, tenant_id, template.id)])[0]
@@ -137,11 +157,13 @@ def save(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, data, template_i
         raise
 
 
-def archive(db: Session, tenant_id: uuid.UUID, template_id: uuid.UUID) -> None:
+def archive(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, template_id: uuid.UUID) -> None:
     """Not offered any more; the jobs that have it keep it."""
     template = _get(db, tenant_id, template_id, lock=True)
     if template.archived_at is None:
         template.archived_at = now()
+        record(db, AuditAction.SERVICE_TEMPLATE_ARCHIVED, tenant_id=tenant_id, actor_id=user_id,
+               entity_type="service_template", entity_id=template.id, details={"name": template.name})
     commit(db)
 
 

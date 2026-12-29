@@ -61,6 +61,9 @@ class AuditAction(str, Enum):
     # After the job was done, by the office (Avvikelser).
     WORK_ORDER_MATERIAL_ADDED = "work_order.material_added"
     WORK_ORDER_NOT_CHARGED = "work_order.not_charged"
+    SERVICE_TEMPLATE_CREATED = "service_template.created"
+    SERVICE_TEMPLATE_CHANGED = "service_template.changed"
+    SERVICE_TEMPLATE_ARCHIVED = "service_template.archived"
     CAMPAIGN_CREATED = "campaign.created"
     CAMPAIGN_ARCHIVED = "campaign.archived"
     PRICES_CHANGED = "prices.changed"
