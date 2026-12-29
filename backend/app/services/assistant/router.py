@@ -19,7 +19,7 @@ from app.security.permissions import Permission
 from app.services.ai_router.router import ai_router
 from app.services.assistant import answer as answer_service
 from app.services.assistant import briefing as briefing_service
-from app.services.assistant import foresee, proposals
+from app.services.assistant import app_guide, foresee, proposals
 from app.services import assistant_ops
 from app.workshop.dependencies import WorkshopActor, require_workshop_permission
 
@@ -70,6 +70,13 @@ async def get_briefing_summary(db: Session = Depends(get_db), actor: WorkshopAct
     """An optional recommendation for the day by the model; summary is
     null when no model answers."""
     return await answer_service.briefing_summary(db, actor)
+
+
+@router.get("/guide")
+def get_guide(actor: WorkshopActor = Depends(assistant_user)):
+    """What can be asked about the app itself: good first questions for the
+    role, and all of them in groups. Same for every company."""
+    return {"start": app_guide.starters(actor.role), "groups": app_guide.catalogue(actor.role)}
 
 
 @router.post("/ask")

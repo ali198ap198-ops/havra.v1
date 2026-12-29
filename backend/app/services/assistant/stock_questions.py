@@ -189,21 +189,25 @@ def _by_number(db: Session, tenant_id: uuid.UUID, article_numbers: list[str]) ->
         select(PartDB).where(PartDB.tenant_id == tenant_id, PartDB.article_number.in_(article_numbers)))}
 
 
+def asks(question: str) -> bool:
+    return re.search("|".join((WANTS_TO_ORDER, WANTS_USAGE, WANTS_IDLE, WANTS_VALUE)), question, re.I) is not None
+
+
 def answers(db: Session, actor: WorkshopActor, question: str) -> tuple[list[ToolResult], list[str]]:
     """The answers to what the question asks about the whole stock, and a
     note for what the role may not see. Both empty when it asks nothing of
     the kind."""
-    def asks(pattern: str) -> bool:
+    def wants(pattern: str) -> bool:
         return re.search(pattern, question, re.I) is not None
 
     results, refused = [], []
-    if asks(WANTS_TO_ORDER):
+    if wants(WANTS_TO_ORDER):
         results.append(to_order(db, actor))
-    if asks(WANTS_USAGE):
+    if wants(WANTS_USAGE):
         results.append(most_used(db, actor))
-    if asks(WANTS_IDLE):
+    if wants(WANTS_IDLE):
         results.append(standing_still(db, actor))
-    elif asks(WANTS_VALUE):
+    elif wants(WANTS_VALUE):
         if has_permission(actor.role, Permission.VIEW_PRICES):
             results.append(tied_up(db, actor))
         else:

@@ -275,7 +275,7 @@ function ChatPage({ role }: { role: UserRole }) {
       <div className="page-heading">
         <div>
           <h1>Assistent</h1>
-          <p>Dagens läge och svar ur era egna data, med länkar till källorna.</p>
+          <p>Dagens läge, svar ur era egna data och hjälp med hur appen funkar.</p>
         </div>
       </div>
       <LiveStatus onAsk={(question) => askRef.current?.(question)} />

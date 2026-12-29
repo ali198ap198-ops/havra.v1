@@ -1,0 +1,1076 @@
+{
+  "groups": [
+    {
+      "name": "Kom igång",
+      "entries": [
+        {
+          "id": "assistant", "start": true,
+          "question": "Vad kan jag fråga dig om?",
+          "also": ["hej", "hjälp", "hjälp mig", "vad kan du", "vad kan du göra", "vad kan jag fråga assistenten om", "hur funkar assistenten", "hur använder jag ai-assistenten", "vad är assistenten", "vad gör ai:n", "ai", "är ai alltid rätt", "svarar ai rätt", "kan jag lita på svaren"],
+          "text": "Fråga hur något i {app} fungerar, eller om era egna jobb och ert lager. Du behöver inte skriva rätt ord.",
+          "facts": [
+            "Om appen: till exempel hur du stämplar in, byter lösenord eller tar emot varor.",
+            "Om läget: till exempel vad du ska ta tag i först, vad som saknas eller vad som behöver beställas.",
+            "Jag visar bara det din roll får se, och jag ändrar inget förrän du godkänner ett förslag.",
+            "När jag inte vet säger jag det i stället för att gissa."
+          ],
+          "next": ["overview", "help", "problem"]
+        },
+        {
+          "id": "overview", "start": true, "roles": ["technician"],
+          "question": "Hur funkar appen för mig som tekniker?",
+          "also": ["hur funkar appen", "hur kommer jag igång", "jag är ny", "ny här", "var börjar jag", "hur jobbar jag i appen", "vad är havra", "vad är appen till för"],
+          "steps": [
+            "Öppna Mina jobb. Där står dagens jobb överst.",
+            "Tryck ”Stämpla in” när du börjar dagen.",
+            "Tryck på ett jobb för att öppna det. Klockan startar själv på ett eget nytt jobb för idag, annars trycker du ”Påbörja”.",
+            "Lägg till delarna du använder, skriv vad du har gjort och ta gärna ett foto.",
+            "Tryck ”Klar – granska och skicka”. Kontoret tar det därifrån."
+          ],
+          "page": "/jobb", "next": ["clock-in", "add-part", "finish-job"]
+        },
+        {
+          "id": "overview-warehouse", "start": true, "roles": ["warehouse"],
+          "question": "Hur funkar appen för mig i lagret?",
+          "also": ["hur funkar appen", "hur kommer jag igång", "jag är ny", "ny här", "var börjar jag", "hur jobbar jag i appen", "vad är havra", "vad är appen till för"],
+          "steps": [
+            "Öppna Lager. Översikten visar det som behöver göras, till exempel varor som håller på att ta slut.",
+            "Registrera leveranser under ”Ta emot varor”.",
+            "Räkna hyllorna under ”Inventering” så att siffrorna i appen stämmer.",
+            "Tryck på ”Mer” för resten: ”Inköp”, ”Fyll på bilar”, ”Flytta varor”, ”Platser” och ”Avstämning”."
+          ],
+          "page": "/lager", "next": ["receive", "count", "purchase"]
+        },
+        {
+          "id": "overview-office", "start": true, "roles": ["office", "workshop_manager", "customer_admin"],
+          "question": "Hur funkar appen från jobb till faktura?",
+          "also": ["hur funkar appen", "hur kommer jag igång", "jag är ny", "ny här", "var börjar jag", "hur jobbar jag i appen", "vad är havra", "vad är appen till för", "hur går ett jobb till", "vad är flödet"],
+          "steps": [
+            "Skapa jobbet under Arbetsordrar, ”Ny arbetsorder”, och ge det till en tekniker och en dag.",
+            "Teknikern gör jobbet i sin telefon: tid, delar, resor, foton och text.",
+            "När teknikern är klar ligger ordern under ”Klara för granskning”. Öppna den och tryck ”Godkänn för fakturering”.",
+            "Då ligger den under ”Klara för fakturering”. Kontrollera underlaget och tryck ”Markera fakturerad”.",
+            "Själva fakturan gör ni i ert affärssystem. Fliken ”Pyramid” gör filen som läses in där."
+          ],
+          "page": "/arbetsordrar", "next": ["new-order", "review", "invoice"]
+        },
+        {
+          "id": "help",
+          "question": "Var hittar jag hjälp i appen?",
+          "also": ["vad betyder orden", "ordlista", "var finns instruktioner", "finns det en guide", "manual för appen", "vem frågar jag", "support", "vem kontaktar jag"],
+          "steps": [
+            "Tryck på frågetecknet högst upp. Där står ditt vanliga arbete i några steg och en ordlista.",
+            "Fråga mig här. Tryck på en exempelfråga eller skriv med egna ord.",
+            "Hittar du inget svar: fråga den som är administratör hos er, eller tryck ”Rapportera ett problem” längst ned i menyn."
+          ],
+          "next": ["problem", "assistant"]
+        },
+        {
+          "id": "install",
+          "question": "Hur lägger jag appen på telefonens hemskärm?",
+          "also": ["ladda ner appen", "installera appen", "finns appen i app store", "hur får jag appen på mobilen", "appen på iphone", "appen på android", "google play"],
+          "text": "Appen öppnas i webbläsaren och hämtas inte från App Store eller Google Play. Du kan lägga den på hemskärmen så att den öppnas som andra appar.",
+          "steps": [
+            "iPhone: öppna sidan i Safari, tryck på delningsknappen och välj att lägga till på hemskärmen.",
+            "Android: öppna sidan i Chrome, öppna webbläsarens meny och välj att lägga till på startskärmen.",
+            "Logga in en gång med täckning. Sedan öppnas appen även utan nät."
+          ],
+          "next": ["offline", "start-page"]
+        },
+        {
+          "id": "cost",
+          "question": "Vad kostar appen?",
+          "also": ["abonnemang", "pris på appen", "köpa appen", "kostar det något att använda appen"],
+          "text": "Det står inte i appen. Fråga den som är administratör hos er, eller mejla kontakta@havra.se.",
+          "next": ["not-in-app", "help"]
+        },
+        {
+          "id": "not-in-app",
+          "question": "Vad kan man inte göra i appen?",
+          "also": ["begränsningar", "saknas det något i appen", "semester", "ledighet", "sjukanmälan", "sjukanmäla mig", "skapa en offert", "byta språk", "finns appen på engelska", "kan kunden logga in", "kan kunden se sitt jobb"],
+          "facts": [
+            "Semester, ledighet och sjukanmälan. Gör det som ni brukar hos er.",
+            "Offerter och själva fakturan. Fakturan gör ni i ert affärssystem från underlaget i appen.",
+            "Andra språk än svenska.",
+            "Inloggning för era kunder. De kan få servicerapporten på mejl i stället.",
+            "Saknar du något? Tryck ”Rapportera ett problem” längst ned i menyn och skriv vad."
+          ],
+          "next": ["problem", "email", "invoice"]
+        },
+        {
+          "id": "roles",
+          "question": "Vad får de olika rollerna göra?",
+          "also": ["vilka roller finns", "vad är skillnaden på rollerna", "vad får en tekniker se", "vad får en verkmästare göra", "vad gör en läsare", "varför ser jag inte en sida", "varför ser jag inte allt", "behörighet"],
+          "facts": [
+            "Administratör: ser och gör allt i företaget, även användare och ändringslogg.",
+            "Verkmästare: leder kontor, lager och tekniker och lägger upp användare. Ser inte ändringsloggen.",
+            "Kontor: planerar jobb, fakturerar och sköter priser, kunder och maskiner.",
+            "Lagermedarbetare: tar emot, flyttar och räknar varor och sköter artiklarna.",
+            "Tekniker: gör jobben med tid, delar, foton och text. Ser inga priser.",
+            "Läsare: kan titta men inte ändra något.",
+            "Menyn visar bara det din roll får använda. Administratören eller verkmästaren kan byta din roll."
+          ],
+          "next": ["prices-hidden", "users"]
+        }
+      ]
+    },
+    {
+      "name": "Jobbet",
+      "entries": [
+        {
+          "id": "start-job", "can": ["work_on_jobs"], "who": "Det gör den som jobbar på ordern.",
+          "question": "Hur startar jag ett jobb?",
+          "also": ["öppna ett jobb", "påbörja jobb", "börja på en order", "starta klockan på jobbet", "varför startade klockan", "klockan startar inte", "jobbklocka"],
+          "steps": [
+            "Öppna Mina jobb och tryck på jobbet.",
+            "Är det ditt eget nya jobb för idag startar klockan av sig själv, om företaget har det påslaget.",
+            "Annars trycker du ”Påbörja”. Har du en annan klocka igång pausas den."
+          ],
+          "page": "/jobb", "next": ["pause-job", "free-job", "finish-job"]
+        },
+        {
+          "id": "pause-job", "can": ["work_on_jobs"], "who": "Det gör den som jobbar på ordern.",
+          "question": "Hur pausar jag ett jobb?",
+          "also": ["stoppa klockan", "pausa klockan", "fortsätta jobbet senare", "byta till ett annat jobb", "hinner inte klart idag"],
+          "steps": [
+            "Öppna jobbet och tryck ”Pausa”. Tiden sparas.",
+            "Tryck ”Fortsätt” när du börjar igen, även om det är en annan dag.",
+            "Startar du ett annat jobb pausas det här av sig självt. Det gör det också när du trycker ”Rast” eller stämplar ut."
+          ],
+          "page": "/jobb", "next": ["break", "fix-job-time"]
+        },
+        {
+          "id": "free-job", "can": ["work_on_jobs"], "who": "Det gör den som jobbar på ordern.",
+          "question": "Hur tar jag ett ledigt jobb?",
+          "also": ["vad är lediga jobb", "ta ett jobb ingen har", "otilldelat jobb", "plocka ett jobb", "jag har inga jobb"],
+          "steps": [
+            "Öppna Mina jobb och bläddra ner till ”Lediga jobb”.",
+            "Tryck på jobbet och sedan ”Påbörja”. Då blir det ditt."
+          ],
+          "page": "/jobb", "next": ["start-job", "find-job"]
+        },
+        {
+          "id": "find-job", "roles": ["technician", "warehouse"],
+          "question": "Hur hittar jag ett jobb?",
+          "also": ["söka jobb", "söka order", "leta upp en arbetsorder", "hitta gamla jobb", "var är mitt jobb", "jobbet är borta", "avslutade jobb", "klara jobb"],
+          "steps": [
+            "Öppna Mina jobb och skriv i sökrutan överst: maskin, modell, kund eller ordernummer.",
+            "Sökningen letar också bland alla jobb du har gjort klara.",
+            "Du ser dina egna jobb och de lediga. Saknas ett jobb kan kontoret ha gett det till någon annan."
+          ],
+          "page": "/jobb", "next": ["machine-history", "free-job"]
+        },
+        {
+          "id": "find-order", "roles": ["office", "workshop_manager", "customer_admin"],
+          "question": "Hur hittar jag en arbetsorder?",
+          "also": ["söka jobb", "söka order", "leta upp en arbetsorder", "hitta gamla jobb", "var är ordern", "fakturerade ordrar", "gamla ordrar"],
+          "steps": [
+            "Öppna Arbetsordrar och skriv i sökrutan: kund, maskin, modell, registreringsnummer eller ordernummer.",
+            "Vill du se allt som gjorts åt en kund öppnar du kunden under ”Kunder”. Där står alla dess ordrar."
+          ],
+          "page": "/arbetsordrar", "next": ["machine-history", "new-order"]
+        },
+        {
+          "id": "add-part", "start": true, "can": ["work_on_jobs"], "who": "Det gör den som jobbar på ordern.",
+          "question": "Hur lägger jag till delar på ett jobb?",
+          "also": ["lägga till artikel på jobbet", "skanna en del", "registrera material på ordern", "ta reservdelar till jobbet", "skanna streckkod", "lägga till olja", "hur skannar jag"],
+          "steps": [
+            "Öppna jobbet och gå till ”Artiklar”.",
+            "Tryck ”Skanna” och håll kameran mot streckkoden, eller skriv artikelnummer eller namn i sökrutan.",
+            "Olja och annan lösvara frågar hur mycket du tog.",
+            "Delen dras från din servicebil. Har du ingen bil tas den från hyllan. Tryck ”Byt” för att ta från en annan plats."
+          ],
+          "page": "/jobb", "next": ["remove-part", "order-part", "scan-problem"]
+        },
+        {
+          "id": "remove-part", "can": ["work_on_jobs"], "who": "Det gör den som jobbar på ordern.",
+          "question": "Hur tar jag bort en del jag lagt till fel?",
+          "also": ["ångra artikel", "fel del på jobbet", "lämna tillbaka material", "ändra antal på en del", "fel antal", "retur av del"],
+          "steps": [
+            "Öppna jobbet och gå till ”Artiklar”.",
+            "Tryck på minus vid delen tills antalet stämmer. För olja och annan lösvara skriver du det rätta antalet.",
+            "Det du tar bort läggs tillbaka i saldot, i din bil eller på hyllan.",
+            "Är jobbet redan skickat till kontoret behöver kontoret skicka tillbaka det först."
+          ],
+          "page": "/jobb", "next": ["returned", "add-part"]
+        },
+        {
+          "id": "order-part", "can": ["work_on_jobs", "manage_work_orders"], "who": "Teknikern eller kontoret gör det på ordern.",
+          "question": "Hur beställer jag hem en del till ett jobb?",
+          "also": ["delen finns inte i lager", "delen är slut", "orderlagd del", "beställa reservdel till jobb", "vänta på en del", "delen saknas"],
+          "steps": [
+            "Öppna jobbet och gå till ”Orderlagt och lego”.",
+            "Tryck ”Beställ hem en del” och välj delen.",
+            "Den hamnar hos den som beställer, under Lager, Inköp. När den tas emot kommer den på ordern av sig själv.",
+            "Ordern kan inte faktureras förrän delen har kommit eller avbeställts."
+          ],
+          "page": "@jobs", "next": ["lego", "purchase"]
+        },
+        {
+          "id": "travel", "can": ["work_on_jobs", "manage_work_orders"], "who": "Teknikern eller kontoret gör det på ordern.",
+          "question": "Hur lägger jag till restid och resor?",
+          "also": ["registrera milersättning", "lägga till framkörning", "hur skriver jag in kilometer", "servicebilens avgift", "köra till kund", "resa till kund", "körning"],
+          "steps": [
+            "Öppna jobbet och gå till ”Restid och resor”.",
+            "Tryck ”Servicebil” när du har kört ut. Nära kunder ger en fast avgift per dag, längre bort räknas kilometer fram och tillbaka.",
+            "För restid eller annat trycker du ”Lägg till restid eller resa” och väljer typ och antal.",
+            "Saknas avståndet till kunden frågar appen en gång och sparar det."
+          ],
+          "page": "@jobs", "next": ["prices", "finish-job"]
+        },
+        {
+          "id": "photo", "can": ["work_on_jobs", "manage_work_orders"], "who": "Teknikern eller kontoret gör det på ordern.",
+          "question": "Hur tar jag ett foto på jobbet?",
+          "also": ["lägga till bild", "ladda upp bild", "fota skada", "ta bort foto", "var syns bilderna"],
+          "steps": [
+            "Öppna jobbet och gå till ”Foton”.",
+            "Tryck ”Ta foto”. Välj typ och skriv en bildtext om du vill.",
+            "Bilden syns på ordern och på maskinkortet. Den går att lägga till ända tills ordern är fakturerad."
+          ],
+          "page": "@jobs", "next": ["work-text", "machine-history"]
+        },
+        {
+          "id": "work-text", "can": ["work_on_jobs"], "who": "Teknikern skriver texten. Kontoret kan ändra den innan ordern faktureras.",
+          "question": "Hur skriver jag vad jag har gjort?",
+          "also": ["skriva arbetstext", "utfört arbete", "diktera text", "prata in text", "beskriva jobbet", "servicerapportens text", "spara texten"],
+          "steps": [
+            "Öppna jobbet och skriv under ”Utfört arbete”.",
+            "Tryck ”Diktera” om du hellre pratar in texten. Knappen syns bara om webbläsaren klarar det.",
+            "Texten sparas av sig själv och följer med till fakturan, så kunden läser den.",
+            "Vill du ha hjälp att snygga till texten: skriv till mig ”Skriv servicerapport för order” och ordernumret."
+          ],
+          "page": "/jobb", "next": ["finish-job", "photo"]
+        },
+        {
+          "id": "finish-job", "start": true, "can": ["work_on_jobs"], "who": "Det gör den som jobbar på ordern.",
+          "question": "Hur gör jag klart ett jobb?",
+          "also": ["skicka jobbet till kontoret", "avsluta jobb", "klarmarkera ordern", "jobbet är klart", "skicka till fakturering", "lämna in jobbet", "vad händer när jag trycker klar", "skicka in jobbet"],
+          "steps": [
+            "Öppna jobbet och tryck ”Klar – granska och skicka”.",
+            "Kontrollera tid, delar, resor, foton och text. Appen säger till om något verkar saknas.",
+            "Tryck ”Skicka till kontoret”. Klockan stannar och kontoret granskar ordern."
+          ],
+          "page": "/jobb", "next": ["returned", "fix-job-time"]
+        },
+        {
+          "id": "two-technicians",
+          "question": "Kan två tekniker jobba på samma jobb?",
+          "also": ["kan två personer jobba på samma jobb", "kan vi vara flera på ett jobb", "hjälpa en kollega på ett jobb", "dela på ett jobb"],
+          "facts": [
+            "Ett jobb har en tekniker i taget. En annan tekniker kan inte lägga tid eller delar på det.",
+            "Kontoret kan byta tekniker på ordern när som helst innan jobbet är klart.",
+            "Är ni två samtidigt kan kontoret skapa en egen order till den andra."
+          ],
+          "next": ["free-job", "schedule", "message"]
+        },
+        {
+          "id": "returned", "can": ["work_on_jobs"], "who": "Det gör den som jobbar på ordern.",
+          "question": "Varför har jag fått tillbaka ett jobb?",
+          "also": ["behöver kompletteras", "behöver komplettering", "kontoret skickade tillbaka", "ändra ett skickat jobb", "ångra att jag skickat", "jag skickade för tidigt", "glömde något på jobbet"],
+          "steps": [
+            "Kontoret saknar något. Jobbet ligger under ”Behöver kompletteras” på Mina jobb.",
+            "Öppna det. Kontorets kommentar står överst.",
+            "Rätta det som saknas och tryck ”Klar – granska och skicka” igen.",
+            "Kom du på något själv efter att du skickat: be kontoret skicka tillbaka ordern."
+          ],
+          "page": "/jobb", "next": ["finish-job", "message"]
+        },
+        {
+          "id": "phone-call", "can": ["work_on_jobs"], "who": "Det gör den som svarar i telefonen, till exempel teknikern.",
+          "question": "Vad gör jag när en kund ringer?",
+          "also": ["kunden ringer", "telefonsamtal", "registrera samtal", "telefonsupport", "ta betalt för samtal", "är samtalet gratis"],
+          "steps": [
+            "Tryck ”Kunden ringer” på Mina jobb och skriv numret eller namnet. Du kan välja kund efteråt.",
+            "Jobbet du höll på med pausas och samtalet får en egen klocka.",
+            "Tryck ”Lägg på och fortsätt med” för att gå tillbaka till jobbet, eller ”Avsluta samtalet”.",
+            "Korta samtal faktureras inte. Hur kort bestämmer företaget. Appen märker inte själv att telefonen ringer."
+          ],
+          "page": "/samtal", "next": ["fix-job-time", "prices"]
+        },
+        {
+          "id": "machine-history",
+          "question": "Hur ser jag vad som gjorts på en maskin tidigare?",
+          "also": ["maskinhistorik", "gamla jobb på maskinen", "maskinkort", "vad har vi gjort på maskinen", "tidigare servicar"],
+          "steps": [
+            "Öppna ett jobb på maskinen. Under maskinkortet finns historiken med tidigare jobb och delar.",
+            "Eller fråga mig, till exempel: visa historiken för MK-1042."
+          ],
+          "page": "@jobs", "next": ["service-kit", "machine"]
+        },
+        {
+          "id": "service-kit", "can": ["work_on_jobs", "manage_work_orders"], "who": "Teknikern eller kontoret gör det på ordern.",
+          "question": "Vad är förslag på servicesats?",
+          "also": ["förslag på material", "vilka filter behövs", "delar från förra servicen", "servicesats", "lägga till alla filter"],
+          "text": "När samma sorts maskin har haft liknande service förut föreslår ordern delarna som användes då. Kontrollera alltid att de passar.",
+          "steps": [
+            "Öppna ordern. Kortet heter ”Förslag på servicesats” eller ”Förslag på material”.",
+            "Teknikern trycker ”Lägg allt på ordern”. Kontoret trycker ”Lägg på plocklistan” så att lagret plockar i förväg.",
+            "Saknas något i lagret finns ”Beställ hem det som saknas”."
+          ],
+          "page": "@jobs", "next": ["pick-list", "add-part"]
+        }
+      ]
+    },
+    {
+      "name": "Tid och rast",
+      "entries": [
+        {
+          "id": "clock-in", "start": true, "roles": ["technician", "warehouse", "workshop_manager", "customer_admin"],
+          "question": "Hur stämplar jag in och ut?",
+          "also": ["stämpla in", "stämpla ut", "passtämpling", "stämpelklocka", "börja dagen", "sluta för dagen", "gå hem", "checka in"],
+          "steps": [
+            "Öppna Mina jobb. Stämpelklockan ligger överst.",
+            "Tryck ”Stämpla in” när du kommer och ”Stämpla ut” när du går.",
+            "När du stämplar ut pausas jobbet du har igång.",
+            "Det fungerar utan täckning. Tiden sparas som den var när du tryckte."
+          ],
+          "page": "/jobb", "next": ["break", "forgot-clock", "clock-vs-job"]
+        },
+        {
+          "id": "clock-in-office", "start": true, "roles": ["office"],
+          "question": "Hur stämplar jag in och ut?",
+          "also": ["stämpla in", "stämpla ut", "passtämpling", "stämpelklocka", "börja dagen", "sluta för dagen", "gå hem", "checka in"],
+          "steps": [
+            "Öppna Arbetsordrar och fliken ”Tidrapport”. Stämpelklockan ligger överst.",
+            "Tryck ”Stämpla in” när du kommer och ”Stämpla ut” när du går."
+          ],
+          "page": "/tidrapport", "next": ["break", "time-report"]
+        },
+        {
+          "id": "break",
+          "can": ["work_on_jobs", "manage_work_orders"],
+          "question": "Hur stämplar jag rast?",
+          "also": ["ta rast", "lunch", "avsluta rasten", "glömt stämpla rast", "dras rasten av", "fika", "skillnaden mellan rast och paus"],
+          "steps": [
+            "Tryck ”Rast” vid stämpelklockan. Har du ett jobb igång pausas det.",
+            "Tryck ”Avsluta rast” när du är tillbaka. Då går jobbet du hade igång vidare.",
+            "Rasten räknas inte som närvaro. Glömde du stämpla den lägger du till den under ”Mina tider”."
+          ],
+          "page": "/mina-tider", "next": ["forgot-clock", "my-time"]
+        },
+        {
+          "id": "forgot-clock", "start": true,
+          "can": ["work_on_jobs", "manage_work_orders"],
+          "question": "Vad gör jag om jag glömt stämpla?",
+          "also": ["glömde stämpla ut", "glömde stämpla in", "ändra min arbetstid", "rätta stämpling", "fel tid i stämpelklockan", "utstämpling saknas", "lägga till en dag", "ändra mina tider"],
+          "steps": [
+            "Öppna Mina tider.",
+            "Tryck på pennan vid dagen, eller på plus om dagen är tom.",
+            "Skriv när du kom, gick och hade rast, välj varför och tryck ”Spara”.",
+            "Kontoret ser att tiden är ändrad och vad klockan visade."
+          ],
+          "page": "/mina-tider", "next": ["fix-job-time", "my-time"]
+        },
+        {
+          "id": "my-time",
+          "can": ["work_on_jobs", "manage_work_orders"],
+          "question": "Var ser jag mina timmar?",
+          "also": ["mina tider", "min närvaro", "hur mycket har jag jobbat", "mina siffror i arbetsrapporten", "se mina arbetade timmar", "övrig tid"],
+          "steps": [
+            "Öppna Mina tider. Där står veckans dagar med närvaro, tid på kundjobb och övrig tid.",
+            "Har företaget slagit på arbetsrapporten ser du också dina egna siffror för fyra veckor. Det är samma siffror som chefen ser."
+          ],
+          "page": "/mina-tider", "next": ["forgot-clock", "watched"]
+        },
+        {
+          "id": "clock-vs-job",
+          "question": "Vad är skillnaden på att stämpla in och att påbörja ett jobb?",
+          "also": ["skillnad stämpelklocka och jobbklocka", "två klockor", "varför finns det två klockor", "måste jag stämpla in och starta jobbet"],
+          "facts": [
+            "Stämpelklockan visar när du är på jobbet. Den används till närvaro och lön.",
+            "Klockan på jobbet visar hur länge du arbetat åt kunden. Den används till fakturan.",
+            "Du använder båda: stämpla in på morgonen och påbörja sedan varje jobb."
+          ],
+          "next": ["clock-in", "start-job"]
+        },
+        {
+          "id": "fix-job-time", "can": ["work_on_jobs", "manage_work_orders"], "who": "Teknikern ändrar sina egna tider och kontoret allas.",
+          "question": "Hur ändrar jag tiden på ett jobb?",
+          "also": ["fel tid på jobbet", "rätta arbetspass", "klockan gick för länge", "glömde pausa", "glömde starta klockan på jobbet", "ändra start och stopp"],
+          "steps": [
+            "Öppna jobbet, även om det är klart, och tryck på ”Arbetspass”.",
+            "Tryck på pennan vid passet, ändra ”Började” och ”Slutade” och välj varför.",
+            "Krockar tiden med ett annat pass kan du välja ”Flytta det passet också”.",
+            "Teknikern ändrar sina egna pass och kontoret allas. Det går tills ordern är fakturerad."
+          ],
+          "page": "@jobs", "next": ["forgot-clock", "quarter"]
+        },
+        {
+          "id": "quarter",
+          "question": "Hur räknas tiden som kunden betalar?",
+          "also": ["påbörjad kvart", "debiterade timmar", "avrundas tiden", "varför debiteras mer än klockan visar", "hur debiteras tiden"],
+          "text": "Tiden på jobbets klocka läggs ihop och avrundas uppåt till närmaste kvart. Kontoret kan ändra de debiterade timmarna innan ordern faktureras.",
+          "next": ["fix-job-time", "clock-vs-job"]
+        },
+        {
+          "id": "watched",
+          "question": "Kan chefen se vad jag gör?",
+          "also": ["spårar appen mig", "gps", "övervakas jag", "ser chefen var jag är", "vad ser chefen om mig", "vad sparar appen om mig", "integritet", "ser chefen när jag är inloggad", "kan chefen se mig"],
+          "facts": [
+            "Appen spårar inte var du är och inte vad du gör på telefonen.",
+            "Kontoret ser dina stämplingar, raster och tiden på jobben.",
+            "Arbetsrapporten är avstängd tills företaget slår på den. Då ser chefen hur stor del av din närvaro som är på kundjobb, och du ser samma siffror under ”Mina tider”."
+          ],
+          "next": ["my-time", "privacy"]
+        },
+        {
+          "id": "time-report", "can": ["manage_work_orders"], "who": "Kontoret, verkmästaren eller administratören gör det. Dina egna tider ser du under Mina tider.",
+          "question": "Hur får jag ut tiderna till lönen?",
+          "also": ["tidrapport", "löneunderlag", "exportera tider", "rätta någon annans tid", "se allas tider", "vem är inne", "närvarolista", "få lön"],
+          "steps": [
+            "Öppna Arbetsordrar och fliken ”Tidrapport”. Välj vecka.",
+            "Tryck på en dag för att rätta den eller skriva in tid.",
+            "Hämta filen till lönen som CSV eller Excel med knapparna överst.",
+            "Övertid och OB räknas inte ut. Vem som är inne just nu ser du i fliken ”Schema”."
+          ],
+          "page": "/tidrapport", "next": ["staff-report", "schedule"]
+        },
+        {
+          "id": "staff-report", "can": ["view_staff_report"], "who": "Verkmästaren eller administratören gör det. Dina egna siffror ser du under Mina tider.",
+          "question": "Hur ser jag hur mycket tid som går till kundjobb?",
+          "also": ["arbetsrapport", "slå på arbetsrapporten", "se om någon jobbar bra", "beläggning per person", "vad betyder stäm av", "personalens tid", "vad personalen har jobbat"],
+          "steps": [
+            "Öppna fliken ”Tidrapport” och välj ”Arbetsrapport”.",
+            "Berätta för personalen först. Tryck sedan ”Slå på arbetsrapporten”.",
+            "Välj ”Veckan” eller ”Fyra veckor”. Du ser andel på kundjobb, klara jobb och debiterad tid per person.",
+            "”Stäm av” betyder bara att mindre än hälften av närvaron är på kundjobb. Det säger inte varför, så prata med personen."
+          ],
+          "page": "/tidrapport", "next": ["time-report", "watched"]
+        }
+      ]
+    },
+    {
+      "name": "Lager",
+      "entries": [
+        {
+          "id": "find-part", "start": true,
+          "question": "Hur ser jag om en vara finns i lager?",
+          "also": ["kolla saldo", "hitta en artikel", "söka artikel", "var ligger varan", "vilken hylla", "hur många finns det av en vara", "artikelkort", "lagersaldo"],
+          "steps": [
+            "Öppna Lager och ”Artiklar”. Sök på namn, artikelnummer eller streckkod.",
+            "Öppna ”Artikelkort” för att se saldo per plats, vad som är reserverat och vad som är på väg.",
+            "Eller fråga mig, till exempel om hydraulslang finns eller om någon ska använda den."
+          ],
+          "page": "/lager/artiklar", "next": ["wrong-stock", "add-part"]
+        },
+        {
+          "id": "receive", "start": true, "can": ["receive_goods", "manage_parts"], "who": "Lagret, kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur tar jag emot en leverans?",
+          "also": ["ta emot varor", "inleverans", "varor har kommit", "följesedel", "registrera leverans", "lägga in nya varor i lagret", "öka saldot"],
+          "steps": [
+            "Öppna Lager och ”Ta emot varor”.",
+            "Är det en beställning: välj den under ”Ta emot en leverans”, kontrollera antalen mot följesedeln och sätt 0 på det som inte kom.",
+            "Annars: välj artikel, antal och plats och tryck ”Registrera inleverans”.",
+            "Har varan batch eller bäst före-datum frågar appen efter det."
+          ],
+          "page": "/lager/inleverans", "next": ["purchase", "batch", "labels"]
+        },
+        {
+          "id": "purchase", "start": true, "can": ["manage_parts", "receive_goods"], "who": "Lagret, kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur beställer jag varor från en leverantör?",
+          "also": ["göra en inköpsorder", "köpa in varor", "skicka beställning", "lägga en beställning", "inköp", "mejla leverantören", "makulera beställning", "beställa mer av en vara", "beställa olja"],
+          "steps": [
+            "Öppna Lager, ”Mer” och ”Inköp”. Under ”Att beställa” ligger det som är under miniminivån och det som jobb väntar på.",
+            "Ändra antalen om du vill och tryck ”Skapa inköpsorder”.",
+            "Öppna ordern, skicka den med ”Öppna mejl till” eller ”Kopiera text”. Appen skickar inget själv.",
+            "Tryck ”Markera som beställd”. När varorna kommer tar du emot dem under ”Ta emot varor”."
+          ],
+          "page": "/lager/inkop", "next": ["min-level", "supplier", "receive"]
+        },
+        {
+          "id": "min-level", "can": ["manage_parts"], "who": "Lagret, verkmästaren eller administratören gör det.",
+          "question": "Hur bestämmer jag när en vara ska beställas?",
+          "also": ["sätta miniminivå", "ändra miniminivå", "maxnivå", "beställningspunkt", "varför föreslås varan", "varför föreslås inte varan", "sätta minsta antal"],
+          "steps": [
+            "Öppna Lager, ”Artiklar” och varans ”Artikelkort”.",
+            "Fyll i miniminivå, maxnivå och leverantör och tryck ”Spara ändringar”.",
+            "När saldot är under miniminivån kommer varan med under ”Inköp”, och förslaget fyller upp till maxnivån."
+          ],
+          "page": "/lager/artiklar", "next": ["purchase", "supplier"]
+        },
+        {
+          "id": "supplier", "can": ["manage_parts", "receive_goods"], "who": "Lagret, kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur lägger jag till en leverantör?",
+          "also": ["ny leverantör", "ändra leverantör", "leverantörens mejl", "leverantörer"],
+          "steps": [
+            "Öppna Lager, ”Mer”, ”Inköp” och ”Leverantörer”.",
+            "Tryck ”Ny leverantör”, fyll i namn och gärna e-post för beställningar och tryck ”Spara”."
+          ],
+          "page": "/lager/inkop", "next": ["purchase", "min-level"]
+        },
+        {
+          "id": "new-part", "can": ["manage_parts"], "who": "Lagret, verkmästaren eller administratören gör det.",
+          "question": "Hur lägger jag upp en ny artikel?",
+          "also": ["ny artikel", "skapa artikel", "lägga till en vara i systemet", "lägga till streckkod", "ändra pris på en artikel", "ändra artikel"],
+          "steps": [
+            "Öppna Lager, ”Artiklar” och tryck ”Ny artikel”.",
+            "Fyll i artikelnummer, namn, enhet och pris och tryck ”Skapa artikel”.",
+            "Streckkod, bild, inköpspris och miniminivå lägger du till på varans ”Artikelkort”.",
+            "Har ni många artiklar går det fortare att läsa in dem från en fil."
+          ],
+          "page": "/lager/artiklar", "next": ["import", "labels", "min-level"]
+        },
+        {
+          "id": "import", "start": true, "can": ["manage_parts", "manage_registry"], "who": "Lagret, kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur läser jag in vårt lager från en fil?",
+          "also": ["importera excel", "importera artiklar", "lägg upp lagret", "läsa in från excel", "importera från winbas", "importera kunder", "importera maskiner", "csv-fil", "flytta över vårt gamla system"],
+          "steps": [
+            "Öppna ”Lägg upp lagret” i menyn och välj en Excel- eller CSV-fil, till exempel en export från Winbas eller Pyramid.",
+            "Appen känner igen kolumnerna. Kontrollera att de stämmer och tryck ”Kontrollera filen”.",
+            "Du ser vad som blir nytt och ändrat innan något sparas. Tryck sedan på knappen som lägger in raderna.",
+            "Lagret kan läsa in artiklar och kontoret kunder och maskiner. Verkmästare och administratör kan läsa in allt."
+          ],
+          "page": "/lagg-upp", "next": ["new-part", "count"]
+        },
+        {
+          "id": "count", "start": true, "can": ["count_stock"], "who": "Lagret, verkmästaren eller administratören gör det.",
+          "question": "Hur gör jag en inventering?",
+          "also": ["inventera", "räkna lagret", "starta inventering", "räkna hyllorna", "hur räknar jag", "snabbläge", "blindräkning", "flera som räknar"],
+          "steps": [
+            "Öppna Lager och ”Inventering”. Välj typ och plats och tryck ”Starta inventering”.",
+            "Skanna hyllan eller artikeln och skriv hur många som finns. Flera kan räkna samtidigt.",
+            "Tryck ”Skicka till granskning” när allt är räknat.",
+            "Lagret ändras först när någon som inte har räknat godkänner."
+          ],
+          "page": "/lager/inventering", "next": ["approve-count", "wrong-stock"]
+        },
+        {
+          "id": "approve-count", "can": ["approve_counts"], "who": "Verkmästaren eller administratören gör det, och aldrig den som själv har räknat.",
+          "question": "Hur godkänner jag en inventering?",
+          "also": ["granska inventering", "varför kan jag inte godkänna inventeringen", "räkna om", "godkänna avstämning", "avvikelser i inventeringen"],
+          "steps": [
+            "Öppna Lager, ”Inventering” och den som står som ”Granskas”.",
+            "Gå igenom skillnaderna. Du kan sätta en orsak eller skicka rader på omräkning.",
+            "Tryck ”Godkänn inventeringen” och ”Bekräfta godkännande”. Då ändras saldot.",
+            "Den som har räknat kan inte godkänna. Det gäller även administratören."
+          ],
+          "page": "/lager/inventering", "next": ["count", "wrong-stock"]
+        },
+        {
+          "id": "wrong-stock", "can": ["count_stock"], "who": "Lagret, verkmästaren eller administratören gör det. Säg till dem vilken vara och plats det gäller.",
+          "question": "Vad gör jag om saldot är fel?",
+          "also": ["rätta saldo", "ändra saldo", "saldot stämmer inte", "minus på saldot", "negativt saldo", "avstämning", "fel antal i lagret", "varför stämmer inte lagret"],
+          "steps": [
+            "Öppna Lager, ”Mer” och ”Avstämning”.",
+            "Välj artikel och plats, skriv hur många som faktiskt finns och tryck ”Registrera avstämning”.",
+            "Saldot ändras när någon annan har godkänt.",
+            "Negativt saldo betyder att det togs ut mer än appen trodde fanns. Räkna platsen."
+          ],
+          "page": "/lager/avstamning", "next": ["count", "scrap"]
+        },
+        {
+          "id": "scrap", "can": ["count_stock"], "who": "Lagret, verkmästaren eller administratören gör det.",
+          "question": "Hur kasserar jag en trasig eller utgången vara?",
+          "also": ["slänga varor", "skriva av", "skadad vara", "gammal olja", "utgånget datum", "kassera"],
+          "steps": [
+            "Öppna Lager, ”Artiklar” och varans ”Artikelkort”.",
+            "Öppna ”Kassera”, välj plats, antal och orsak och tryck ”Kassera”.",
+            "Saldot ändras när någon annan har godkänt under ”Avstämning”."
+          ],
+          "page": "/lager/artiklar", "next": ["wrong-stock", "batch"]
+        },
+        {
+          "id": "refill", "start": true, "can": ["move_stock"], "who": "Teknikern, lagret, verkmästaren eller administratören gör det.",
+          "question": "Hur fyller jag på en servicebil?",
+          "also": ["fylla på bilen", "lägga varor i bilen", "påfyllning", "ladda bilen", "vad ska finnas i bilen", "nivåer i bilen"],
+          "steps": [
+            "Öppna Lager, ”Mer” och ”Fyll på bilar” och välj bilen.",
+            "Har bilen nivåer visar appen vad som fattas. Tryck ”Fyll på” när du har lagt varorna i bilen.",
+            "En enstaka vara flyttar du under ”Flytta varor”.",
+            "Vad bilen ska ha med sig bestämmer lagret, verkmästaren eller administratören."
+          ],
+          "page": "/lager/pafyllning", "next": ["transfer", "pick-list"]
+        },
+        {
+          "id": "pick-list", "can": ["move_stock"], "who": "Teknikern, lagret, verkmästaren eller administratören gör det.",
+          "question": "Hur plockar jag delar till morgondagens jobb?",
+          "also": ["plocklista", "plocka material", "förbereda jobb", "vad ska packas", "material till imorgon"],
+          "steps": [
+            "Öppna Lager, ”Mer” och ”Fyll på bilar”. Under ”Plocklista” väljer du dag.",
+            "Listan visar delarna som är planerade på jobben. Tryck ”Lägg i bilen” när du har plockat dem.",
+            "Är listan tom har kontoret inte planerat något material den dagen."
+          ],
+          "page": "/lager/pafyllning", "next": ["refill", "transfer"]
+        },
+        {
+          "id": "transfer", "can": ["move_stock"], "who": "Teknikern, lagret, verkmästaren eller administratören gör det.",
+          "question": "Hur flyttar jag varor mellan hyllor och bilar?",
+          "also": ["flytta varor", "byta hylla", "flytta till en annan plats", "lämna tillbaka från bilen", "ta från en annan bil"],
+          "steps": [
+            "Öppna Lager, ”Mer” och ”Flytta varor”.",
+            "Välj artikel, från vilken plats, till vilken plats och hur många.",
+            "Tryck ”Registrera flytt”. Saldot ändras på båda platserna."
+          ],
+          "page": "/lager/flytt", "next": ["refill", "locations"]
+        },
+        {
+          "id": "withdraw", "can": ["work_on_jobs"], "who": "Teknikern, lagret, verkmästaren eller administratören gör det.",
+          "question": "Hur tar jag ut material till verkstaden eller garanti?",
+          "also": ["snabbuttag", "uttag", "ta ut varor", "eget bruk", "intern verkstad", "garanti", "reklamation", "ta material utan jobb"],
+          "steps": [
+            "Öppna Lager, ”Mer” och ”Uttag till jobb”.",
+            "Välj vem det går till: arbetsorder, garanti eller intern verkstad.",
+            "Skanna eller sök artikeln, välj antal och tryck ”Spara uttag”."
+          ],
+          "page": "/lager/uttag", "next": ["add-part", "transfer"]
+        },
+        {
+          "id": "locations", "can": ["manage_parts"], "who": "Lagret, verkmästaren eller administratören gör det.",
+          "question": "Hur lägger jag till en hylla eller en servicebil?",
+          "also": ["ny plats", "ny bil", "skapa hylla", "koppla bil till tekniker", "lagerplatser", "zoner", "min bil saknas", "teknikern har ingen bil", "lägga till ett lager", "nytt lager"],
+          "steps": [
+            "Öppna Lager, ”Mer” och ”Platser” och tryck fram ”Ny plats”.",
+            "Välj sort, skriv kod och namn. För en servicebil väljer du också vilken tekniker den hör till.",
+            "Tryck ”Skapa plats”."
+          ],
+          "page": "/lager/platser", "next": ["labels", "refill"]
+        },
+        {
+          "id": "labels",
+          "question": "Hur skriver jag ut etiketter?",
+          "also": ["skriva ut streckkoder", "hylletiketter", "etikett till hylla", "varan har ingen streckkod"],
+          "steps": [
+            "Artiklar: öppna Lager, ”Artiklar”, och skriv ut etiketter för de artiklar som visas. En enda skriver du ut från varans ”Artikelkort” med ”Skriv ut etikett”.",
+            "Hyllor: öppna ”Mer”, ”Platser” och tryck ”Hylletiketter”.",
+            "Etiketterna blir en PDF med 24 per A4-ark."
+          ],
+          "page": "/lager/artiklar", "next": ["locations", "scan-problem"]
+        },
+        {
+          "id": "batch",
+          "question": "Hur spårar jag en batch eller ett serienummer?",
+          "also": ["batchnummer", "serienummer", "bäst före", "återkallelse", "vart har delen gått", "spåra", "vilken kund fick delen"],
+          "steps": [
+            "Öppna Lager, ”Artiklar” och skriv batch- eller serienumret i sökrutan.",
+            "Tryck ”Spåra”. Då ser du var det kom ifrån, var det finns nu och vilka jobb och kunder som har fått det.",
+            "Vid uttag tar appen först den batch som går ut först. Utgångna batcher tas inte av sig själva."
+          ],
+          "page": "/lager/artiklar", "next": ["scrap", "receive"]
+        },
+        {
+          "id": "stock-reports", "can": ["view_prices"], "who": "Rapporterna visar priser, så kontoret, lagret, verkmästaren eller administratören hämtar dem.",
+          "question": "Var hittar jag lagerrapporter?",
+          "also": ["ladda ner lagervärde", "exportera lagret till excel", "rapporter", "lagerhändelser", "svinn på olja", "lista på hela lagret"],
+          "steps": [
+            "Öppna Lager och gå till ”Rapporter” längst ned på översikten.",
+            "Där finns lagervärde, lagerhändelser för en period, svinn på olja och artiklar som inte används.",
+            "Välj CSV eller Excel för att ladda ner."
+          ],
+          "page": "/lager", "next": ["count", "min-level"]
+        }
+      ]
+    },
+    {
+      "name": "Planering och kunder",
+      "entries": [
+        {
+          "id": "new-order", "start": true, "can": ["manage_work_orders"], "who": "Kontoret, verkmästaren eller administratören gör det. Ringer kunden till dig trycker du Kunden ringer på Mina jobb.",
+          "question": "Hur skapar jag en arbetsorder?",
+          "also": ["nytt jobb", "ny arbetsorder", "lägga upp ett jobb", "boka ett jobb", "registrera ett jobb", "er referens", "akut jobb", "prioritet"],
+          "steps": [
+            "Öppna Arbetsordrar och ”Ny arbetsorder”.",
+            "Välj maskin. Kund och adress följer med. Skriv vad som ska göras.",
+            "Välj tekniker, dag och prioritet, eller lämna det tomt och planera senare i schemat.",
+            "Tryck ”Skapa arbetsorder”. Ordernumret sätts av sig självt."
+          ],
+          "page": "/arbetsordrar/ny", "next": ["schedule", "plan-parts", "customer"]
+        },
+        {
+          "id": "schedule", "start": true, "can": ["manage_work_orders"], "who": "Kontoret, verkmästaren eller administratören gör det. Dina egna jobb ser du på Mina jobb.",
+          "question": "Hur planerar jag jobben i schemat?",
+          "also": ["ge ett jobb till en tekniker", "byta tekniker", "flytta jobb till en annan dag", "tilldela jobb", "schema", "planera veckan", "ändra planerad dag", "vem är på rast"],
+          "steps": [
+            "Öppna Arbetsordrar och fliken ”Schema”.",
+            "Dra ett jobb från ”Att planera” till en tekniker och en dag, eller tryck på jobbet och välj.",
+            "Kuvertet vid en dag mejlar dagens arbetsordrar till teknikerna.",
+            "Där ser du också vem som är inne, på rast eller har gått."
+          ],
+          "page": "/schema", "next": ["plan-parts", "email", "time-report"]
+        },
+        {
+          "id": "job-sheet", "can": ["manage_work_orders"], "who": "Kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur skriver jag ut en arbetsorder?",
+          "also": ["arbetsorder som pdf", "skriva ut jobbet", "arbetsorder på papper", "utskrift av order"],
+          "steps": [
+            "Öppna ordern under Arbetsordrar och tryck ”Arbetsorder till tekniker (PDF)”. Knappen finns tills ordern är avslutad.",
+            "Kundens kopia heter ”Servicerapport (PDF)”. Den visar arbetet, tiden och materialet men inga priser.",
+            "Öppna filen och skriv ut den därifrån."
+          ],
+          "page": "/arbetsordrar", "next": ["email", "edit-order"]
+        },
+        {
+          "id": "edit-order", "can": ["manage_work_orders"], "who": "Kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur ändrar jag en arbetsorder?",
+          "also": ["ändra uppdrag", "fel maskin på ordern", "byta kund på ordern", "ändra prioritet", "ändra referens", "ändra beskrivning på jobbet"],
+          "steps": [
+            "Öppna ordern under Arbetsordrar. Prioritet, dag och tekniker ändrar du direkt.",
+            "Uppdrag, er referens och maskin ligger under ”Ändra uppdrag, er referens”.",
+            "Det går tills teknikern har skickat in jobbet."
+          ],
+          "page": "/arbetsordrar", "next": ["schedule", "delete-order"]
+        },
+        {
+          "id": "delete-order", "roles": ["office", "workshop_manager", "customer_admin", "technician", "warehouse"],
+          "question": "Hur tar jag bort en arbetsorder?",
+          "also": ["radera order", "ta bort ett jobb", "avboka jobb", "ångra en order", "radera jobb", "kunden avbokade"],
+          "text": "Det går inte att ta bort en arbetsorder i appen än. Kontoret kan ta bort den planerade dagen, så ligger jobbet under ”Att planera” i schemat. Behöver ni kunna ta bort ordrar, skicka gärna det med ”Rapportera ett problem”.",
+          "next": ["problem", "edit-order"]
+        },
+        {
+          "id": "plan-parts", "can": ["manage_work_orders"], "who": "Kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur planerar jag material till ett jobb?",
+          "also": ["reservera delar", "planerat material", "lägga delar på plocklistan", "boka delar till ett jobb", "reservera"],
+          "steps": [
+            "Öppna ordern under Arbetsordrar och gå till ”Planerat material”.",
+            "Välj artikel och antal och tryck ”Lägg till”. Delen blir reserverad.",
+            "Lagret ser den på plocklistan för jobbets dag. Den räknas som använd först när teknikern lägger den på jobbet."
+          ],
+          "page": "/arbetsordrar", "next": ["service-kit", "schedule"]
+        },
+        {
+          "id": "customer", "start": true, "can": ["manage_registry"], "who": "Kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur lägger jag till en kund?",
+          "also": ["ny kund", "ändra kunduppgifter", "kundens telefonnummer", "kundregister", "kundens rabatt", "kundens timpris", "ta bort en kund", "arkivera kund", "radera en kund", "rabatt till en kund"],
+          "steps": [
+            "Öppna Arbetsordrar och ”Kunder” och tryck ”Ny kund”.",
+            "Fyll i namn och gärna telefon, e-post, adress och avstånd. Eget timpris och rabatt sätter du också här.",
+            "Tryck ”Spara kund”.",
+            "En kund kan inte raderas, men du kan trycka ”Arkivera” på kundens sida. Historiken finns kvar."
+          ],
+          "page": "/kunder", "next": ["machine", "import", "new-order"]
+        },
+        {
+          "id": "machine", "can": ["manage_registry"], "who": "Kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur lägger jag till en maskin?",
+          "also": ["ny maskin", "nytt maskinkort", "mk-nummer", "byta ägare på maskin", "ändra maskin", "lägga till fordon", "ta bort en maskin", "arkivera maskin"],
+          "steps": [
+            "Öppna Arbetsordrar och ”Kunder”, välj kunden och tryck ”Lägg till maskin”.",
+            "Fyll i MK-nummer och modell. Registreringsnummer, årsmodell och anteckningar är valfria.",
+            "Tryck ”Spara maskin”. Alla maskiner finns under fliken ”Maskiner”."
+          ],
+          "page": "/kunder", "next": ["customer", "machine-history", "new-order"]
+        },
+        {
+          "id": "email", "can": ["work_on_jobs", "manage_work_orders"], "who": "Teknikern eller kontoret gör det från ordern.",
+          "question": "Hur mejlar jag en rapport till kunden?",
+          "also": ["skicka servicerapport", "skicka med e-post", "mejla fakturaunderlag", "skicka pdf", "mejla arbetsorder till tekniker", "kunden fick inget mejl"],
+          "steps": [
+            "Öppna ordern och tryck ”Skicka med e-post” längst ned.",
+            "Välj vad som ska skickas och till vem. Du kan skriva flera adresser med komma emellan.",
+            "Tryck ”Skicka”. Dokumentet går som PDF och svaren kommer till företagets e-post.",
+            "Vill du bara ha filen trycker du ”Servicerapport (PDF)”."
+          ],
+          "page": "@jobs", "next": ["finish-job", "company"]
+        }
+      ]
+    },
+    {
+      "name": "Fakturering och priser",
+      "entries": [
+        {
+          "id": "review", "start": true, "can": ["manage_work_orders"], "who": "Kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur granskar och godkänner jag ett jobb?",
+          "also": ["godkänna order", "klara för granskning", "begära komplettering", "skicka tillbaka jobb till teknikern", "öppna en klar order igen", "granskning"],
+          "steps": [
+            "Öppna ordern under ”Klara för granskning” på Arbetsordrar.",
+            "Kontrollera tid, artiklar, resor och text.",
+            "Tryck ”Godkänn för fakturering”.",
+            "Saknas något trycker du ”Begär komplettering” och skriver vad. Då går ordern tillbaka till teknikern."
+          ],
+          "page": "/arbetsordrar", "next": ["invoice", "adjust-basis"]
+        },
+        {
+          "id": "invoice", "start": true, "can": ["invoice"], "who": "Kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur fakturerar jag ett jobb?",
+          "also": ["göra en faktura", "skicka faktura", "markera fakturerad", "fakturaunderlag", "underlag till faktura", "ångra fakturerad", "skapa faktura"],
+          "text": "Appen gör underlaget. Själva fakturan gör ni i ert affärssystem.",
+          "steps": [
+            "Öppna en order under ”Klara för fakturering” på Arbetsordrar och kontrollera underlaget.",
+            "För över det: tryck ”Kopiera underlag”, hämta ”Fakturaunderlag (PDF)” eller gör en fil under ”Pyramid”.",
+            "Tryck ”Markera fakturerad”. Då låses underlaget och ordern kan inte öppnas igen, så kontrollera först."
+          ],
+          "page": "/arbetsordrar", "next": ["cannot-invoice", "pyramid", "adjust-basis"]
+        },
+        {
+          "id": "cannot-invoice", "can": ["invoice"], "who": "Kontoret, verkmästaren eller administratören fakturerar.",
+          "question": "Varför kan jag inte markera ordern som fakturerad?",
+          "also": ["knappen markera fakturerad är grå", "går inte att fakturera", "ordern väntar", "godkända men väntar", "klara men väntar", "kan inte fakturera"],
+          "facts": [
+            "Ordern måste vara godkänd. Öppna den och tryck ”Godkänn för fakturering”.",
+            "En rad kan sakna pris. Sätt det med pennan vid raden.",
+            "Ordern kan vänta på en leverantörs faktura. Tryck ”Fakturan har kommit” på ordern när den är här.",
+            "En del som beställts hem kan vara på väg. Ta emot den i lagret eller avbeställ den på ordern."
+          ],
+          "page": "/arbetsordrar", "next": ["lego", "adjust-basis"]
+        },
+        {
+          "id": "adjust-basis", "can": ["invoice"], "who": "Kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur ändrar jag timmar eller pris på fakturaunderlaget?",
+          "also": ["ändra debiterade timmar", "ändra pris på ordern", "ge rabatt", "rabatt på en order", "ändra underlaget", "ändra timpris på ordern", "fel pris"],
+          "steps": [
+            "Öppna ordern när teknikern är klar och gå till ”Underlag för faktura”.",
+            "Tryck på pennan vid raden, ändra och tryck ”Spara”. Det gäller bara den ordern.",
+            "Varje ändring sparas i ändringsloggen. När ordern är fakturerad är underlaget låst."
+          ],
+          "page": "/arbetsordrar", "next": ["campaign", "prices", "invoice"]
+        },
+        {
+          "id": "lego", "can": ["work_on_jobs", "manage_work_orders"], "who": "Teknikern eller kontoret gör det på ordern.",
+          "question": "Hur väntar jag med fakturan tills legofakturan kommit?",
+          "also": ["legoarbete", "lego", "svarvning hos annat företag", "vänta på leverantörsfaktura", "hålla inne fakturan", "underleverantör", "fakturan har kommit", "legojobb", "legofaktura"],
+          "steps": [
+            "Öppna ordern, gå till ”Orderlagt och lego” och tryck ”Vänta på legofaktura”.",
+            "Skriv vem som ska skicka fakturan och vad den gäller. Tryck ”Håll inne fakturan”.",
+            "När den kommer trycker kontoret ”Fakturan har kommit” och skriver vad det kostade. Priset till kunden föreslås med ert påslag.",
+            "Alla ordrar som väntar står under ”Väntande leverantörsfakturor” på Arbetsordrar."
+          ],
+          "page": "@jobs", "next": ["order-part", "cannot-invoice"]
+        },
+        {
+          "id": "prices", "start": true, "can": ["invoice"], "who": "Kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur ändrar jag våra priser?",
+          "also": ["ändra timpris", "ändra milersättning", "ändra framkörning", "ändra moms", "påslag på delar", "gratis samtal", "servicebil fast avgift", "vilket timpris gäller", "stänga av att klockan startar själv", "ändra priset", "byta pris"],
+          "steps": [
+            "Öppna Inställningar och ”Priser och kampanjer”.",
+            "Ändra timpris, restid, framkörning, milersättning, påslag eller regler för servicebil och samtal, och spara.",
+            "Ett timpris på ordern går före kundens, och kundens går före företagets.",
+            "Fakturerade ordrar behåller sina priser."
+          ],
+          "page": "/installningar/priser", "next": ["campaign", "customer", "adjust-basis"]
+        },
+        {
+          "id": "campaign", "can": ["invoice"], "who": "Kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur lägger jag upp en kampanj?",
+          "also": ["vinterkampanj", "kampanjrabatt", "rabatt under en period", "ny kampanj", "ta bort kampanj från order", "avsluta kampanj"],
+          "steps": [
+            "Öppna Inställningar, ”Priser och kampanjer” och tryck ”Ny kampanj”.",
+            "Fyll i namn, rabatt och vilka datum order ska bokas, och tryck ”Spara kampanjen”.",
+            "Öppna sedan en order som är bokad under perioden och tryck på kampanjens namn. Rabatten ligger kvar även om jobbet görs senare."
+          ],
+          "page": "/installningar/priser", "next": ["prices", "adjust-basis"]
+        },
+        {
+          "id": "pyramid", "can": ["manage_integrations"], "who": "Kontoret, verkmästaren eller administratören gör det.",
+          "question": "Hur får jag över underlagen till Pyramid?",
+          "also": ["exportera till pyramid", "fil till affärssystemet", "pyramid", "exportera fakturor", "xml", "importera från pyramid", "är appen kopplad till pyramid", "koppling till affärssystem", "winbas", "fortnox", "kopplas appen till fortnox", "skicka faktura till fortnox"],
+          "text": "Kopplingen går med filer. Appen skickar inget till affärssystemet av sig själv.",
+          "steps": [
+            "Öppna Arbetsordrar och fliken ”Pyramid”. Första gången anger du under ”Inställningar” från vilket fakturadatum order ska med.",
+            "Under ”Fakturaunderlag” ligger de fakturerade ordrarna som inte har skickats. Skapa filen och läs in den i Pyramid.",
+            "Varje order kommer med en gång. Gamla filer finns under ”Körningar”.",
+            "Kunder och artiklar från Pyramid läser du in under ”Importera”."
+          ],
+          "page": "/pyramid", "next": ["invoice", "import"]
+        },
+        {
+          "id": "prices-hidden", "roles": ["technician"],
+          "question": "Varför ser jag inga priser?",
+          "also": ["priset syns inte", "vad kostar delen", "vad kostar jobbet", "se pris", "timpris", "vad betalar kunden"],
+          "text": "Tekniker ser inga priser i appen, och de skickas inte till din telefon. Behöver du ett pris till en kund, fråga kontoret. Du kan skriva till dem under ”Meddelanden”.",
+          "next": ["message", "roles"]
+        }
+      ]
+    },
+    {
+      "name": "Konto och inställningar",
+      "entries": [
+        {
+          "id": "password", "start": true,
+          "question": "Hur byter jag lösenord?",
+          "also": ["glömt lösenord", "nytt lösenord", "ändra lösenord", "kan inte logga in", "återställa lösenord", "koden kommer inte", "inget mejl med kod"],
+          "steps": [
+            "Inloggad: öppna Inställningar, ”Mitt konto” och tryck ”Byt lösenord”. Du får en kod med e-post.",
+            "Utloggad: tryck ”Glömt lösenordet?” på inloggningen.",
+            "Skriv koden och ett nytt lösenord på minst 12 tecken. Koden gäller i 15 minuter.",
+            "Kommer inget mejl kan administratören eller verkmästaren sätta ett nytt lösenord åt dig under Användare."
+          ],
+          "page": "/installningar", "next": ["email-address", "devices"]
+        },
+        {
+          "id": "email-address",
+          "question": "Hur byter jag min e-postadress?",
+          "also": ["ändra mejl", "ny mejladress", "byta inloggning", "ändra användarnamn"],
+          "steps": [
+            "Öppna Inställningar, ”Mitt konto” och tryck ”Byt e-postadress”.",
+            "Skriv den nya adressen och ditt lösenord. Du får en kod till den nya adressen.",
+            "Skriv koden. Sedan loggar du in med den nya adressen."
+          ],
+          "page": "/installningar", "next": ["password", "devices"]
+        },
+        {
+          "id": "devices",
+          "question": "Vad gör jag om jag tappat telefonen?",
+          "also": ["logga ut andra enheter", "stulen telefon", "logga ut", "logga ut överallt", "byta telefon", "ny telefon"],
+          "steps": [
+            "Logga in på en annan telefon eller dator.",
+            "Öppna Inställningar, ”Mitt konto” och tryck ”Logga ut andra enheter”. De loggas ut inom en kvart.",
+            "Byt gärna lösenord också.",
+            "Du loggar ut från den här enheten längst ned i menyn."
+          ],
+          "page": "/installningar", "next": ["password", "offline"]
+        },
+        {
+          "id": "size",
+          "question": "Hur gör jag texten större eller mindre?",
+          "also": ["ändra storlek", "för liten text", "allt är för stort", "kompakt", "zooma"],
+          "steps": [
+            "På dator: öppna Inställningar, ”Utseende och app” och dra i reglaget under ”Storlek”, eller välj Kompakt eller Normal.",
+            "Valet sparas på den datorn. På telefonen är knapparna alltid stora."
+          ],
+          "page": "/installningar", "next": ["theme", "start-page"]
+        },
+        {
+          "id": "theme",
+          "question": "Hur byter jag till mörkt läge?",
+          "also": ["ändra färger", "färgtema", "ljust läge", "mörkt tema", "dark mode"],
+          "text": "Öppna Inställningar, ”Utseende och app” och välj under ”Färger”: ljust, mörkt eller som enheten. Knappen med sol eller måne högst upp byter också.",
+          "page": "/installningar", "next": ["size", "start-page"]
+        },
+        {
+          "id": "start-page",
+          "question": "Hur väljer jag vilken sida appen öppnas på?",
+          "also": ["byta startsida", "första sidan", "startsida"],
+          "text": "Öppna Inställningar, ”Utseende och app” och välj under ”Startsida”. Valet gäller den enhet du sitter vid.",
+          "page": "/installningar", "next": ["size", "theme"]
+        },
+        {
+          "id": "message", "start": true, "can": ["send_messages"],
+          "question": "Hur skriver jag till en kollega?",
+          "also": ["skicka meddelande", "chatta", "meddelanden", "skriva till hela verkstaden", "nå kontoret", "prata med lagret", "skriva till chefen", "mejla en kollega"],
+          "steps": [
+            "Öppna ”Meddelanden” i menyn. På telefonen kan det ligga under ”Mer”.",
+            "Välj en kollega, eller hela verkstaden om alla ska se det.",
+            "Skriv och tryck ”Skicka”. Olästa meddelanden syns som en siffra i menyn."
+          ],
+          "page": "/meddelanden", "next": ["problem", "help"]
+        },
+        {
+          "id": "users", "start": true, "can": ["manage_users"], "who": "Administratören eller verkmästaren gör det.",
+          "question": "Hur lägger jag till en användare?",
+          "also": ["ny användare", "lägga till personal", "ny anställd", "byta roll", "någon har slutat", "ta bort användare", "inaktivera konto", "ge någon ett nytt lösenord", "bjuda in en kollega", "återställa lösenord åt en anställd", "någon annans lösenord"],
+          "steps": [
+            "Öppna ”Användare” i menyn och tryck ”Lägg till”.",
+            "Skriv personens e-post, välj ett tillfälligt lösenord på minst 12 tecken och en roll.",
+            "Berätta lösenordet för personen. Appen mejlar det inte.",
+            "Slutar någon trycker du ”Inaktivera”. Personen kan inte logga in men allt den har gjort finns kvar."
+          ],
+          "page": "/anvandare", "next": ["roles", "locations"]
+        },
+        {
+          "id": "company", "can": ["manage_company"], "who": "Administratören eller verkmästaren gör det.",
+          "question": "Hur lägger jag in vår logga och företagets uppgifter?",
+          "also": ["byta logga", "organisationsnummer", "bankgiro", "fyll i står på pdf", "företagsuppgifter", "adress på fakturaunderlaget", "f-skatt", "byta logotyp", "lägga in logga"],
+          "steps": [
+            "Öppna Inställningar och sidan med företagets uppgifter.",
+            "Välj logga, fyll i uppgifterna och spara allt med en knapp.",
+            "De står på nästa servicerapport och fakturaunderlag. Det som saknas skrivs ut som ”FYLL I”."
+          ],
+          "page": "/installningar/foretaget", "next": ["prices", "email"]
+        },
+        {
+          "id": "audit", "can": ["view_audit_log"], "who": "Bara administratören ser ändringsloggen.",
+          "question": "Hur ser jag vem som har ändrat något?",
+          "also": ["ändringslogg", "vem ändrade priset", "vem godkände", "historik på ändringar", "logg"],
+          "text": "Öppna ”Ändringslogg” i menyn. Där står vem som ändrade användare, priser, timmar, underlag och godkännanden, och när. Loggen kan inte ändras i efterhand.",
+          "page": "/andringslogg", "next": ["users", "review"]
+        },
+        {
+          "id": "manuals", "can": ["manage_knowledge"], "who": "Administratören eller verkmästaren gör det.",
+          "question": "Hur lägger jag in manualer?",
+          "also": ["ladda upp pdf", "ladda upp manual", "dokumentation", "kunskapsbas", "få svar ur manualer"],
+          "steps": [
+            "Öppna ”Dokumentation” i menyn och tryck ”Välj PDF-fil”. Filen får vara högst 20 MB.",
+            "När den är inläst kan alla utom läsare fråga mig om det som står i den."
+          ],
+          "page": "/dokumentation", "next": ["assistant", "privacy"]
+        },
+        {
+          "id": "privacy",
+          "question": "Hur skyddas våra uppgifter?",
+          "also": ["gdpr", "är det säkert", "vem ser våra uppgifter", "personuppgifter", "dataskydd", "kan andra företag se våra data", "integritetspolicy", "vem äger datan", "är våra uppgifter säkra"],
+          "facts": [
+            "Andra företag ser aldrig era uppgifter, och varje roll ser bara det den behöver.",
+            "Siffrorna i mina svar räknas av systemet, inte av en språkmodell.",
+            "Policyer, villkor och dataskydd finns under Inställningar, längst ned."
+          ],
+          "page": "/installningar", "next": ["roles", "watched"]
+        }
+      ]
+    },
+    {
+      "name": "När något krånglar",
+      "entries": [
+        {
+          "id": "offline", "start": true,
+          "question": "Fungerar appen utan täckning?",
+          "also": ["ingen täckning", "offline", "utan internet", "inget nät", "vad betyder väntar på täckning", "väntar", "ej sparade", "sparas det utan nät", "utan mobilnät", "sparas det om jag inte har internet", "dålig mottagning"],
+          "facts": [
+            "Ja. Har du loggat in en gång med täckning öppnas appen och dina jobb även utan.",
+            "Tid, delar, resor, text, foton och räkning sparas på telefonen och skickas själva när nätet kommer tillbaka.",
+            "Högst upp ser du hur mycket som väntar. Tryck där för listan. Står det att något inte sparats kan du försöka igen eller ta bort det.",
+            "Att logga in, mejla och fråga mig kräver nät."
+          ],
+          "next": ["install", "not-updated"]
+        },
+        {
+          "id": "not-updated",
+          "question": "Vad gör jag om sidan visar gamla uppgifter?",
+          "also": ["sidan uppdateras inte", "ser gammalt ut", "appen hänger sig", "laddar inte", "uppdatera appen", "ny version", "appen är seg", "tömma cache"],
+          "steps": [
+            "Tryck på uppdateringsknappen på sidan.",
+            "Står det att en ny version är hämtad trycker du ”Uppdatera”.",
+            "Hjälper det inte: öppna Inställningar, ”Utseende och app” och tryck ”Töm” vid sparade sidor. Ändringar som väntar på att skickas ligger kvar.",
+            "Krånglar det fortfarande trycker du ”Rapportera ett problem” i menyn."
+          ],
+          "page": "/installningar", "next": ["problem", "offline"]
+        },
+        {
+          "id": "scan-problem",
+          "question": "Vad gör jag om det inte går att skanna?",
+          "also": ["kameran fungerar inte", "koden hittas inte", "streckkoden fungerar inte", "koppla en handskanner", "svart kamera", "tillåta kameran", "okänd streckkod"],
+          "steps": [
+            "Tillåt kameran när webbläsaren frågar. Har du nekat ändrar du det i webbläsarens inställningar för sidan.",
+            "Skriv artikelnumret eller namnet i sökrutan i stället. Det fungerar alltid.",
+            "Hittas inte koden saknas den på artikeln. Lagret lägger till den på varans ”Artikelkort”.",
+            "En handskanner som skriver som ett tangentbord fungerar också."
+          ],
+          "next": ["add-part", "labels"]
+        },
+        {
+          "id": "problem", "start": true,
+          "question": "Hur rapporterar jag ett fel?",
+          "also": ["något fungerar inte", "rapportera ett problem", "önska en funktion", "skicka feedback", "ge förslag", "buggar", "appen kraschar", "kontakta utvecklaren", "felmeddelande"],
+          "steps": [
+            "Tryck ”Rapportera ett problem” längst ned i menyn.",
+            "Skriv vad som hände eller vad du önskar. Bifoga gärna en skärmdump.",
+            "Tryck ”Skicka”. Du ser svaret på samma ställe under ”Det du skickat”."
+          ],
+          "next": ["not-updated", "help"]
+        }
+      ]
+    }
+  ],
+  "words": [
+    ["Arbetsorder", "Ett jobb hos en kund, med ett eget nummer (till exempel 1001)."],
+    ["Arbetsrapport", "Hur stor del av närvaron som är på kundjobb. Alla ser sina egna siffror under Mina tider."],
+    ["Artikel", "En vara i lagret, till exempel ett oljefilter."],
+    ["Avstämning", "En rättelse av hur många av en vara som finns. En annan person godkänner den."],
+    ["Batch", "Varor av samma sort från samma leverans, med samma bäst före-datum, till exempel en låda olja."],
+    ["EAN-kod", "Streckkoden på förpackningen."],
+    ["Fakturaunderlag", "Tid, delar och resor för ett jobb, sammanställt så att kontoret kan göra fakturan."],
+    ["Framkörning", "En fast avgift för att åka ut till kunden."],
+    ["Inventering", "Att räkna allt som finns på hyllorna, så att siffrorna i appen stämmer."],
+    ["Kampanj", "En rabatt under en period, till exempel vinterkampanj. Order som bokas då behåller rabatten."],
+    ["Legoarbete", "Arbete som ett annat företag gör åt er, till exempel svarvning. Ordern väntar på deras faktura."],
+    ["Maskinkort (MK-nummer)", "Kundens maskin med ett eget nummer, så att man ser allt som har gjorts på den."],
+    ["Milersättning", "Betalt per kilometer man kör till och från kunden."],
+    ["Miniminivå", "När det finns färre än så här av en vara är det dags att beställa mer."],
+    ["Orderlagd del", "En del som är beställd hem till ett visst jobb och inte har kommit än."],
+    ["Pyramid", "Affärssystemet där fakturan görs. {app} gör underlaget, Pyramid fakturan."],
+    ["Påbörjad kvart", "Tiden avrundas uppåt till närmaste 15 minuter."],
+    ["Restid", "Tiden det tar att åka till och från kunden."],
+    ["Saldo", "Hur många av en vara som finns."],
+    ["Serienummer", "Ett unikt nummer på en enskild del, till exempel en hydraulpump."],
+    ["Servicebil", "Teknikerns bil. Nära kunder betalar en fast avgift per dag, längre bort betalar de per kilometer."]
+  ]
+}

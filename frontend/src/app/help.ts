@@ -14,7 +14,7 @@ const TECHNICIAN: HelpGuide = {
     "Klockan startar när du öppnar ett eget nytt jobb för idag. Annars trycker du Påbörja. Pausa stoppar den.",
     "Skanna eller skriv in delarna du använder. De dras från din bil.",
     "Skriv kort vad du har gjort. Ta gärna ett foto.",
-    "Tryck Klar – skicka till fakturering. Kontoret tar det därifrån.",
+    "Tryck Klar – granska och skicka. Kontoret tar det därifrån.",
   ],
 };
 
@@ -23,7 +23,7 @@ const OFFICE: HelpGuide = {
   steps: [
     "Arbetsordrar är jobben. Översikten visar dem i ordning, med det som ska faktureras överst.",
     "Ny arbetsorder skapar ett jobb och ger det till en tekniker.",
-    "När teknikern är klar hamnar jobbet under Klara att fakturera. Öppna det, titta igenom underlaget och tryck Markera fakturerad. Väntar jobbet på en legofaktura eller en orderlagd del ligger det under Klara men väntar.",
+    "När teknikern är klar hamnar jobbet under Klara för granskning. Öppna det, titta igenom det och tryck Godkänn för fakturering. Sedan ligger det under Klara för fakturering, eller under Godkända men väntar om en legofaktura eller en orderlagd del inte har kommit.",
     "Själva fakturan görs i Pyramid. Fliken Pyramid gör filen som läses in där.",
     "Kunder och maskiner ändras under sina egna flikar. Priser, kampanjer och regler för servicebilen finns under Inställningar, Fakturering.",
   ],

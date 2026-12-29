@@ -6,6 +6,7 @@ import { useOffline } from "../offline/OfflineContext";
 import type { UserRole } from "../shared/roles";
 import BriefingPanel, { SourceLinks } from "./BriefingPanel";
 import ProposalCard from "./ProposalCard";
+import AppQuestions from "./AppQuestions";
 import Suggestions from "./Suggestions";
 import { ASK_PARAM, OFFLINE_TEXT, answerBlocks, answerNotice, historyFor, proposalHints, quickQuestions, type AssistantAnswer, type ChatEntry } from "./assistant";
 
@@ -20,6 +21,12 @@ function AnswerText({ text }: { text: string }) {
       {answerBlocks(text).map((block, index) =>
         block.kind === "heading" ? (
           <h3 key={index}>{block.text}</h3>
+        ) : block.kind === "list" && block.ordered ? (
+          <ol key={index}>
+            {block.items.map((item, itemIndex) => (
+              <li key={itemIndex}>{item}</li>
+            ))}
+          </ol>
         ) : block.kind === "list" ? (
           <ul key={index}>
             {block.items.map((item, itemIndex) => (
@@ -114,6 +121,8 @@ function AssistantView({ role, showBriefing = true, questions, askRef }: Props) 
         ))}
       </div>
 
+      <AppQuestions onAsk={(text) => void ask(text)} disabled={!online || sending} />
+
       {proposalHints(role).length > 0 && (
         <p className="assistant-hint">
           Assistenten kan också förbereda åtgärder som du godkänner, t.ex. "{proposalHints(role).join('" eller "')}".
@@ -139,6 +148,15 @@ function AssistantView({ role, showBriefing = true, questions, askRef }: Props) 
               {entry.answer.proposals.map((proposal) => (
                 <ProposalCard key={proposal.id} proposal={proposal} />
               ))}
+              {(entry.answer.follow_ups ?? []).length > 0 && (
+                <div className="assistant-quick assistant-follow-ups" aria-label="Fråga vidare">
+                  {entry.answer.follow_ups?.map((text) => (
+                    <button key={text} type="button" className="quick-question" onClick={() => void ask(text)} disabled={!online || sending}>
+                      {text}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           ),
         )}
@@ -167,7 +185,7 @@ function AssistantView({ role, showBriefing = true, questions, askRef }: Props) 
               event.currentTarget.form?.requestSubmit();
             }
           }}
-          placeholder={online ? "Fråga om jobb, lager, kunder eller manualer..." : "Kräver uppkoppling"}
+          placeholder={online ? "Fråga om jobb, lager eller hur appen funkar..." : "Kräver uppkoppling"}
           aria-label="Din fråga"
           rows={2}
           disabled={sending || !online}

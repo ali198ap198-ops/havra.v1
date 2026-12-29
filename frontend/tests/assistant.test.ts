@@ -138,8 +138,16 @@ describe("answers and offline", () => {
   it("shows the facts as headings and lists, never as markup", () => {
     assert.deepEqual(answerBlocks("## Fakturering\n- Klara jobb: 1\n- Totalt: 1 868,75 kr\n\nFakturera <b>först</b>."), [
       { kind: "heading", text: "Fakturering" },
-      { kind: "list", items: ["Klara jobb: 1", "Totalt: 1 868,75 kr"] },
+      { kind: "list", ordered: false, items: ["Klara jobb: 1", "Totalt: 1 868,75 kr"] },
       { kind: "text", text: "Fakturera <b>först</b>." },
+    ]);
+  });
+
+  it("keeps numbered steps apart from points, and a number in a sentence as text", () => {
+    assert.deepEqual(answerBlocks("1. Öppna jobbet.\n2. Tryck Klar.\n- Klart\n1 000 kr"), [
+      { kind: "list", ordered: true, items: ["Öppna jobbet.", "Tryck Klar."] },
+      { kind: "list", ordered: false, items: ["Klart"] },
+      { kind: "text", text: "1 000 kr" },
     ]);
   });
 });

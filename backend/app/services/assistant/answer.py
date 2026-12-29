@@ -16,7 +16,7 @@ from app.core.config import settings
 from app.services.ai_router.router import AIUnavailable, ai_router
 from app.services.assistant import briefing as briefing_service
 from app.services import assistant_ops
-from app.services.assistant import foresee, proposals, stock_questions, tools
+from app.services.assistant import app_guide, foresee, proposals, stock_questions, tools
 from app.services.assistant.facts import ToolResult
 from app.workshop.dependencies import WorkshopActor
 
@@ -33,7 +33,9 @@ SYSTEM_PROMPT = (
     "och beräknade av systemet. Räkna aldrig om, summera aldrig själv och hitta aldrig på "
     "siffror, ordernummer, artiklar eller tekniska uppgifter. Citera belopp, antal och saldon "
     "exakt som de står. Om svaret saknas i fakta, säg det. Prioritera och föreslå nästa steg. "
-    "Nämn ordernummer och artikelnummer så att användaren kan klicka på källorna."
+    "Nämn ordernummer och artikelnummer så att användaren kan klicka på källorna. "
+    "Frågor om hur appen fungerar besvarar du bara med det som står i fakta: skriv knapparnas namn exakt som där "
+    "och hitta aldrig på knappar eller sidor. Står det inte där, säg att du inte vet och hänvisa till administratören."
 )
 
 TOPICS = {
@@ -54,6 +56,8 @@ LIVE_STATE = (r"avvik|företagets saldo|\berp\b|byt(a|as)? ut|bytas|utbyte|hämt
 WHAT_IS_COMING = (r"framöver|kommande|förbered|förutse|ta med|packa|på väg att|snart behöv|kommer.*behöv|behövs.*(till|imorgon|vecka)"
                   r"|vad (kan|ska|bör) (jag|vi) göra (nu|härnäst|sen)|förslag")
 
+WHAT_TO_DO = r"vad (ska|kan|bör|har) (jag|vi) (att )?göra|hur (går|ligger|ser) "
+
 WANTS_COUNT = r"(skapa|gör|lägg upp|förbered|utkast).*(inventer)|kontrollinventer"
 WANTS_ORDER = r"(skapa|ny|lägg upp|utkast|förbered).*(arbetsorder|order)"
 WANTS_TEXT = r"servicerapport|arbetsbeskrivning|kundvänlig|snygga till|strukturera|skriv om"
@@ -61,7 +65,9 @@ WANTS_TEXT = r"servicerapport|arbetsbeskrivning|kundvänlig|snygga till|struktur
 
 def topics_of(question: str) -> list[str]:
     found = [topic for topic, pattern in TOPICS.items() if re.search(pattern, question, re.I)]
-    return found or ["work_orders"]
+    if not found and re.search(WHAT_TO_DO, question, re.I):
+        found = ["work_orders"]
+    return found
 
 
 async def ask_model(prompt: str, system_prompt: str, history: list[dict[str, str]] | None = None) -> str | None:
@@ -105,6 +111,24 @@ async def build_proposals(db: Session, actor: WorkshopActor, question: str) -> l
     elif re.search(WANTS_ORDER, question, re.I):
         found.append(proposals.work_order_draft(db, actor, question))
     return [proposal for proposal in found if proposal]
+
+
+def asks_about_the_app(db: Session, actor: WorkshopActor, question: str) -> tuple[ToolResult, list[str]] | None:
+    """The written answer about the app, with follow-up questions, when the
+    question is about how the app works; None when it is about the
+    company's own data (or about nothing known)."""
+    names_object = bool(re.search(r"\bmk[- ]?\d|\b\d{3,}\b", question, re.I)
+                        or tools.find_machines(db, actor.tenant_id, question))
+    found = app_guide.find(question, actor.role, names_object)
+    if found is None:
+        return None
+    if not app_guide.asks_how(question) and not isinstance(found, tuple):
+        # "Kan jag ta hydraulslangen?" and "vad behöver beställas?" are about
+        # the stock and the day, also when an answer about the app is near.
+        if (re.search(f"{LIVE_STATE}|{WHAT_IS_COMING}|{WHAT_TO_DO}", question, re.I) or stock_questions.asks(question)
+                or foresee.part_outlook(db, actor, question) is not None):
+            return None
+    return app_guide.as_result(found, actor.role)
 
 
 async def run_tools(db: Session, actor: WorkshopActor, question: str) -> tuple[list[ToolResult], list[str]]:
@@ -179,10 +203,28 @@ def _sources(results: list[ToolResult], role: str) -> list[dict]:
 
 async def answer(db: Session, actor: WorkshopActor, question: str,
                  history: list[dict[str, str]] | None = None) -> dict:
-    results, refused = await run_tools(db, actor, question)
-    found_proposals = await build_proposals(db, actor, question)
+    follow_ups: list[str] = []
+    refused: list[str] = []
+    found_proposals: list[dict] = []
+    guide = asks_about_the_app(db, actor, question)
+    if guide is None and app_guide.asks_how(question) and not re.search(WANTS_TEXT, question, re.I):
+        # How something is done, but not in the app as far as we know: the
+        # manuals may have it, and a list of orders is no answer.
+        manual = await tools.manuals(db, actor, question)
+        machine = tools.find_machines(db, actor.tenant_id, question)
+        if not manual.sources and not machine:
+            guide = app_guide.unknown(question, actor.role)
+    if guide is None:
+        results, refused = await run_tools(db, actor, question)
+        found_proposals = await build_proposals(db, actor, question)
+        if not results and not refused and not found_proposals:
+            guide = app_guide.unknown(question, actor.role)
+    if guide is not None:
+        results, follow_ups = [guide[0]], guide[1]
     facts_text = "\n\n".join(result.as_text() for result in results) or "Inga fakta hittades."
     prompt_facts = facts_text
+    if guide is not None:
+        prompt_facts += "\n\nMER OM APPEN:\n" + app_guide.context(question, actor.role)
     if refused:
         prompt_facts += "\n\nEj tillgängligt för användarens roll: " + " ".join(sorted(set(refused)))
 
@@ -200,6 +242,9 @@ async def answer(db: Session, actor: WorkshopActor, question: str,
             mode, notice = "fallback", MODEL_DOWN
     if text is None:
         text = facts_text
+        # A written answer about the app is whole without a model.
+        if guide is not None:
+            notice = None
 
     return {
         "answer": text,
@@ -209,6 +254,7 @@ async def answer(db: Session, actor: WorkshopActor, question: str,
         "facts": [result.as_dict(actor.role) for result in results],
         "sources": _sources(results, actor.role),
         "proposals": found_proposals,
+        "follow_ups": follow_ups,
         "model": ai_router.model if mode == "ai" else None,
     }
 
