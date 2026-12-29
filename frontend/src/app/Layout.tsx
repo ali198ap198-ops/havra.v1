@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, useState, useSyncExternalStore } from "react";
+import { Fragment, Suspense, lazy, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { CircleHelp, Sparkles, X, ClipboardList, Ellipsis, FileText, FileUp, History, Inbox, LogOut, Menu, MessageSquarePlus, MessagesSquare, Monitor, Moon, Package, Settings, Sun, Users, Wrench, type LucideIcon } from "lucide-react";
 import { THEME_LABELS, applyTheme, nextTheme, readTheme, subscribeTheme, type ThemeChoice } from "../design/theme";
@@ -9,8 +9,10 @@ import UpdateBanner from "./UpdateBanner";
 import HelpPanel from "./HelpPanel";
 import { browserStorage } from "../shared/storage";
 import FeedbackDialog from "../feedback/FeedbackDialog";
-import { useApiQuery } from "../api/query";
+import { useApiClient, useApiQuery } from "../api/query";
 import { helpSeen, markHelpSeen } from "./help";
+import { TourCard, WelcomeCard } from "./Introduction";
+import { tourFor } from "./tour";
 import { useCompanyLogo } from "./useCompanyLogo";
 import { WORKSHOP_ROLES, canManageFeedback, roleLabel, type UserRole } from "../shared/roles";
 import { PATHS, WAREHOUSE_MENU, activeItem, bottomNavigation, navigationFor, warehousePath, warehouseTab, type NavItem, type NavKey } from "./navigation";
@@ -50,7 +52,7 @@ function isNarrowScreen(): boolean {
 export type FrameActions = { reportProblem: () => void; logout: () => void };
 
 type Props = {
-  user: { email: string; role: UserRole };
+  user: { email: string; role: UserRole; is_new?: boolean };
   onLogout: () => void;
 };
 
@@ -62,11 +64,32 @@ function Layout({ user, onLogout }: Props) {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   // Administrators see in the menu how much feedback waits.
   const waitingFeedback = useApiQuery<{ new: number }>(canManageFeedback(user.role) ? "/feedback/count" : null).data?.new ?? 0;
-  // A welcome card until the user has opened the help or put the card away.
-  const [welcome, setWelcome] = useState(() => !helpSeen(browserStorage(), user.email));
-  const putAwayWelcome = () => {
+  // Someone new is greeted until they have been shown around or skip it. The
+  // server remembers it for all their devices. This device does too, so it
+  // holds without a connection; the server is then told the next time.
+  const { request } = useApiClient();
+  const navigate = useNavigate();
+  const [welcome, setWelcome] = useState(() => user.is_new === true && !helpSeen(browserStorage(), user.email));
+  const tellServer = useCallback(() => {
+    request("/auth/introduced", { method: "POST" }).catch(() => undefined);
+  }, [request]);
+  useEffect(() => {
+    if (user.is_new && helpSeen(browserStorage(), user.email)) tellServer();
+  }, [user, tellServer]);
+  const tour = tourFor(user.role);
+  const [tourStep, setTourStep] = useState<number | null>(null);
+  const showStep = (index: number) => {
+    const step = tour[index];
+    if (!step) return;
+    setTourStep(index);
+    navigate(step.path);
+  };
+  const endIntroduction = () => {
+    setTourStep(null);
+    if (!welcome) return;
     markHelpSeen(browserStorage(), user.email);
     setWelcome(false);
+    tellServer();
   };
   const theme = useSyncExternalStore(subscribeTheme, () => readTheme());
   // The assistant beside any page, on a computer; the button shows how many
@@ -85,7 +108,6 @@ function Layout({ user, onLogout }: Props) {
   const company = useCompanyLogo(WORKSHOP_ROLES.includes(user.role));
   const ThemeIcon = THEME_ICONS[theme];
   const { pathname } = useLocation();
-  const navigate = useNavigate();
   const navigation = navigationFor(user.role);
   const current = activeItem(navigation, pathname);
   const inSettings = pathname.startsWith(PATHS.settings);
@@ -261,10 +283,7 @@ function Layout({ user, onLogout }: Props) {
           <button
             type="button"
             className="menu-button"
-            onClick={() => {
-              putAwayWelcome();
-              setHelpOpen(true);
-            }}
+            onClick={() => setHelpOpen(true)}
             aria-label="Hjälp: så funkar det"
             title="Hjälp"
           >
@@ -290,27 +309,12 @@ function Layout({ user, onLogout }: Props) {
 
         <UpdateBanner />
         <section className="content">
-          {welcome && (
-            <div className="welcome-card" role="note">
-              <div>
-                <strong>Ny här?</strong> Se en kort film och några steg om hur appen funkar.
-              </div>
-              <div className="welcome-actions">
-                <button
-                  type="button"
-                  className="button primary small"
-                  onClick={() => {
-                    putAwayWelcome();
-                    setHelpOpen(true);
-                  }}
-                >
-                  Visa
-                </button>
-                <button type="button" className="button ghost small" onClick={putAwayWelcome}>
-                  Inte nu
-                </button>
-              </div>
-            </div>
+          {welcome && tourStep === null && (
+            <WelcomeCard
+              onTour={tour.length > 0 ? () => showStep(0) : null}
+              onFilm={() => setHelpOpen(true)}
+              onSkip={endIntroduction}
+            />
           )}
           <Outlet context={actions} />
         </section>
@@ -330,10 +334,20 @@ function Layout({ user, onLogout }: Props) {
         </aside>
       )}
 
+      {tourStep !== null && <TourCard steps={tour} index={tourStep} onStep={showStep} onEnd={endIntroduction} />}
+
       {helpOpen && (
         <HelpPanel
           role={user.role}
           onClose={() => setHelpOpen(false)}
+          onTour={
+            tour.length > 0
+              ? () => {
+                  setHelpOpen(false);
+                  showStep(0);
+                }
+              : null
+          }
           onFeedback={() => {
             setHelpOpen(false);
             setFeedbackOpen(true);

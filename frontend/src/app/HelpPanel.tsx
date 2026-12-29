@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Link } from "react-router";
-import { Sparkles, X } from "lucide-react";
+import { Footprints, Sparkles, X } from "lucide-react";
 import { hasAssistant } from "../ai/assistant";
 import type { UserRole } from "../shared/roles";
 import { PATHS } from "./navigation";
@@ -10,12 +10,15 @@ import HelpFilm from "./HelpFilm";
 type Props = {
   role: UserRole;
   onClose: () => void;
+  // Starts the tour; null when the role has none.
+  onTour: (() => void) | null;
   onFeedback: () => void;
 };
 
-// "Så funkar det": a short film, the steps of the role's everyday work and the words of
-// the trade. Opened from the ? in the top bar or the welcome card.
-function HelpPanel({ role, onClose, onFeedback }: Props) {
+// "Så funkar det": a short film, the steps of the role's everyday work, the
+// tour and the words of the trade. Opened from the ? in the top bar or the
+// greeting for someone new.
+function HelpPanel({ role, onClose, onTour, onFeedback }: Props) {
   const guide = helpFor(role);
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -49,6 +52,12 @@ function HelpPanel({ role, onClose, onFeedback }: Props) {
             <li key={step}>{step}</li>
           ))}
         </ol>
+        {onTour && (
+          <button type="button" className="button secondary help-ask" onClick={onTour}>
+            <Footprints size={16} aria-hidden="true" />
+            Visa mig runt i appen
+          </button>
+        )}
         {hasAssistant(role) && (
           <Link className="button secondary help-ask" to={PATHS.chat} onClick={onClose}>
             <Sparkles size={16} aria-hidden="true" />

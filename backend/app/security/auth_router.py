@@ -1,6 +1,7 @@
 """Signing in, refreshing the session, signing out, changing password or
 address, and choosing a new password after forgetting it."""
 
+from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Request, Response, status
@@ -18,11 +19,11 @@ from app.security.schemas import (
     EmailChangeConfirmRequest,
     EmailChangeRequest,
     LoginRequest,
+    OwnAccountResponse,
     PasswordChangeRequest,
     PasswordRecoveryConfirmRequest,
     PasswordRecoveryRequest,
     TokenResponse,
-    UserResponse,
     password_problem,
 )
 from app.security.session_service import (
@@ -304,9 +305,23 @@ def confirm_email_change(
     return _start(response, changed.issued)
 
 
-@router.get("/me", response_model=UserResponse)
+@router.get("/me", response_model=OwnAccountResponse)
 def get_current_user_profile(
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
 ):
     return _own_account(db, current_user)
+
+
+@router.post("/introduced", response_model=OwnAccountResponse)
+def mark_introduced(
+    db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    """The user has been shown around the app, or skipped it: not new any
+    more, on any device. The first time counts."""
+    user = _own_account(db, current_user)
+    if user.introduced_at is None:
+        user.introduced_at = datetime.now(timezone.utc)
+        db.commit()
+    return user

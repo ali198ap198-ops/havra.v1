@@ -201,6 +201,8 @@ true, or `PDF_FONT_DIR` lacks the two DejaVu fonts.
   - `POST /auth/password` changes your own password and ends every other
     session. `POST /users/{id}/password` lets an administrator set a new
     password; it and deactivation end all of that user's sessions.
+  - `GET /auth/me` says `is_new` until `POST /auth/introduced`: the app then
+    greets the user and offers a tour (`frontend/src/app/tour.ts`).
   - Codes by e-mail (`security/verification_service.py`, table
     `verification_codes`): six digits, valid 15 minutes, five guesses, used
     once, replaced by a newer one; only an HMAC keyed with
@@ -1417,7 +1419,7 @@ and is sent when there is one, once.
 ## 4. Database and migrations
 
 The schema is built by migrations only. The chain has a single head,
-`f1b7d3e9a5c2`:
+`c3f9a1e7d5b2`:
 
 ```text
 <base> -> 0f1501a3b94c  create tenants and users
@@ -1456,7 +1458,9 @@ The schema is built by migrations only. The chain has a single head,
        -> b3e7d1f5a9c2  add corrected work session times
        -> d2f6b8a4c1e7  add attendance
        -> e8a4c2f6d1b9  add the review of work orders
-       -> f1b7d3e9a5c2  add staff messages (head)
+       -> f1b7d3e9a5c2  add staff messages
+       -> a4c8e2b6d0f3  lock approved prices, correct invoiced orders
+       -> c3f9a1e7d5b2  add users.introduced_at (head)
 ```
 
 - `0f1501a3b94c` creates `tenants` and `users`, which the removed
@@ -1640,6 +1644,9 @@ The schema is built by migrations only. The chain has a single head,
   Its downgrade refuses while there are reviews.
 - `f1b7d3e9a5c2` adds `staff_messages` and `staff_message_reads`. Its
   downgrade refuses while there are messages.
+- `c3f9a1e7d5b2` adds `users.introduced_at`, NULL for someone new. Users who
+  have signed in are marked as introduced. Its preflight aborts if the
+  column exists; its downgrade drops it.
 - `alembic check` does not see changed CHECK constraints, so a migration
   that widens one is written by hand.
 - After `alembic upgrade head`, `alembic check` reports no differences

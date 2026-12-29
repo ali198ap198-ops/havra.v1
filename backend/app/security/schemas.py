@@ -109,6 +109,11 @@ class UserResponse(BaseModel):
     }
 
 
+class OwnAccountResponse(UserResponse):
+    # Has not yet finished or skipped the introduction to the app.
+    is_new: bool
+
+
 class UserRoleUpdateRequest(BaseModel):
     role: UserRole
 

@@ -72,7 +72,18 @@ class UserDB(Base):
         nullable=False,
     )
 
+    # When the user finished or skipped the introduction; NULL for someone new.
+    introduced_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
     tenant = relationship(TenantDB, back_populates="users")
+
+    @property
+    def is_new(self) -> bool:
+        """Whether the app should greet them and offer to show them around."""
+        return self.introduced_at is None
 
 class RefreshTokenDB(Base):
     """A refresh token, stored only as a SHA-256 hash.
