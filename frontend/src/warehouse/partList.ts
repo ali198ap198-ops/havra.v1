@@ -61,6 +61,7 @@ export function partStates(part: Part, availability: PartAvailability | undefine
     states.push({ tone: "warn", text: `Går snart ut, ${bestBeforeText(part.earliest_best_before, today)}` });
   }
   if (part.needs_count) states.push({ tone: "warn", text: "Behöver räknas" });
+  if (part.discontinued) states.push({ tone: "warn", text: "Utgången hos leverantören" });
   return states.length > 0 ? states : [{ tone: "ok", text: "I lager" }];
 }
 

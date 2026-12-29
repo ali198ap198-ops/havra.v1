@@ -46,6 +46,7 @@ function HistoryTab() {
                   <strong>{run.file_name}</strong>
                   <small className="muted">
                     {ENTITY_LABELS[run.entity].short}
+                    {run.supplier_name && ` från ${run.supplier_name}`}
                     {run.system !== "other" && ` från ${SYSTEM_LABELS[run.system]}`} · {formatDateTime(run.created_at)}
                     {run.created_by && ` · ${personName(run.created_by)}`}
                   </small>

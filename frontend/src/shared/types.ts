@@ -148,6 +148,9 @@ export type Part = {
   supplier_id?: string | null;
   supplier_article_number?: string | null;
   lead_time_days?: number | null;
+  min_order_quantity?: number | null;
+  discontinued?: boolean;
+  replacement_number?: string | null;
   below_minimum: boolean;
   // Where the part is kept: receipts and counts go there by default.
   default_location_id: string | null;
@@ -214,6 +217,9 @@ export type PartCreate = {
   supplier_id?: string | null;
   supplier_article_number?: string | null;
   lead_time_days?: number | null;
+  min_order_quantity?: number | null;
+  discontinued?: boolean;
+  replacement_number?: string | null;
   // Where the initial stock goes; the company's default when left out.
   default_location_id?: string | null;
   // A tracked part starts without stock: it comes in with receipts.
@@ -242,6 +248,9 @@ export type PartUpdate = Partial<{
   supplier_id: string | null;
   supplier_article_number: string | null;
   lead_time_days: number | null;
+  min_order_quantity: number | null;
+  discontinued: boolean;
+  replacement_number: string | null;
   default_location_id: string | null;
   tracks_best_before: boolean;
 }>;
@@ -728,6 +737,38 @@ export type PurchaseSuggestion = {
   supplier_article_number: string | null;
   purchase_price: string | null;
   lead_time_days: number | null;
+  reasons: PurchaseReason[];
+  // The pace of the last months; null with too little to go by.
+  per_week: number | null;
+  // How the coming weeks differed from these last year.
+  season_factor: number | null;
+  out_on: string | null;
+  // If ordered today; null without a registered lead time.
+  delivery_on: string | null;
+  expected_on: string | null;
+  amount: string | null;
+  jobs: { work_order_id: string; order_number: string; planned_date: string | null; quantity: number }[];
+  min_order_quantity: number | null;
+  discontinued: boolean;
+  replacement_number: string | null;
+  // Others the part has been bought from, latest first.
+  other_suppliers: { supplier_id: string; supplier_name: string; unit_price: string | null; ordered_at: string | null }[];
+};
+
+export type PurchaseReason = "orders_wait" | "reserved" | "below_minimum" | "runs_out";
+
+// GET /workshop/parts/{id}/history
+export type PartHistory = {
+  prices: {
+    created_at: string;
+    actor_email: string | null;
+    price: "sales" | "purchase";
+    before: string | null;
+    after: string | null;
+    price_file: string | null;
+    undone: boolean;
+  }[];
+  machines: { machine_id: string; machine_number: string; name: string; orders: number; quantity: number; last_used: string }[];
 };
 
 // What of a part is spoken for and on its way (GET /workshop/stock-availability).

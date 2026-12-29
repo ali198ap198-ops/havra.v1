@@ -1,12 +1,12 @@
 import { useApiClient } from "../api/query";
 import DownloadButton from "../shared/DownloadButton";
-import { can, type UserRole } from "../shared/roles";
-import { ENTITY_LABELS, SETUP_ENTITIES } from "./setupImport";
+import type { UserRole } from "../shared/roles";
+import { ENTITY_LABELS, entitiesFor } from "./setupImport";
 
 /** The company's own lists out again, to keep or take elsewhere. */
 function ExportTab({ role }: { role: UserRole }) {
   const { request } = useApiClient();
-  const allowed = SETUP_ENTITIES.filter((entity) => can(role, entity === "parts" ? "manage_parts" : "manage_registry"));
+  const allowed = entitiesFor(role).filter((entity) => entity !== "prices");
   return (
     <section className="job-card">
       <h2>Ta ut era uppgifter</h2>

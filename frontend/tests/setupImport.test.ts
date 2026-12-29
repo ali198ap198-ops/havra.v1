@@ -12,6 +12,7 @@ import {
   keptChoices,
   mappingProblems,
   problemReportCsv,
+  priceFileLines,
   problemText,
   recognisedText,
   resultDetails,
@@ -26,7 +27,7 @@ import {
 const result = (extra: Partial<SetupResult>): SetupResult => ({
   entity: "parts", rows: 0, created: 0, updated: 0, unchanged: 0, errors: 0, problems: [], examples: [],
   new_customers: [], opening_balances: 0, balances_kept: 0, saved: false, skipped: 0, corrected: 0, error_rows: [],
-  warning_count: 0, warnings: [], new_suppliers: [], new_locations: [], already_imported: null, run_id: null, control: null,
+  warning_count: 0, warnings: [], new_suppliers: [], new_locations: [], already_imported: null, run_id: null, control: null, prices: null,
   ...extra,
 });
 
@@ -157,5 +158,23 @@ describe("Läs in fil", () => {
     assert.equal(undoText(report)[0], "2 saker går tillbaka till hur det var före importen.");
     assert.match(undoText(report)[1] ?? "", /blir kvar med saldo 0/);
     assert.deepEqual(undoText({ ...report, undone: 0, zeroed: 0 }), ["Det finns inget att ångra."]);
+  });
+});
+
+describe("Prisfil", () => {
+  it("tells what a price file says beside the changed rows", () => {
+    const lines = priceFileLines({
+      supplier: "Delar AB", not_ours: 1200, not_ours_examples: [], not_in_file: 1, not_in_file_examples: [],
+      raised: 4, lowered: 1, average_percent: "3.4", discontinued: 1, new_numbers: 0,
+    });
+    assert.equal(lines[0], "Inpriset höjs på 4 artiklar och sänks på 1, i snitt +3,4 %.");
+    assert.equal(lines[1], "1 artikel har utgått hos leverantören.");
+    assert.match(lines[2] ?? "", /läggs inte upp/);
+    assert.match(lines[3] ?? "", /Delar AB finns inte i filen/);
+  });
+
+  it("asks for the supplier's number only", () => {
+    assert.equal(mappingProblems("prices", {}).length, 1);
+    assert.deepEqual(mappingProblems("prices", { supplier_article_number: "Artnr" }), []);
   });
 });

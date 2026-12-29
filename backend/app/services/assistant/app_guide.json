@@ -535,6 +535,18 @@
           "page": "/lagg-upp/historik", "next": ["import", "count"]
         },
         {
+          "id": "price-file", "can": ["manage_parts"], "who": "Lagret, verkmästaren eller administratören gör det.",
+          "question": "Hur läser jag in en leverantörs prisfil?",
+          "also": ["prisfil", "nya inpriser", "uppdatera priser från leverantören", "prislista från leverantör", "ersättningsnummer", "utgångna artiklar", "höja inpriser"],
+          "steps": [
+            "Öppna ”Importera data”, välj filen, tryck ”Leverantörens prisfil” och välj leverantören.",
+            "Bara artiklar ni redan har ändras, och de hittas på leverantörens artikelnummer.",
+            "Läs igenom vad som höjs, sänks och har utgått, och tryck ”Godkänn och uppdatera”.",
+            "Artikelns gamla och nya priser står på artikelkortet under ”Historik”."
+          ],
+          "page": "/lagg-upp", "next": ["undo-import", "purchase"]
+        },
+        {
           "id": "count", "start": true, "can": ["count_stock"], "who": "Lagret, verkmästaren eller administratören gör det.",
           "question": "Hur gör jag en inventering?",
           "also": ["inventera", "räkna lagret", "starta inventering", "räkna hyllorna", "hur räknar jag", "snabbläge", "blindräkning", "flera som räknar"],

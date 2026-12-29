@@ -3,29 +3,30 @@ import { Link, useSearchParams } from "react-router";
 import { CheckCircle2, Download, FileSpreadsheet } from "lucide-react";
 import ControlTable from "./ControlTable";
 import { PATHS, setupPath, warehousePath } from "../app/navigation";
-import { can } from "../shared/roles";
+import { useApiQuery } from "../api/query";
 import { formatDateTime, personName } from "../shared/utils";
 import { saveFile } from "../shared/download";
 import { workshopErrorMessage } from "../shared/messages";
 import type { UserRole } from "../shared/roles";
-import type { ApiRequest } from "../shared/types";
+import type { ApiRequest, Supplier } from "../shared/types";
 import {
   ENTITY_HINTS,
   ENTITY_LABELS,
   NO_CHOICES,
-  SETUP_ENTITIES,
   SETUP_FIELDS,
   SYSTEM_LABELS,
   TEMPLATE_NAMES,
   changeText,
   checkStillValid,
   cleanMapping,
+  entitiesFor,
   exampleValue,
   fieldLabel,
   guessedFromValues,
   keptChoices,
   recognisedText,
   mappingProblems,
+  priceFileLines,
   problemReportCsv,
   problemText,
   resultDetails,
@@ -35,6 +36,7 @@ import {
   type Choices,
   type FileDescription,
   type Mapping,
+  type PriceFileInfo,
   type SetupEntity,
   type SetupProblem,
   type SetupResult,
@@ -51,26 +53,65 @@ type Props = { apiRequest: ApiRequest; role: UserRole };
 
 type Checked = { file: File; entity: SetupEntity; mapping: Mapping; choices: Choices; result: SetupResult };
 
+/** The rest of a price file: what it says about articles nothing is
+ * changed on. */
+function PriceFile({ info }: { info: PriceFileInfo }) {
+  return (
+    <div className="setup-warnings">
+      {priceFileLines(info).map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      {info.not_in_file_examples.length > 0 && (
+        <details>
+          <summary>Era artiklar som inte finns i filen</summary>
+          <ul>
+            {info.not_in_file_examples.map((part) => (
+              <li key={part.article_number}>
+                {part.article_number} {part.name} (lev. nr {part.number})
+              </li>
+            ))}
+          </ul>
+          {info.not_in_file > info.not_in_file_examples.length && (
+            <p className="muted">Och {info.not_in_file - info.not_in_file_examples.length} till.</p>
+          )}
+        </details>
+      )}
+      {info.not_ours_examples.length > 0 && (
+        <details>
+          <summary>Artiklar i filen som ni inte har</summary>
+          <ul>
+            {info.not_ours_examples.map((part) => (
+              <li key={part.row}>
+                {part.number} {part.name}
+              </li>
+            ))}
+          </ul>
+          {info.not_ours > info.not_ours_examples.length && (
+            <p className="muted">Och {info.not_ours - info.not_ours_examples.length} till.</p>
+          )}
+        </details>
+      )}
+    </div>
+  );
+}
+
 // An error a new value can mend here: one row, in a column of the file.
 function fixable(problem: SetupProblem, mapping: Mapping): boolean {
   return Boolean(problem.row && problem.field && mapping[problem.field]);
-}
-
-function allowedFor(role: UserRole): SetupEntity[] {
-  return SETUP_ENTITIES.filter((entity) => can(role, entity === "parts" ? "manage_parts" : "manage_registry"));
 }
 
 const DONE_LINKS: Record<SetupEntity, { to: string; label: string }> = {
   parts: { to: warehousePath("parts"), label: "Till artiklarna" },
   customers: { to: PATHS.registry, label: "Till kundlistan" },
   machines: { to: PATHS.machines, label: "Till maskinerna" },
+  prices: { to: warehousePath("parts"), label: "Till artiklarna" },
 };
 
 // Läs in fil: the company's articles with balances, its customers
 // and machines, read from an Excel or CSV file in three steps. The app
 // suggests the columns and checks the whole file before anything is saved.
 function SetupImportPage({ apiRequest, role }: Props) {
-  const allowed = allowedFor(role);
+  const allowed = entitiesFor(role);
   const [params] = useSearchParams();
   const asked = params.get("lista") as SetupEntity | null;
   const [file, setFile] = useState<File | null>(null);
@@ -85,6 +126,9 @@ function SetupImportPage({ apiRequest, role }: Props) {
   const [choices, setChoices] = useState<Choices>(NO_CHOICES);
   // Corrections being typed, by "row:field", until they are used.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  // Whose price file it is.
+  const [supplierId, setSupplierId] = useState("");
+  const suppliers = useApiQuery<Supplier[]>(allowed.includes("prices") ? "/workshop/suppliers" : null).data ?? [];
   const [system, setSystem] = useState<SetupSystem>("other");
   const [again, setAgain] = useState(false);
   const [moreFields, setMoreFields] = useState(false);
@@ -96,9 +140,9 @@ function SetupImportPage({ apiRequest, role }: Props) {
   // only the latest choice is sent: a large file takes a while to check.
   const running = useRef<Promise<void>>(Promise.resolve());
 
-  async function check(nextFile: File, nextEntity: SetupEntity, nextMapping: Mapping, nextChoices: Choices) {
+  async function check(nextFile: File, nextEntity: SetupEntity, nextMapping: Mapping, nextChoices: Choices, nextSupplier = supplierId) {
     const id = ++latest.current;
-    if (mappingProblems(nextEntity, nextMapping).length) {
+    if (mappingProblems(nextEntity, nextMapping).length || (nextEntity === "prices" && !nextSupplier)) {
       setBusy("");
       return;
     }
@@ -106,23 +150,24 @@ function SetupImportPage({ apiRequest, role }: Props) {
     setError("");
     await running.current;
     if (id !== latest.current) return;
-    running.current = sendCheck(id, nextFile, nextEntity, nextMapping, nextChoices);
+    running.current = sendCheck(id, nextFile, nextEntity, nextMapping, nextChoices, nextSupplier);
     await running.current;
   }
 
-  function formFor(of: File, list: SetupEntity, columns: Mapping, chosen: Choices): FormData {
+  function formFor(of: File, list: SetupEntity, columns: Mapping, chosen: Choices, from = supplierId): FormData {
     const form = new FormData();
     form.append("file", of);
     form.append("entity", list);
     form.append("mapping", JSON.stringify(cleanMapping(list, columns)));
     form.append("exclude", JSON.stringify(chosen.exclude));
     form.append("corrections", JSON.stringify(chosen.corrections));
+    if (list === "prices") form.append("supplier_id", from);
     return form;
   }
 
-  async function sendCheck(id: number, nextFile: File, nextEntity: SetupEntity, nextMapping: Mapping, nextChoices: Choices) {
+  async function sendCheck(id: number, nextFile: File, nextEntity: SetupEntity, nextMapping: Mapping, nextChoices: Choices, nextSupplier: string) {
     try {
-      const form = formFor(nextFile, nextEntity, nextMapping, nextChoices);
+      const form = formFor(nextFile, nextEntity, nextMapping, nextChoices, nextSupplier);
       const result = (await apiRequest(`${BASE}/check`, { method: "POST", body: form, queue: false })) as SetupResult;
       if (id === latest.current) {
         setChecked({ file: nextFile, entity: nextEntity, mapping: nextMapping, choices: nextChoices, result });
@@ -181,6 +226,13 @@ function SetupImportPage({ apiRequest, role }: Props) {
     setAgain(false);
     setSaved(null);
     void check(file, next, nextMapping, NO_CHOICES);
+  }
+
+  function pickSupplier(next: string) {
+    setSupplierId(next);
+    setChecked(null);
+    setSaved(null);
+    if (file) void check(file, entity, mapping, choices, next);
   }
 
   function pickColumn(field: string, column: string) {
@@ -265,6 +317,7 @@ function SetupImportPage({ apiRequest, role }: Props) {
   // Fields few lists have are folded away unless the file has them.
   const shownFields = SETUP_FIELDS[entity].filter((field) => !field.extra || moreFields || mapping[field.name]);
   const hiddenFields = SETUP_FIELDS[entity].length - shownFields.length;
+  const needsSupplier = entity === "prices" && !supplierId;
   const noun = ENTITY_LABELS[entity].noun;
 
   return (
@@ -372,6 +425,20 @@ function SetupImportPage({ apiRequest, role }: Props) {
             </p>
           )}
           <p className="job-note">{ENTITY_HINTS[entity]}</p>
+          {entity === "prices" && (
+            <label className="setup-system">
+              Vilken leverantörs prisfil?
+              <select value={supplierId} onChange={(event) => pickSupplier(event.target.value)}>
+                <option value="">Välj leverantör</option>
+                {suppliers.map((supplier) => (
+                  <option key={supplier.id} value={supplier.id}>
+                    {supplier.name}
+                  </option>
+                ))}
+              </select>
+              {suppliers.length === 0 && <small className="muted">Lägg upp leverantören under Lager, Inköp först.</small>}
+            </label>
+          )}
           <div className="setup-mapping" role="table" aria-label="Kolumner">
             <div className="setup-mapping-head" role="row">
               <span role="columnheader">I appen</span>
@@ -418,7 +485,7 @@ function SetupImportPage({ apiRequest, role }: Props) {
               Visa {hiddenFields} fält till
             </button>
           )}
-          <label className="setup-system">
+          {entity !== "prices" && <label className="setup-system">
             Varifrån kommer filen?
             <select value={system} onChange={(event) => setSystem(event.target.value as SetupSystem)}>
               {(Object.keys(SYSTEM_LABELS) as SetupSystem[]).map((each) => (
@@ -427,7 +494,7 @@ function SetupImportPage({ apiRequest, role }: Props) {
                 </option>
               ))}
             </select>
-          </label>
+          </label>}
           {problems.length > 0 && (
             <ul className="setup-problems">
               {problems.map((problem) => (
@@ -442,12 +509,13 @@ function SetupImportPage({ apiRequest, role }: Props) {
         <section className="job-card">
           <h2>3. Kontrollera och lägg in</h2>
           {busy === "check" && <p className="muted">{reading("Kontrollerar filen")}</p>}
-          {!current && busy !== "check" && problems.length === 0 && (
+          {!current && busy !== "check" && problems.length === 0 && !needsSupplier && (
             <button type="button" onClick={() => void check(file, entity, mapping, choices)}>
               Kontrollera filen
             </button>
           )}
           {problems.length > 0 && <p className="muted">Välj kolumnerna ovan först.</p>}
+          {problems.length === 0 && needsSupplier && <p className="muted">Välj leverantören ovan först.</p>}
           {current && (
             <div className="setup-result" aria-live="polite">
               <p className="setup-summary">
@@ -458,6 +526,7 @@ function SetupImportPage({ apiRequest, role }: Props) {
                   {line}
                 </p>
               ))}
+              {current.prices && <PriceFile info={current.prices} />}
               {current.errors > 0 && (
                 <div className="setup-errors" role="alert">
                   <p>
@@ -562,7 +631,7 @@ function SetupImportPage({ apiRequest, role }: Props) {
                     ? reading("Lägger in")
                     : toSave === 0
                       ? "Inget att lägga in"
-                      : `Lägg in ${toSave.toLocaleString("sv-SE")} ${toSave === 1 ? noun[0] : noun[1]}`}
+                      : `${entity === "prices" ? "Godkänn och uppdatera" : "Lägg in"} ${toSave.toLocaleString("sv-SE")} ${toSave === 1 ? noun[0] : noun[1]}`}
                 </button>
               </div>
             </div>

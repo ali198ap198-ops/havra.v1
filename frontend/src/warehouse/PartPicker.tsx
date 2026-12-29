@@ -134,6 +134,16 @@ function PartPicker({
                     Träff på streckkod {match.alias}
                   </span>
                 )}
+                {match.via === "supplier" && (
+                  <span className="part-picker-alias">
+                    Träff på leverantörens nummer {match.alias}
+                  </span>
+                )}
+                {match.part.discontinued && (
+                  <span className="part-picker-alias">
+                    Utgången hos leverantören
+                  </span>
+                )}
               </span>
               {!hideStock && (
                 <span className="stock-pill">

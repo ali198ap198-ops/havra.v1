@@ -50,10 +50,10 @@ export function normalizeArticleNumber(value: string): string {
 
 export type PartMatch = {
   part: Part;
-  // What matched: the primary number, an active alias, a barcode (exact
-  // only) or the name.
-  via: "primary" | "alias" | "barcode" | "name";
-  // The alias or barcode that matched, when via is "alias" or "barcode".
+  // What matched: the primary number, an active alias, a barcode or the
+  // supplier's number (both exact only) or the name.
+  via: "primary" | "alias" | "barcode" | "supplier" | "name";
+  // The alias, barcode or supplier number that matched.
   alias?: string;
   // The query equals the primary number or an alias (normalized).
   exact: boolean;
@@ -97,6 +97,7 @@ type IndexedPart = {
   primary: string;
   aliases: IndexedNumber[];
   barcodes: IndexedNumber[];
+  supplier: string;
   name: string;
   retired: IndexedRetired[];
 };
@@ -121,6 +122,7 @@ export function buildPartSearchIndex(parts: Part[]): PartSearchIndex {
       value: barcode.code,
       key: normalizeArticleNumber(barcode.code),
     })),
+    supplier: normalizeArticleNumber(part.supplier_article_number ?? ""),
     name: normalizeArticleNumber(part.name),
     retired: (part.retired_numbers ?? []).map((retired) => ({
       number: retired.number,
@@ -141,6 +143,9 @@ function activeMatch(entry: IndexedPart, needle: string): PartMatch | null {
 
   const barcode = entry.barcodes.find((item) => item.key === needle);
   if (barcode) return { part, via: "barcode", alias: barcode.value, exact: true };
+
+  // Two suppliers can use the same number: both parts are shown.
+  if (entry.supplier === needle) return { part, via: "supplier", alias: part.supplier_article_number ?? "", exact: false };
 
   if (entry.primary.includes(needle)) return { part, via: "primary", exact: false };
 
@@ -271,4 +276,20 @@ export function partForEnter(result: PartSearchResult): PartMatch | null {
   if (exact.length === 0 && result.total === 1) return result.matches[0] ?? null;
 
   return null;
+}
+
+/** The part in the register that the supplier names as a replacement: its
+ * own number, or the same supplier's number for it. */
+export function findReplacement(part: Part, parts: readonly Part[]): Part | null {
+  const wanted = normalizeArticleNumber(part.replacement_number ?? "");
+  if (!wanted) return null;
+  const others = parts.filter((other) => other.id !== part.id);
+  return (
+    others.find(
+      (other) =>
+        other.supplier_id === part.supplier_id && normalizeArticleNumber(other.supplier_article_number ?? "") === wanted,
+    ) ??
+    others.find((other) => normalizeArticleNumber(other.article_number) === wanted) ??
+    null
+  );
 }

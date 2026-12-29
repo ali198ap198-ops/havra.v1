@@ -3,9 +3,18 @@
 // the app. Pure, so tests/setupImport.test.ts can check it. The backend is
 // backend/app/workshop/setup_import.py.
 
-export type SetupEntity = "parts" | "customers" | "machines";
+import { can, type UserRole } from "../shared/roles.ts";
 
-export const SETUP_ENTITIES: SetupEntity[] = ["parts", "customers", "machines"];
+export type SetupEntity = "parts" | "customers" | "machines" | "prices";
+
+export const SETUP_ENTITIES: SetupEntity[] = ["parts", "customers", "machines", "prices"];
+
+/** Who may read in and take out each list, like the backend. */
+export function entitiesFor(role: UserRole): SetupEntity[] {
+  return SETUP_ENTITIES.filter((entity) =>
+    can(role, entity === "parts" || entity === "prices" ? "manage_parts" : "manage_registry"),
+  );
+}
 
 export type Mapping = Record<string, string | null>;
 
@@ -60,6 +69,21 @@ export type SetupResult = {
   saved: boolean;
   run_id: string | null;
   control: StockControl | null;
+  // What a supplier's price file says beside its rows.
+  prices: PriceFileInfo | null;
+};
+
+export type PriceFileInfo = {
+  supplier: string;
+  not_ours: number;
+  not_ours_examples: { row: number; number: string; name: string | null; purchase_price: string | null }[];
+  not_in_file: number;
+  not_in_file_examples: { article_number: string; name: string; number: string }[];
+  raised: number;
+  lowered: number;
+  average_percent: string | null;
+  discontinued: number;
+  new_numbers: number;
 };
 
 /** What the stock or register was before and after an import, and the
@@ -89,6 +113,7 @@ export const ENTITY_LABELS: Record<SetupEntity, { title: string; short: string; 
   parts: { title: "Artiklar och lagersaldo", short: "Artiklar", noun: ["artikel", "artiklar"] },
   customers: { title: "Kunder", short: "Kunder", noun: ["kund", "kunder"] },
   machines: { title: "Maskiner", short: "Maskiner", noun: ["maskin", "maskiner"] },
+  prices: { title: "Leverantörens prisfil", short: "Prisfil", noun: ["artikel", "artiklar"] },
 };
 
 export const ENTITY_HINTS: Record<SetupEntity, string> = {
@@ -98,6 +123,8 @@ export const ENTITY_HINTS: Record<SetupEntity, string> = {
     "Namn räcker. Med kundnummer hittas kunden igen nästa gång. Adress, postnummer och ort slås ihop till en adress.",
   machines:
     "Modell och ägare räcker. Ägaren hittas på kundnummer eller namn; finns den inte läggs den till som ny kund. Maskiner utan nummer får nästa lediga MK-nummer.",
+  prices:
+    "Uppdaterar bara artiklar ni redan har, hittade på leverantörens artikelnummer. Resten av filen räknas men läggs inte upp. En ersättningsartikel visas som upplysning; appen säger aldrig att den passar.",
 };
 
 // The fields in the order the page shows them, the backend's order.
@@ -142,6 +169,17 @@ export const SETUP_FIELDS: Record<SetupEntity, SetupField[]> = {
     { name: "notes", label: "Anteckning" },
     { name: "customer_number", label: "Ägarens kundnummer" },
     { name: "customer_name", label: "Ägare (kundnamn)", hint: "Kundnummer eller namn behövs" },
+  ],
+  prices: [
+    { name: "supplier_article_number", label: "Leverantörens artikelnummer", required: true },
+    { name: "name", label: "Benämning", hint: "Bara för att visa, ändrar inget" },
+    { name: "purchase_price", label: "Ert inpris (netto)" },
+    { name: "unit_price", label: "Nytt utpris", hint: "Välj bara om era utpriser ska följa filen" },
+    { name: "new_number", label: "Nytt artikelnummer", hint: "Samma artikel med nytt nummer" },
+    { name: "replacement_number", label: "Ersätts av", hint: "En annan artikel, visas som upplysning" },
+    { name: "discontinued", label: "Utgången", hint: "Till exempel Ja, X eller Utgått" },
+    { name: "min_order_quantity", label: "Minsta beställning" },
+    { name: "lead_time_days", label: "Ledtid (dagar)" },
   ],
 };
 
@@ -279,7 +317,12 @@ const PROBLEMS: Record<string, string> = {
   supplier_archived: "är en arkiverad leverantör; ta fram den igen först",
   barcode_taken: "är redan en streckkod eller ett artikelnummer på en annan artikel",
   number_taken: "är redan ett nummer på en annan artikel",
+  invalid_flag: "är varken ja eller nej",
   // Warnings.
+  own_number: "hittades på ert eget artikelnummer. Kolla att det är samma artikel; leverantören sätts på den",
+  other_supplier: "är ert artikelnummer på en vara från en annan leverantör. Den ändras inte",
+  price_moved: "ändras med mer än hälften (nu / i filen)",
+  discontinued_empty: "är utgången och slut i lagret",
   similar_number: "liknar ett nummer som redan finns (filens / det som finns). Kolla inledande nollor och bindestreck",
   unusual_unit: "är ingen vanlig enhet",
   cost_over_price: "är högre än försäljningspriset",
@@ -341,6 +384,10 @@ const TEMPLATES: Record<SetupEntity, string[][]> = {
     ["MK-nr", "Fabrikat", "Modell", "Regnr", "Årsmodell", "Serienr", "Kundnr", "Kund"],
     ["", "Volvo", "L60H", "ABC123", "2018", "", "10045", "Ekholms Åkeri AB"],
   ],
+  prices: [
+    ["Artikelnr", "Benämning", "Nettopris", "Nytt artikelnummer", "Ersätts av", "Utgått", "Minsta order", "Ledtid"],
+    ["F-100", "Oljefilter", "84,50", "", "", "", "5", "3"],
+  ],
 };
 
 /** A template as CSV that Excel opens with Swedish letters (UTF-8 with a
@@ -354,7 +401,28 @@ export const TEMPLATE_NAMES: Record<SetupEntity, string> = {
   parts: "mall-artiklar.csv",
   customers: "mall-kunder.csv",
   machines: "mall-maskiner.csv",
+  prices: "mall-prisfil.csv",
 };
+
+/** What a price file says beside the rows that change something. */
+export function priceFileLines(info: PriceFileInfo): string[] {
+  const lines: string[] = [];
+  if (info.raised || info.lowered) {
+    const average = info.average_percent === null ? "" : `, i snitt ${percentText(info.average_percent)}`;
+    lines.push(`Inpriset höjs på ${count(info.raised, ["artikel", "artiklar"])} och sänks på ${info.lowered}${average}.`);
+  }
+  if (info.new_numbers) lines.push(`${count(info.new_numbers, ["artikel får", "artiklar får"])} nytt leverantörsnummer. Det gamla går att söka på.`);
+  if (info.discontinued) lines.push(`${count(info.discontinued, ["artikel har", "artiklar har"])} utgått hos leverantören.`);
+  if (info.not_ours) lines.push(`${count(info.not_ours, ["rad", "rader"])} gäller artiklar ni inte har. De läggs inte upp.`);
+  if (info.not_in_file)
+    lines.push(`${count(info.not_in_file, ["av era artiklar", "av era artiklar"])} från ${info.supplier} finns inte i filen och ändras inte.`);
+  return lines;
+}
+
+function percentText(value: string): string {
+  const number = Number(value);
+  return `${number > 0 ? "+" : ""}${number.toLocaleString("sv-SE", { maximumFractionDigits: 1 })} %`;
+}
 
 // What the user decided about the file's rows: left out, or corrected.
 export type Choices = { exclude: number[]; corrections: Corrections };
@@ -438,6 +506,8 @@ export type ImportRun = {
   id: string;
   entity: SetupEntity;
   system: SetupSystem;
+  // Whose price file it was.
+  supplier_name: string | null;
   file_name: string;
   counts: Record<string, number>;
   control: StockControl;

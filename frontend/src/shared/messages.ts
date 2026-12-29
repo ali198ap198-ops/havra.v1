@@ -304,6 +304,7 @@ const BACKEND_MESSAGES: Record<string, string> = {
   "The file has already been imported; confirm that it should be imported again":
     "Filen är redan inläst. Kryssa i att den ska läsas in igen om det är meningen.",
   "A correction names a row or a column that is not in the file": "En rättelse gäller en rad eller kolumn som inte finns i filen.",
+  "Choose the supplier whose price file it is": "Välj vilken leverantör prisfilen kommer från.",
   "The import has already been undone": "Importen är redan ångrad.",
   "Old Excel files (.xls) cannot be read; save the file as .xlsx or CSV":
     "Gamla Excel-filer (.xls) kan inte läsas. Öppna filen i Excel och spara den som .xlsx eller CSV.",

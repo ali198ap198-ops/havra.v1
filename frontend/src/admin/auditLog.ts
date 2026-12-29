@@ -109,7 +109,7 @@ const INTEGRATION_ENTITY_TEXT: Record<string, string> = {
   invoices: "fakturaunderlag",
 };
 
-const SETUP_ENTITY_TEXT: Record<string, string> = { parts: "artiklar", customers: "kunder", machines: "maskiner" };
+const SETUP_ENTITY_TEXT: Record<string, string> = { parts: "artiklar", customers: "kunder", machines: "maskiner", prices: "leverantörens priser" };
 
 function integrationEntity(value: unknown): string {
   return typeof value === "string" ? INTEGRATION_ENTITY_TEXT[value] ?? value : "–";
@@ -118,6 +118,8 @@ function integrationEntity(value: unknown): string {
 // Who changed a customer or a part's price: "(import från Pyramid)".
 function viaImport(entry: AuditEntry): string {
   if (entry.details.setup_import === true) return " (inläst från fil)";
+  if (typeof entry.details.price_file === "string") return ` (prisfil från ${entry.details.price_file})`;
+  if (entry.details.setup_import_undone === true) return " (en import ångrades)";
   return typeof entry.details.import_run_id === "string" ? " (import från Pyramid)" : "";
 }
 
