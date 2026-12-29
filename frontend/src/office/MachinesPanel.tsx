@@ -78,7 +78,7 @@ function MachinesPanel({ apiRequest, canEdit, canPlan, customers, machines, onCh
         />
         {canEdit && (
           <Link className="button" to={`${PATHS.setup}?lista=machines`}>
-            <FileUp size={16} aria-hidden="true" /> Läs in från fil
+            <FileUp size={16} aria-hidden="true" /> Importera från fil
           </Link>
         )}
       </div>

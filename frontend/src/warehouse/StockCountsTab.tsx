@@ -24,6 +24,7 @@ import {
   MAX_ROLLING_PARTS,
   defaultCountName,
   progressText,
+  unknownText,
 } from "./stockCounts";
 import StockCountView, { type StockCountActions } from "./StockCountView";
 import DataTable from "../shared/DataTable";
@@ -64,6 +65,11 @@ function StockCountsTab({
   // /lager/inventering?inventering=<id> (a link from the assistant) opens it.
   const linkedCount = useSearchParams()[0].get("inventering");
   const [openId, setOpenId] = useState<string | null>(linkedCount);
+  const [seenLink, setSeenLink] = useState(linkedCount);
+  if (linkedCount !== seenLink) {
+    setSeenLink(linkedCount);
+    setOpenId(linkedCount);
+  }
   const [kind, setKind] = useState<StockCountKind>("full");
   // Empty: the default name for the kind and today.
   const [name, setName] = useState("");
@@ -271,7 +277,7 @@ function StockCountsTab({
                     <td>
                       {progressText(count)}
                       {count.open_unknown_count > 0 && (
-                        <div className="part-picker-hint">{count.open_unknown_count} okända varor</div>
+                        <div className="part-picker-hint">{unknownText(count.open_unknown_count)}</div>
                       )}
                     </td>
                     <td>{formatDateTime(count.created_at)}</td>

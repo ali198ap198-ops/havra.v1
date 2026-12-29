@@ -89,7 +89,7 @@ export const AUDIT_FILTERS: ReadonlyArray<{ label: string; actions: readonly str
     label: "Pyramid",
     actions: ["integration.settings_changed", "integration.imported", "integration.exported"],
   },
-  { label: "Lägg upp lagret", actions: ["setup_import.saved"] },
+  { label: "Importera lagerdata", actions: ["setup_import.saved"] },
   {
     label: "Inköp",
     actions: ["purchase_order.ordered", "purchase_order.cancelled", "purchase_order.closed"],

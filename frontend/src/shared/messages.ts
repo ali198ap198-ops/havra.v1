@@ -315,16 +315,18 @@ const PATTERN_MESSAGES: [RegExp, (match: RegExpExecArray) => string][] = [
   ],
   [
     /^(\d+) lines are not counted yet\. Count them \(0 if none are there\)\.$/,
-    (match) => `${match[1]} rader är inte räknade än. Räkna dem (0 om inget finns där).`,
+    (match) =>
+      `${match[1] === "1" ? "1 rad är inte räknad" : `${match[1]} rader är inte räknade`} än. Räkna dem (0 om inget finns där).`,
   ],
   [
     /^(\d+) unknown items are not linked to a part or dismissed yet$/,
-    (match) => `${match[1]} okända varor är inte kopplade till en artikel eller avfärdade än.`,
+    (match) =>
+      `${match[1] === "1" ? "1 okänd vara" : `${match[1]} okända varor`} behöver kopplas till en artikel eller avfärdas innan inventeringen kan godkännas.`,
   ],
   [
     /^The stock of (\d+) lines was counted again or got batch or serial numbers after it was counted here\. Send them for a recount\.$/,
     (match) =>
-      `Saldot på ${match[1]} rader har räknats i en annan räkning eller fått batch- eller serienummer efter att det räknades här. Skicka raderna på omräkning.`,
+      `Saldot på ${match[1] === "1" ? "1 rad" : `${match[1]} rader`} har räknats i en annan räkning eller fått batch- eller serienummer efter att det räknades här. Skicka raderna på omräkning.`,
   ],
   [
     /^The stock is being counted in the stock count "(.+)"\. Count it there\.$/,

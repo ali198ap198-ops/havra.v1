@@ -266,8 +266,9 @@ describe("approving a count", () => {
       approvalBlock(detail({ counted_by_you: true }), true),
       "Du har räknat i inventeringen. Någon annan måste godkänna den.",
     );
-    assert.match(approvalBlock(detail({ open_unknown_count: 2 }), true), /^2 okända varor/);
-    assert.equal(approvalBlock(detail({ counted_count: 1 }), true), "1 rader är inte räknade.");
+    assert.match(approvalBlock(detail({ open_unknown_count: 2 }), true), /^2 okända varor behöver/);
+    assert.match(approvalBlock(detail({ open_unknown_count: 1 }), true), /^1 okänd vara behöver/);
+    assert.equal(approvalBlock(detail({ counted_count: 1 }), true), "1 rad är inte räknad.");
   });
 
   it("says what changes in stock", () => {
@@ -301,13 +302,13 @@ describe("stock count messages in Swedish", () => {
     );
     assert.equal(
       translateBackendMessage("2 unknown items are not linked to a part or dismissed yet"),
-      "2 okända varor är inte kopplade till en artikel eller avfärdade än.",
+      "2 okända varor behöver kopplas till en artikel eller avfärdas innan inventeringen kan godkännas.",
     );
     assert.match(
       translateBackendMessage(
         "The stock of 1 lines was counted again or got batch or serial numbers after it was counted here. Send them for a recount.",
       ),
-      /^Saldot på 1 rader har räknats/,
+      /^Saldot på 1 rad har räknats/,
     );
     assert.equal(
       translateBackendMessage('The stock is being counted in the stock count "Hylla 14B". Count it there.'),

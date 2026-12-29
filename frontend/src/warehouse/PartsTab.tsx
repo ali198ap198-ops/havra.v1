@@ -55,19 +55,27 @@ function PartsTab({
   numberActions,
   cardActions,
 }: PartsTabProps) {
-  const [query, setQuery] = useState("");
+  // ?sok= searches the list, and ?ny=1 opens the form for a new article.
+  const [params] = useSearchParams();
   const spokenFor = useApiQuery<PartAvailability[]>("/workshop/stock-availability").data;
   const availability = useMemo(() => new Map((spokenFor ?? []).map((each) => [each.part_id, each])), [spokenFor]);
+  // The list is what is used every day; creating a part is rare, so the
+  // form opens from a button instead of standing above the list.
+  const [creating, setCreating] = useState(() => params.has("ny"));
   // The open panel's part is looked up in `parts`, so it always shows the
   // latest numbers, barcodes and prices.
   // /lager/artiklar?artikel=<id> (a link from the assistant) opens the card.
-  const linkedPart = useSearchParams()[0].get("artikel");
+  const linkedPart = params.get("artikel");
+  const linkedQuery = params.get("sok") ?? "";
+  const [query, setQuery] = useState(linkedQuery);
   const [open, setOpen] = useState<OpenPanel>(linkedPart ? { partId: linkedPart, kind: "card" } : null);
   // A later link (e.g. from Inköp) opens that card too.
-  const [seenLink, setSeenLink] = useState(linkedPart);
-  if (linkedPart !== seenLink) {
-    setSeenLink(linkedPart);
+  const [seenLink, setSeenLink] = useState(params);
+  if (params !== seenLink) {
+    setSeenLink(params);
     if (linkedPart) setOpen({ partId: linkedPart, kind: "card" });
+    if (linkedQuery) setQuery(linkedQuery);
+    if (params.has("ny")) setCreating(true);
   }
   const [articleNumber, setArticleNumber] = useState("");
   const [draft, setDraft] = useState<PartDraft>(EMPTY_DRAFT);
@@ -75,9 +83,6 @@ function PartsTab({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  // The list is what is used every day; creating a part is rare, so the
-  // form opens from a button instead of standing above the list.
-  const [creating, setCreating] = useState(false);
   // A batch or serial number found by the search, being traced.
   const [tracing, setTracing] = useState<StockLot | null>(null);
 
@@ -323,7 +328,7 @@ function PartsTab({
           )}
           {canManage && !creating && (
             <Link className="button" to={`${PATHS.setup}?lista=parts`}>
-              Läs in från fil
+              Importera från fil
             </Link>
           )}
         </div>

@@ -21,7 +21,7 @@ export const COUNT_KIND_LABELS: Record<StockCountKind, string> = {
 
 export const COUNT_KIND_HINTS: Record<StockCountKind, string> = {
   full: "Allt som har saldo eller är flaggat på platsen och platserna i den.",
-  rolling: "De artiklar som räknades för längst sedan, eller aldrig.",
+  rolling: "Artiklar som skannades för längst tid sedan – eller aldrig har inventerats.",
   flagged: "Bara saldon som är flaggade för inventering, t.ex. efter uttag under noll.",
 };
 
@@ -292,10 +292,10 @@ export function approvalBlock(count: Reviewed, mayApprove: boolean): string {
   if (count.status !== "review") return "Inventeringen är inte skickad till granskning.";
   if (count.counted_by_you) return "Du har räknat i inventeringen. Någon annan måste godkänna den.";
   if (count.open_unknown_count > 0) {
-    return `${count.open_unknown_count} okända varor är inte kopplade till en artikel eller avfärdade.`;
+    return unknownsBlock(count.open_unknown_count);
   }
   const uncounted = count.line_count - count.counted_count;
-  if (uncounted > 0) return `${uncounted} rader är inte räknade.`;
+  if (uncounted > 0) return uncounted === 1 ? "1 rad är inte räknad." : `${uncounted} rader är inte räknade.`;
   return "";
 }
 
@@ -369,7 +369,7 @@ export type ScanResult =
   | { kind: "not-here"; partId: string }
   | { kind: "unknown" };
 
-const scanKey = (value: string) => value.trim().toUpperCase().replace(/\s+/g, "");
+export const scanKey = (value: string) => value.trim().toUpperCase().replace(/\s+/g, "");
 
 /**
  * What a scanned or typed code is while counting at `placeId`: a location
@@ -626,6 +626,16 @@ export function groupByPlace<T extends Pick<StockCountLine, "location_id" | "loc
     else groups.push({ location_id: line.location_id, location_code: line.location_code, lines: [line] });
   }
   return groups;
+}
+
+/** Why a count cannot be approved while goods are unknown. */
+export function unknownsBlock(count: number): string {
+  return `${unknownText(count)} behöver kopplas till en artikel eller avfärdas innan inventeringen kan godkännas.`;
+}
+
+/** "1 okänd vara", "3 okända varor". */
+export function unknownText(count: number): string {
+  return count === 1 ? "1 okänd vara" : `${count} okända varor`;
 }
 
 /** "Räknade 4 av 10" and the share counted, 0–1. */

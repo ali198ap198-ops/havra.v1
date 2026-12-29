@@ -7,6 +7,7 @@ import "./design/components.css";
 import "./app/app.css";
 import "./shared/jobs.css";
 import "./warehouse/warehouse.css";
+import "./warehouse/lager.css";
 import "./setup/setup.css";
 import "./office/schedule.css";
 import "./ai/ai.css";

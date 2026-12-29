@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router";
 import type {
   LocationKind,
   Part,
@@ -90,7 +91,14 @@ function LocationsTab({ locations, parts, partsById, technicians, currentUser, c
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<Draft>(EMPTY_DRAFT);
-  const [openId, setOpenId] = useState<string | null>(null);
+  // /lager/platser?plats=<id> (a scanned place) opens what it holds.
+  const linkedPlace = useSearchParams()[0].get("plats");
+  const [openId, setOpenId] = useState<string | null>(linkedPlace);
+  const [seenLink, setSeenLink] = useState(linkedPlace);
+  if (linkedPlace !== seenLink) {
+    setSeenLink(linkedPlace);
+    if (linkedPlace) setOpenId(linkedPlace);
+  }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");

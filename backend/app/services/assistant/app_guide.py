@@ -205,7 +205,7 @@ PAGE_NAMES = {
     "/lager": "Lager", "/lager/artiklar": "Artiklar", "/lager/inleverans": "Ta emot varor", "/lager/inkop": "Inköp",
     "/lager/inventering": "Inventering", "/lager/avstamning": "Avstämning", "/lager/pafyllning": "Fyll på bilar",
     "/lager/flytt": "Flytta varor", "/lager/uttag": "Uttag till jobb", "/lager/platser": "Platser",
-    "/lagg-upp": "Lägg upp lagret", "/meddelanden": "Meddelanden", "/dokumentation": "Dokumentation", "/anvandare": "Användare",
+    "/lagg-upp": "Importera lagerdata", "/meddelanden": "Meddelanden", "/dokumentation": "Dokumentation", "/anvandare": "Användare",
     "/andringslogg": "Ändringslogg", "/installningar": "Inställningar", "/installningar/priser": "Priser och kampanjer",
     "/installningar/foretaget": "Företaget",
 }
