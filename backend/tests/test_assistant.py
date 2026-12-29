@@ -17,6 +17,7 @@ from app.core.config import settings
 from app.security.permissions import UserRole
 from app.services.assistant.facts import kronor
 from app.services.knowledge.models import KnowledgeChunkDB, KnowledgeDocumentDB
+from app.workshop import lots
 from app.workshop.models import (
     CustomerDB,
     MachineDB,
@@ -76,7 +77,7 @@ def _seed(as_, number: str):
     assert (submitted["key"], submitted["source"]["id"]) == ("submitted", done["id"])
     assert as_("office").post(f"/workshop/work-orders/{done['id']}/approve").status_code == 200
     late = as_("admin").post("/workshop/work-orders", json={
-        "description": "Service", "planned_date": (date.today() - timedelta(days=3)).isoformat(),
+        "description": "Service", "planned_date": (lots.today() - timedelta(days=3)).isoformat(),
     }).json()
     return {"customer": customer, "machine": machine, "part": part, "done": done, "late": late}
 
@@ -385,7 +386,7 @@ def test_which_jobs_are_late(shops):
     [facts] = _facts(reply).values()
     assert facts[0] == "Försenade jobb: 1" and seed["late"]["order_number"] in facts[1] and "3 dagar sen" in facts[1]
     assert [source["id"] for source in reply["sources"]] == [seed["late"]["id"]]
-    as_("office").patch(f"/workshop/work-orders/{seed['late']['id']}", json={"planned_date": date.today().isoformat()})
+    as_("office").patch(f"/workshop/work-orders/{seed['late']['id']}", json={"planned_date": lots.today().isoformat()})
     assert "Inga jobb är försenade" in ask(as_, "office", "Har vi några försenade jobb?")["answer"]
 
 
