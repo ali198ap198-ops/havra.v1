@@ -73,7 +73,7 @@ function MachinesPanel({ apiRequest, canEdit, canPlan, customers, machines, onCh
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Sök MK-nr, modell, reg.nr, årsmodell eller kund"
+          placeholder="Sök maskin, reg.nr eller kund"
           aria-label="Sök maskin"
         />
         {canEdit && (

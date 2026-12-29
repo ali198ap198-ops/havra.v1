@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Pause, Pencil, Play } from "lucide-react";
+import { AlertTriangle, Pause, Pencil, Play } from "lucide-react";
 import { byUserLabel, userLabel, type UserDirectory } from "../shared/utils";
 import type { WorkshopUser } from "../shared/types";
-import { billableHours, formatClock, formatHours } from "../shared/jobLogic";
+import { billableHours, forgottenClock, forgottenClockText, formatClock, formatHours } from "../shared/jobLogic";
 import type { Job, WorkSession } from "../shared/jobTypes";
 import SessionEditor, { type AdjustSession } from "./SessionEditor";
 
@@ -13,6 +13,8 @@ type Props = {
   seconds: number;
   closed: boolean;
   mayWork: boolean;
+  // The office stops a clock somebody else forgot.
+  mayStop: boolean;
   busy: boolean;
   currentUser: WorkshopUser;
   directory: UserDirectory;
@@ -35,10 +37,11 @@ function span(start: string, end: string | null) {
 // (or Fortsätt) to Pausa or Klar is a session of its own, so a job paused
 // over several days adds up exactly.
 function JobClock({
-  job, sessions, seconds, closed, mayWork, busy, currentUser, directory, mayAdjust, onAdjust, onStart, onPause,
+  job, sessions, seconds, closed, mayWork, mayStop, busy, currentUser, directory, mayAdjust, onAdjust, onStart, onPause,
 }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const running = Boolean(job.timer_started_at);
+  const longest = closed ? null : forgottenClock(sessions, running ? seconds - job.worked_seconds : 0);
   return (
     <section className="job-card clock-card">
       <div className="clock-main">
@@ -51,7 +54,7 @@ function JobClock({
               : `Debiteras ${formatHours(billableHours(seconds))} (per påbörjad kvart)`}
           </div>
         </div>
-        {mayWork &&
+        {(mayWork || (mayStop && running)) &&
           (running ? (
             <button type="button" className="button secondary big-round" disabled={busy} onClick={onPause}>
               <Pause size={22} /> Pausa
@@ -62,6 +65,12 @@ function JobClock({
             </button>
           ))}
       </div>
+      {longest !== null && (
+        <p className="job-note warn" role="alert">
+          <AlertTriangle size={16} aria-hidden="true" /> {forgottenClockText(longest)} Glömdes den på?{" "}
+          {running ? "Pausa och rätta" : "Rätta"} tiden under Arbetspass, annars blir fakturan för hög.
+        </p>
+      )}
       {!running && sessions.length === 0 && mayWork && (
         <p className="job-note">Klockan startar när du trycker på Påbörja. Har du en annan klocka igång pausas den.</p>
       )}

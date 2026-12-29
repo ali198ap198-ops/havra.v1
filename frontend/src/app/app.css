@@ -591,7 +591,13 @@
 
 /* Feedback: the dialog (src/feedback/FeedbackDialog.tsx) and the
    administrators' list (src/admin/FeedbackPage.tsx). */
+/* The label gives way when a number is shown beside it, never the icon. */
+.nav-item > svg {
+  flex-shrink: 0;
+}
+
 .nav-badge {
+  flex-shrink: 0;
   margin-left: auto;
   min-width: 22px;
   padding: 1px 7px;

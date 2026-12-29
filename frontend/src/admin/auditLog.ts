@@ -52,6 +52,9 @@ export const AUDIT_FILTERS: ReadonlyArray<{ label: string; actions: readonly str
       "work_order.approval_withdrawn",
       "work_order.reopened",
       "work_order.invoiced",
+      "work_order.invoice_corrected",
+      "work_order.clock_stopped",
+      "work_order.released",
       "work_order.emailed",
       "work_order.charge_removed",
       "work_order.campaign_changed",
@@ -339,6 +342,16 @@ export function describeEntry(entry: AuditEntry): string {
         (d.total_amount !== undefined ? `, ${kronor(d.total_amount)} inkl. moms` : "") +
         ")"
       );
+    case "work_order.invoice_corrected":
+      return (
+        `${d.kind === "credit" ? "Krediterade" : "Makulerade"} fakturan på order ${text(d.order_number)}` +
+        (d.total_amount !== undefined ? ` (${kronor(d.total_amount)} inkl. moms)` : "") +
+        because(d.reason)
+      );
+    case "work_order.clock_stopped":
+      return `Stoppade klockan för ${text(d.of_email)} på order ${text(d.order_number)}`;
+    case "work_order.released":
+      return `Order ${text(d.order_number)} har ingen tekniker längre: ${text(d.of_email)} är avstängd eller har fått en annan roll`;
     case "work_order.charge_removed": {
       const kind = d.kind as ChargeKind;
       const row = kind in CHARGE_LABELS ? `${CHARGE_LABELS[kind]} ${formatCharge(kind, text(d.quantity))}` : text(d.kind);

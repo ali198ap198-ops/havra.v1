@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { Check, CornerUpLeft } from "lucide-react";
-import { REVIEW_LABELS, type JobStage } from "../shared/jobLogic";
+import { AlertTriangle, Check, CornerUpLeft, Undo2 } from "lucide-react";
+import type { BillingCheck } from "../office/useBillingCheck";
+import { REVIEW_LABELS, formatMoney, type JobStage } from "../shared/jobLogic";
 import type { JobDetail } from "../shared/jobTypes";
 import type { WorkshopUser } from "../shared/types";
 import { formatDateTime, userLabel, type UserDirectory } from "../shared/utils";
@@ -12,18 +13,29 @@ type Props = {
   busy: boolean;
   currentUser: WorkshopUser;
   directory: UserDirectory;
-  onApprove: () => Promise<boolean>;
+  // What the backend found that may make the invoice wrong.
+  check: BillingCheck;
+  // The warnings that ask for it are confirmed.
+  onApprove: (confirmed: boolean) => Promise<boolean>;
+  onWithdraw: () => Promise<boolean>;
   onReturn: (comment: string) => Promise<boolean>;
 };
 
 // Between the technician and the invoice: the office approves the order or
 // asks for what is missing. The history says who did what, and why.
-function JobReview({ detail, stage, isOffice, busy, currentUser, directory, onApprove, onReturn }: Props) {
+function JobReview({ detail, stage, isOffice, busy, currentUser, directory, check, onApprove, onWithdraw, onReturn }: Props) {
   const [asking, setAsking] = useState(false);
   const [comment, setComment] = useState("");
+  // The warnings confirmed, as text: new warnings are confirmed again.
+  const [confirmed, setConfirmed] = useState("");
   const reviews = detail.reviews ?? [];
   const mayReview = isOffice && (stage === "review" || stage === "approved");
   if (!mayReview && reviews.length === 0) return null;
+  const stops = check.warnings.filter((each) => each.level === "stop");
+  const toConfirm = check.warnings.filter((each) => each.level === "confirm");
+  const confirmKey = toConfirm.map((each) => each.text).join("\n");
+  const isConfirmed = confirmKey === "" || confirmed === confirmKey;
+  const total = detail.basis?.total_amount;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -44,11 +56,55 @@ function JobReview({ detail, stage, isOffice, busy, currentUser, directory, onAp
             : "Ordern ligger hos kontoret. Du får tillbaka den om något behöver kompletteras."}
         </p>
       )}
+      {mayReview && stage === "review" && stops.length > 0 && (
+        <div className="job-note warn billing-check review-stop" role="alert">
+          <strong>
+            <AlertTriangle size={16} aria-hidden="true" /> Måste rättas först
+          </strong>
+          <ul>
+            {stops.map((each) => (
+              <li key={each.text}>{each.text}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {mayReview && stage === "review" && toConfirm.length > 0 && (
+        <div className="job-note warn billing-check review-confirm">
+          <strong>
+            <AlertTriangle size={16} aria-hidden="true" /> Stämmer det här?
+          </strong>
+          <ul>
+            {toConfirm.map((each) => (
+              <li key={each.text}>{each.text}</li>
+            ))}
+          </ul>
+          <label className="job-check">
+            <input type="checkbox" checked={isConfirmed} onChange={(event) => setConfirmed(event.target.checked ? confirmKey : "")} />
+            Jag har kontrollerat det här och det stämmer
+          </label>
+        </div>
+      )}
+      {stage === "approved" && isOffice && detail.basis?.locked_at && (
+        <p className="job-note">
+          Priserna är låsta sedan godkännandet. Ändras något på ordern försvinner godkännandet och ordern granskas igen.
+        </p>
+      )}
       {mayReview && !asking && (
         <div className="job-actions">
           {stage === "review" && (
-            <button type="button" className="button primary" disabled={busy} onClick={() => void onApprove()}>
+            <button
+              type="button"
+              className="button primary"
+              disabled={busy || !check.checked || stops.length > 0 || !isConfirmed}
+              onClick={() => void onApprove(toConfirm.length > 0)}
+            >
               <Check size={18} aria-hidden="true" /> Godkänn för fakturering
+              {total ? ` (${formatMoney(total)})` : ""}
+            </button>
+          )}
+          {stage === "approved" && (
+            <button type="button" className="button secondary" disabled={busy} onClick={() => void onWithdraw()}>
+              <Undo2 size={18} aria-hidden="true" /> Ta tillbaka godkännandet
             </button>
           )}
           <button type="button" className="button secondary" disabled={busy} onClick={() => setAsking(true)}>

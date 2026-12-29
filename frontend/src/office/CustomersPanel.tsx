@@ -6,6 +6,7 @@ import { customerFields, searchList } from "../shared/search";
 import type { ApiRequest } from "../shared/types";
 import { EMPTY_CUSTOMER_FORM, customerSummaries, customerSummaryText, townOf } from "./registryLogic";
 import { CustomerFields } from "./registryForms";
+import SimilarCustomer from "./SimilarCustomer";
 import { useRegistrySend } from "./useRegistrySend";
 import CustomerDetail from "./CustomerDetail";
 import type { Customer, Job, Machine } from "../shared/jobTypes";
@@ -28,7 +29,7 @@ type Props = {
 // The customer list: one row per customer, tap it to see what they own,
 // their jobs and their details.
 function CustomersPanel({ apiRequest, canEdit, canPlan, customers, machines, jobs, customerId, onChanged, onNewJob }: Props) {
-  const { error, notice, busy, send } = useRegistrySend(apiRequest, onChanged);
+  const { error, notice, busy, send, similar } = useRegistrySend(apiRequest, onChanged);
   const [adding, setAdding] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [search, setSearch] = useState("");
@@ -68,6 +69,7 @@ function CustomersPanel({ apiRequest, canEdit, canPlan, customers, machines, job
 
   return (
     <>
+      <SimilarCustomer question={similar} />
       {error && <p className="job-error">{error}</p>}
       {notice && (
         <p className="job-success" role="status">
@@ -80,7 +82,7 @@ function CustomersPanel({ apiRequest, canEdit, canPlan, customers, machines, job
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Sök namn, kundnummer, telefon, adress eller org.nr"
+          placeholder="Sök namn, nummer eller ort"
           aria-label="Sök kund"
         />
         {canEdit && !adding && (

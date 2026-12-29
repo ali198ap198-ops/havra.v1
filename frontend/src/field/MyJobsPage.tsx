@@ -108,6 +108,7 @@ function MyJobsPage({ apiRequest, currentUser, openJobId: selected, onOpenJob: o
         jobId={selected}
         parts={parts}
         locations={locations}
+        customers={customers}
         autoStartAmong={autoStart && !loading ? jobs : undefined}
         onOpenJob={open}
         onBack={() => open(null)}
@@ -196,7 +197,7 @@ function MyJobsPage({ apiRequest, currentUser, openJobId: selected, onOpenJob: o
         type="search"
         value={search}
         onChange={(event) => setSearch(event.target.value)}
-        placeholder="Sök maskin, modell, kund eller ordernummer"
+        placeholder="Sök maskin, kund eller order"
         aria-label="Sök bland jobben"
       />
       {loading ? (

@@ -101,6 +101,7 @@ test('kontoret: kampanj med ett tryck, och fakturan väntar tills allt har kommi
   // What came in after the approval would need a new one: approve last.
   await page.getByRole('button', { name: 'Godkänn för fakturering' }).click()
   await invoice.click()
+  await page.getByRole('button', { name: 'Ja, markera fakturerad' }).click()
   await expect(page.getByText('Markerad som fakturerad. Underlaget är låst.')).toBeVisible()
   await context.close()
 })

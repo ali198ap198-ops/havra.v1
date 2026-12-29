@@ -7,6 +7,7 @@ import { workshopErrorMessage } from "../shared/messages";
 import type { ApiRequest, StockLocation, WorkshopUser } from "../shared/types";
 import { can } from "../shared/roles";
 import JobView from "../field/JobView";
+import CustomerPicker from "../shared/CustomerPicker";
 import MachinePicker from "../shared/MachinePicker";
 import { jobFields, matchesSearch } from "../shared/search";
 import AttendancePanel from "./AttendancePanel";
@@ -20,7 +21,7 @@ import { activeMachines } from "./registryLogic";
 import { PRIORITIES, PRIORITY_LABELS, flagsPriority, campaignText, campaignsFor, formatHours, officeGroups, plannedText, waitsFor } from "../shared/jobLogic";
 import { todayIso } from "../shared/lots";
 import type { Campaign, Customer, Job, Machine, Person, Priority, StockPart } from "../shared/jobTypes";
-import { personName } from "../shared/utils";
+import { buildUserDirectory, personName } from "../shared/utils";
 import BriefingPanel from "../ai/BriefingPanel";
 import Suggestions from "../ai/Suggestions";
 import { hasAssistant } from "../ai/assistant";
@@ -49,6 +50,8 @@ function useOfficeData() {
     parts: useApiQuery<StockPart[]>("/workshop/parts"),
     technicians: useApiQuery<Person[]>("/workshop/technicians"),
     locations: useApiQuery<StockLocation[]>("/workshop/locations"),
+    // Everyone, also those who no longer can sign in: whose job it is.
+    users: useApiQuery<Person[]>("/workshop/users"),
   };
   const all = Object.values(queries);
   return {
@@ -58,6 +61,7 @@ function useOfficeData() {
     parts: queries.parts.data ?? NONE,
     technicians: queries.technicians.data ?? NONE,
     locations: queries.locations.data ?? NONE,
+    users: queries.users.data ?? NONE,
     loading: all.some((query) => query.loading),
     error: all.find((query) => query.error !== null)?.error ?? null,
     reload: () => all.forEach((query) => query.reload()),
@@ -70,7 +74,7 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
   const plansJobs = can(currentUser.role, "manage_work_orders");
   const managesRegistry = can(currentUser.role, "manage_registry");
   const integrates = can(currentUser.role, "manage_integrations");
-  const { jobs, machines, customers, parts, technicians, locations, loading, error: loadError, reload } = useOfficeData();
+  const { jobs, machines, customers, parts, technicians, locations, users, loading, error: loadError, reload } = useOfficeData();
   const error = loadError !== null ? workshopErrorMessage(loadError, LOAD_ERROR) : "";
   const navigate = useNavigate();
   const params = useParams();
@@ -88,7 +92,7 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
 
   const machineById = useMemo(() => new Map(machines.map((m) => [m.id, m])), [machines]);
   const customerById = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
-  const personById = useMemo(() => new Map(technicians.map((p) => [p.id, p])), [technicians]);
+  const directory = useMemo(() => buildUserDirectory(users), [users]);
 
   if (selected) {
     return (
@@ -126,7 +130,6 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
 
   const row = (job: Job) => {
     const { machine, customer } = describe(job);
-    const person = job.assigned_to ? personById.get(job.assigned_to) : undefined;
     const planned = plannedText(job, today);
     return (
       <li key={job.id}>
@@ -145,7 +148,7 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
               {flagsPriority(job.priority) && (
                 <span className={`priority-pill ${job.priority}`}>{PRIORITY_LABELS[job.priority]}</span>
               )}{" "}
-              {person ? personName(person.email) : job.assigned_to ? "Tilldelad" : "Ej tilldelad"}
+              {job.assigned_to ? (directory.get(job.assigned_to) ?? "Okänd användare") : "Ej tilldelad"}
               {planned && <span className={planned.late ? "job-late" : undefined}> · {planned.text.toLowerCase()}</span>}
               {job.billed_hours ? ` · ${formatHours(job.billed_hours)}` : ""}
               {waitsFor(job) && <span className="job-late"> · väntar på {waitsFor(job)}</span>}
@@ -216,7 +219,7 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Sök kund, maskin, modell, reg.nr eller ordernummer"
+            placeholder="Sök kund, maskin eller order"
             aria-label="Sök arbetsorder"
           />
           {section(
@@ -251,6 +254,7 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
           initialMachine={newJobMachine}
           apiRequest={apiRequest}
           machines={activeMachines(machines, customers, null)}
+          customers={customers}
           customerById={customerById}
           technicians={technicians}
           onCreated={(job) =>
@@ -270,6 +274,7 @@ function OfficePage({ apiRequest, currentUser, view }: Props) {
           machines={machines}
           customers={customers}
           technicians={technicians}
+          directory={directory}
         />
       ) : view === "machines" ? (
         <MachinesPanel
@@ -302,6 +307,7 @@ function NewJobForm({
   initialMachine,
   apiRequest,
   machines,
+  customers,
   customerById,
   technicians,
   onCreated,
@@ -310,11 +316,14 @@ function NewJobForm({
   apiRequest: ApiRequest;
   // Machines that can get a new order, sorted.
   machines: Machine[];
+  customers: Customer[];
   customerById: Map<string, Customer>;
   technicians: Person[];
   onCreated: (job: Job) => void | Promise<void>;
 }) {
   const [machineId, setMachineId] = useState(initialMachine);
+  // Only for an order without a machine; a machine brings its owner.
+  const [customerId, setCustomerId] = useState("");
   const [description, setDescription] = useState("");
   const [assignee, setAssignee] = useState("");
   const [priority, setPriority] = useState<Priority>("normal");
@@ -329,6 +338,10 @@ function NewJobForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (!machineId && !customerId && !description.trim()) {
+      setError("Välj en maskin eller en kund, eller skriv vad som ska göras.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -336,6 +349,7 @@ function NewJobForm({
         method: "POST",
         body: JSON.stringify({
           machine_id: machineId || null,
+          customer_id: machineId ? null : customerId || null,
           description: description.trim() || null,
           assigned_to: assignee || null,
           priority,
@@ -355,11 +369,18 @@ function NewJobForm({
   return (
     <form className="job-card job-form" onSubmit={submit}>
       <h2>Ny arbetsorder</h2>
-      <p className="job-note">Ordernumret sätts automatiskt. Kund och adress följer med maskinen.</p>
+      <p className="job-note">Ordernumret sätts automatiskt. Kund och adress följer med maskinen. Finns ingen maskin väljer du kunden.</p>
       <div className="job-field">
         <span>Maskin</span>
         <MachinePicker machines={machines} customerById={customerById} value={machineId} onChange={setMachineId} />
       </div>
+      {!machineId && (
+        <div className="job-field">
+          <span>Kund</span>
+          <CustomerPicker customers={customers} value={customerId} onChange={setCustomerId} />
+          {!customerId && <p className="job-note">Utan kund går ordern att göra men inte att fakturera. Du kan välja kunden senare.</p>}
+        </div>
+      )}
       {customer && (
         <p className="job-note">
           {customer.name}

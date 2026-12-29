@@ -1257,3 +1257,66 @@ a.job-list-item {
 .review-log p {
   white-space: pre-line;
 }
+
+/* Before an order is marked as invoiced, and when an invoice was wrong
+   (BillingPanel). */
+.invoice-confirm,
+.invoice-correct {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-soft);
+}
+
+.job-page > .invoice-confirm,
+.customer-page > .invoice-confirm {
+  margin: 0 0 var(--space-3);
+}
+
+.invoice-confirm p {
+  margin: 0;
+}
+
+.invoice-sent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.invoice-history {
+  margin-top: var(--space-3);
+}
+
+.invoice-history ul {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.invoice-history li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.invoice-history p {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.text-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

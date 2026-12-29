@@ -8,7 +8,7 @@ import { PRIORITY_LABELS, flagsPriority, isClosed, STAGE_LABELS, jobStage } from
 import { addDays, todayIso } from "../shared/lots";
 import { breaksText, currentDay, daySpan, daysPath, statusNow, type AttendanceList } from "../shared/attendance";
 import "../shared/attendance.css";
-import { personName } from "../shared/utils";
+import { personName, type UserDirectory } from "../shared/utils";
 import type { UserRole } from "../shared/roles";
 import type { ApiRequest } from "../shared/types";
 import type { Customer, Job, Machine, Person } from "../shared/jobTypes";
@@ -34,6 +34,8 @@ type Props = {
   machines: Machine[];
   customers: Customer[];
   technicians: Person[];
+  // Everyone, also those who no longer can sign in.
+  directory: UserDirectory;
 };
 
 type EmailStatus = { enabled: boolean; mode: "smtp" | "log" | "off" };
@@ -45,7 +47,7 @@ type Target = { person: string; day: string | null };
 // The technicians' week: one row per technician, one column per day. Drag
 // a job to a cell, or tap it and choose technician and day. Each day can
 // be mailed to the technicians as job sheets.
-function SchedulePanel({ apiRequest, role, canPlan, jobs, machines, customers, technicians }: Props) {
+function SchedulePanel({ apiRequest, role, canPlan, jobs, machines, customers, technicians, directory }: Props) {
   const today = todayIso();
   const [start, setStart] = useState(() => startWeek(today));
   const [weekend, setWeekend] = useState(false);
@@ -81,7 +83,7 @@ function SchedulePanel({ apiRequest, role, canPlan, jobs, machines, customers, t
   const selectedJob = selected ? jobs.find((job) => job.id === selected) ?? null : null;
   const nameOf = (id: string) => {
     const person = technicians.find((each) => each.id === id);
-    return person ? personName(person.email) : "Annan användare";
+    return person ? personName(person.email) : (directory.get(id) ?? "Okänd användare");
   };
   const rows: { id: string; name: string }[] = [
     ...technicians.map((person) => ({ id: person.id, name: personName(person.email) })),

@@ -90,7 +90,9 @@ test('kontoret justerar underlaget, laddar ner det och markerar ordern fakturera
   const pdf = await readFile((await download.path())!)
   expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-')
 
+  // One press is not enough: what and to whom is confirmed first.
   await page.getByRole('button', { name: 'Markera fakturerad' }).click()
+  await page.getByRole('button', { name: 'Ja, markera fakturerad' }).click()
   await expect(page.getByText('Markerad som fakturerad. Underlaget är låst.')).toBeVisible()
 
   const order = await orderByNumber('1001')

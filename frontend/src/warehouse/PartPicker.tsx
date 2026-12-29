@@ -103,7 +103,7 @@ function PartPicker({
             if (match) choose(match.part);
           }
         }}
-        placeholder="Sök artikelnummer, alias eller namn"
+        placeholder="Sök artikel eller nummer"
         aria-label="Sök artikel"
         disabled={disabled}
       />

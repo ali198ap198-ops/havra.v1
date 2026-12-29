@@ -313,7 +313,7 @@ function PartsTab({
             className="panel-select workshop-search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Sök artikel, alias, batch- eller serienummer"
+            placeholder="Sök artikel eller nummer"
             aria-label="Sök artiklar"
           />
           {canManage && !creating && (

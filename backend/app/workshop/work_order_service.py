@@ -296,6 +296,11 @@ def _stop_clock(db: Session, work_order: WorkOrderDB, at: datetime) -> None:
         db.flush()
 
 
+def _email(db: Session, user_id: uuid.UUID) -> str | None:
+    """Who, for the log's reader."""
+    return db.scalar(select(UserDB.email).where(UserDB.id == user_id))
+
+
 def _stop_clock_of_others(db: Session, work_order: WorkOrderDB, actor_id: uuid.UUID) -> None:
     """The order was given to someone else: a clock running for a person who
     may no longer work on it stops now, since they cannot stop it
@@ -312,7 +317,7 @@ def _stop_clock_of_others(db: Session, work_order: WorkOrderDB, actor_id: uuid.U
     if work_order.status == "in_progress":
         work_order.status = "paused"
     _audit(db, work_order, AuditAction.WORK_ORDER_CLOCK_STOPPED, actor_id,
-           {"of_user_id": str(owner), "at": stopped.isoformat()})
+           {"of_user_id": str(owner), "of_email": _email(db, owner), "at": stopped.isoformat()})
 
 
 def release_person(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, actor_id: uuid.UUID | None) -> int:
@@ -331,7 +336,8 @@ def release_person(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, actor_
         order.assigned_to = None
         record(db, AuditAction.WORK_ORDER_RELEASED, tenant_id=tenant_id, actor_id=actor_id,
                entity_type="work_order", entity_id=order.id,
-               details={"order_number": order.order_number, "of_user_id": str(user_id)})
+               details={"order_number": order.order_number, "of_user_id": str(user_id),
+                        "of_email": _email(db, user_id)})
     return len(orders)
 
 
