@@ -591,9 +591,16 @@
 
 /* Feedback: the dialog (src/feedback/FeedbackDialog.tsx) and the
    administrators' list (src/admin/FeedbackPage.tsx). */
-/* The label gives way when a number is shown beside it, never the icon. */
+/* When a number is shown beside the label, the label takes two lines, so
+   that neither the icon nor the number is squeezed or cut off. */
 .nav-item > svg {
   flex-shrink: 0;
+}
+
+.nav-item:has(.nav-badge) > span:not(.nav-badge) {
+  min-width: 0;
+  line-height: 1.2;
+  white-space: normal;
 }
 
 .nav-badge {

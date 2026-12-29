@@ -311,3 +311,54 @@ test('ett jobb utan tid debiterar ingen tid, och kontoret får frågan', async (
   await expect(office.page.getByRole('button', { name: 'Godkänn för fakturering' })).toBeDisabled()
   await office.context.close()
 })
+
+test('siffran i menyn och avstämningen får plats på skärmen', async ({ browser }) => {
+  const technician = await signIn(browser, 'sara@demo.se', PHONE)
+  // As many problems as it takes for two digits.
+  const sent = await technician.page.evaluate(async (password) => {
+    const login = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'sara@demo.se', password }),
+    })
+    const { access_token: token } = (await login.json()) as { access_token: string }
+    const answers: number[] = []
+    for (let index = 0; index < 10; index++) {
+      const form = new FormData()
+      form.append('kind', 'problem')
+      form.append('message', `Provproblem ${index}`)
+      form.append('page', '/jobb')
+      const headers = { Authorization: `Bearer ${token}`, 'Idempotency-Key': crypto.randomUUID() }
+      answers.push((await fetch('/api/feedback', { method: 'POST', headers, body: form })).status)
+    }
+    return answers
+  }, DEMO_PASSWORD)
+  expect(new Set(sent)).toEqual(new Set([201]))
+  await technician.context.close()
+  const parts = await apiGet<{ id: string; article_number: string }[]>('admin@demo.se', '/workshop/parts')
+  const counted = parts.find((part) => part.article_number === '10-4410')!.id
+  expect([201, 409]).toContain(
+    await apiWrite('lager@demo.se', 'POST', '/workshop/reconciliations', { part_id: counted, actual_quantity: 1 }),
+  )
+
+  for (const device of [DESKTOP, PHONE]) {
+    const { context, page } = await signIn(browser, 'admin@demo.se', device)
+    if (device === PHONE) await page.getByRole('button', { name: 'Visa menyn' }).click()
+    const item = page.locator('a.nav-item', { hasText: 'Rapporterade problem' })
+    await expect(item.locator('.nav-badge')).toHaveText(/^\d\d+$/)
+    await expect
+      .poll(() =>
+        item.evaluate((link) => {
+          const edge = link.closest('.sidebar')!.getBoundingClientRect().right
+          const icon = link.querySelector('svg')!.getBoundingClientRect()
+          return icon.width >= 16 && link.querySelector('.nav-badge')!.getBoundingClientRect().right <= edge
+        }),
+      )
+      .toBe(true)
+    await page.goto('/lager/avstamning')
+    await expect(page.getByRole('heading', { name: 'Registrera lageravstämning' })).toBeVisible()
+    const width = device.viewport.width
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await context.close()
+  }
+})
