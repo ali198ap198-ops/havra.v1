@@ -25,6 +25,8 @@ import JobWaits from "./JobWaits";
 import JobReview from "./JobReview";
 import SubmitJob from "./SubmitJob";
 import { textDrafts, type DraftState } from "./workText";
+import MaterialTrace from "./MaterialTrace";
+import { takenFromText } from "../shared/materialTrace";
 import MachineHistory from "./MachineHistory";
 import type { AdjustSession } from "./SessionEditor";
 import PartAdder from "./PartAdder";
@@ -181,6 +183,7 @@ function JobView({
   });
   const projected = serverDetail ? projectJob(serverDetail, queued, parts, currentUser.id) : null;
   const detail = projected?.detail ?? null;
+  const events = detail?.material_events ?? [];
 
   // The office plans and closes jobs; people in the field work them.
   const isOffice = can(currentUser.role, "manage_work_orders");
@@ -776,6 +779,7 @@ function JobView({
             <JobCampaign
               job={job}
               campaign={detail.campaign ?? null}
+              basis={detail.basis}
               busy={busy}
               onSet={(campaign: Campaign | null) =>
                 void act(
@@ -916,8 +920,15 @@ function JobView({
                     {projected.pendingParts.has(line.part_id) && <span className="pending-tag">Väntar på täckning</span>}
                     <small>
                       {line.article_number}
-                      {line.location ? ` · hylla ${line.location}` : ""}
                       {line.unit_price !== null ? ` · ${formatMoney(line.unit_price)}/${line.unit}` : ""}
+                    </small>
+                    <small className="line-places">
+                      {[
+                        takenFromText(events, line.part_id) && `Uttaget från ${takenFromText(events, line.part_id)}`,
+                        line.location && `ordinarie plats ${line.location}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </small>
                     {line.lots && line.lots.length > 0 && (
                       <small className="line-lots">
@@ -955,6 +966,7 @@ function JobView({
               ))}
             </ul>
           )}
+          <MaterialTrace events={events} lines={detail.lines} parts={parts} currentUser={currentUser} directory={directory} />
         </section>
       </div>
 

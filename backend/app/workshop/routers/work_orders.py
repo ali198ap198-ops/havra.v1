@@ -19,7 +19,7 @@ from app.workshop.dependencies import (
 from app.workshop.field_service import field_service
 from app.workshop.foresight import service_kit
 from app.workshop.price_access import WorkshopRoute
-from app.workshop.work_order_service import billing_check, work_order_service
+from app.workshop.work_order_service import billing_check, price_history, work_order_service
 
 
 router = APIRouter(prefix="/work-orders", route_class=WorkshopRoute)
@@ -35,7 +35,8 @@ def create_work_order(
     db: Session = Depends(get_db),
     actor: WorkshopActor = Depends(work_order_manager),
 ):
-    return work_order_service.create_work_order(db=db, tenant_id=actor.tenant_id, data=data)
+    return work_order_service.create_work_order(
+        db=db, tenant_id=actor.tenant_id, data=data, user_id=actor.user_id)
 
 
 @router.get("", response_model=list[schemas.WorkOrderResponse])
@@ -122,6 +123,17 @@ def get_billing_check(
     hours without material, rows at 0 kr, low margin, hours under the clock.
     Internal: never on a customer document."""
     return {"warnings": billing_check(db, actor.tenant_id, work_order_id)}
+
+
+@router.get("/{work_order_id}/price-history", response_model=list[schemas.PriceChange])
+def get_price_history(
+    work_order_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(invoicer),
+):
+    """Who changed the order's discount, prices or billed hours, from what
+    to what, newest first."""
+    return price_history(db, actor.tenant_id, work_order_id)
 
 
 @router.get("/{work_order_id}/invoice-basis.pdf", response_class=Response)

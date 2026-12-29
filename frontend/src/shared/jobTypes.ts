@@ -197,6 +197,7 @@ export type JobLine = {
   part_id: string;
   article_number: string;
   name: string;
+  // The article's ordinary shelf; see MaterialEvent for where it was taken.
   location: string | null;
   unit: string;
   quantity: number;
@@ -209,6 +210,35 @@ export type JobLine = {
   amount: string | null;
   // Batches and serial numbers on the order, net of returns.
   lots?: DocumentLot[];
+};
+
+// One withdrawal to the order or return from it, as the stock ledger has it
+// (backend app/workshop/material_trace.py).
+export type MaterialEvent = {
+  id: string;
+  kind: "withdrawal" | "return";
+  part_id: string;
+  quantity: number;
+  // Null for material booked before places were kept.
+  location_id: string | null;
+  location_code: string | null;
+  location_name: string | null;
+  is_vehicle: boolean;
+  user_id: string;
+  created_at: string;
+  lots: DocumentLot[];
+  // How much more than the place showed was taken.
+  shortfall: number;
+};
+
+// A change of an order's discount, price or hours (the audit log's row).
+export type PriceChange = {
+  id: string;
+  created_at: string;
+  actor_id: string | null;
+  actor_email: string | null;
+  action: string;
+  details: Record<string, unknown>;
 };
 
 export type WorkSession = {
@@ -287,6 +317,8 @@ export type JobDetail = {
   machine: Machine | null;
   machine_history: MachineHistoryEntry[];
   lines: JobLine[];
+  // Missing in a job a phone saved before this was added.
+  material_events?: MaterialEvent[];
   sessions: WorkSession[];
   charges: JobCharge[];
   photos: JobPhoto[];
@@ -340,7 +372,13 @@ export type InvoiceBasisLine = {
   unit: string;
   // Null for a travel row without a price.
   unit_price: string | null;
+  // At the ordinary price, and what the discount takes off. Missing in a
+  // job a phone saved before this was added.
+  gross_amount?: string | null;
   discount_percent: string;
+  discount_amount?: string | null;
+  // Who gave it; the campaign and the customer's own are never added.
+  discount_source?: "campaign" | "customer" | null;
   amount: string | null;
   price_adjusted: boolean;
 };
@@ -372,6 +410,8 @@ export type InvoiceBasis = {
   parts_discount_percent: string;
   labor_discount_percent?: string;
   vat_percent: string;
+  gross_amount?: string;
+  discount_amount?: string;
   net_amount: string;
   vat_amount: string;
   total_amount: string;

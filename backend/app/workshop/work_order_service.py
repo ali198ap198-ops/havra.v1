@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.audit.service import AuditAction, record
+from app.audit.service import AuditAction, list_entries, record
 from app.core.config import settings
 from app.security.models import UserDB
 from app.security.permissions import ASSIGNABLE_ROLES, Permission, has_permission
@@ -38,7 +38,9 @@ from app.workshop.common import (
 )
 from app.workshop import approval, backorders, billing
 from app.workshop.campaigns_service import campaign_for
+from app.workshop.material_trace import material_events
 from app.workshop.models import (
+    CampaignDB,
     CustomerDB,
     IntegrationRunOrderDB,
     MachineDB,
@@ -440,6 +442,36 @@ def _audit(db: Session, work_order: WorkOrderDB, action: AuditAction,
            details={"order_number": work_order.order_number, **details})
 
 
+def _audit_campaign(db: Session, work_order: WorkOrderDB, user_id: uuid.UUID | None,
+                    before: CampaignDB | None, after: CampaignDB | None) -> None:
+    details = {"from": before.name if before else None, "to": after.name if after else None}
+    for key, campaign in (("from_percent", before), ("to_percent", after)):
+        if campaign is not None:
+            details[key] = f"{campaign.percent:.2f}"
+    _audit(db, work_order, AuditAction.WORK_ORDER_CAMPAIGN_CHANGED, user_id, details)
+
+
+# What changes the price of an order, for its history.
+PRICE_ACTIONS = tuple(action.value for action in (
+    AuditAction.WORK_ORDER_CAMPAIGN_CHANGED, AuditAction.WORK_ORDER_RATE_ADJUSTED,
+    AuditAction.WORK_ORDER_PRICE_ADJUSTED, AuditAction.WORK_ORDER_CHARGE_ADJUSTED,
+    AuditAction.WORK_ORDER_CHARGE_REMOVED, AuditAction.WORK_ORDER_HOURS_ADJUSTED,
+))
+
+
+def price_history(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -> list[dict]:
+    """Who changed the order's discount, prices and hours, and from what,
+    newest first. Read from the audit log, for whoever invoices."""
+    get_work_order(db, tenant_id, work_order_id)
+    return [
+        {"id": entry.id, "created_at": entry.created_at, "actor_id": entry.actor_id, "actor_email": email,
+         "action": entry.action, "details": entry.details}
+        for entry, email in list_entries(db, tenant_id=tenant_id, all_tenants=False, limit=100,
+                                         actions=list(PRICE_ACTIONS), entity_type="work_order",
+                                         entity_id=work_order_id)
+    ]
+
+
 def _review(db: Session, work_order: WorkOrderDB, kind: str, user_id: uuid.UUID, comment: str | None = None) -> None:
     db.add(WorkOrderReviewDB(tenant_id=work_order.tenant_id, work_order_id=work_order.id, kind=kind,
                              comment=comment, user_id=user_id))
@@ -485,7 +517,7 @@ class WorkOrderService:
         ).all()
 
     @staticmethod
-    def create_work_order(db: Session, tenant_id: uuid.UUID, data) -> WorkOrderDB:
+    def create_work_order(db: Session, tenant_id: uuid.UUID, data, user_id: uuid.UUID | None = None) -> WorkOrderDB:
         """A new order for a machine, or for a customer without one (loose
         parts). An order that says nothing at all is refused."""
         description = (data.description or "").strip() or None
@@ -517,7 +549,11 @@ class WorkOrderService:
             customer_reference=_reference(data.customer_reference),
         )
         if data.campaign_id is not None:
-            work_order.campaign_id = campaign_for(db, tenant_id, data.campaign_id, work_order).id
+            campaign = campaign_for(db, tenant_id, data.campaign_id, work_order)
+            work_order.campaign_id = campaign.id
+            # The log names the order by its id.
+            work_order.id = uuid.uuid4()
+            _audit_campaign(db, work_order, user_id, None, campaign)
         db.add(work_order)
         # The pre-check above gives a friendly error in the common case;
         # the unique constraint is the real guard against concurrent inserts.
@@ -582,8 +618,7 @@ class WorkOrderService:
                 before = billing.order_campaign(db, tenant_id, work_order)
                 after = (campaign_for(db, tenant_id, data.campaign_id, work_order)
                          if data.campaign_id is not None else None)
-                _audit(db, work_order, AuditAction.WORK_ORDER_CAMPAIGN_CHANGED, user_id,
-                       {"from": before.name if before else None, "to": after.name if after else None})
+                _audit_campaign(db, work_order, user_id, before, after)
                 work_order.campaign_id = data.campaign_id
             if "hourly_rate" in fields and data.hourly_rate != work_order.hourly_rate:
                 _audit(db, work_order, AuditAction.WORK_ORDER_RATE_ADJUSTED, user_id,
@@ -1094,6 +1129,7 @@ class WorkOrderService:
             "machine": machine,
             "machine_history": history,
             "lines": priced["lines"],
+            "material_events": material_events(db, tenant_id, work_order.id),
             "sessions": sessions,
             "charges": priced["charges"],
             "photos": photos,
@@ -1224,8 +1260,8 @@ def _priced_order(db: Session, tenant_id: uuid.UUID, work_order: WorkOrderDB) ->
             prices=prices, hours=hours, hourly_rate=rate, rate_source=source, customer=customer,
             charges=charges, lines=lines, campaign=campaign,
         )
-    return {"machine": machine, "customer": customer, "lines": lines, "charges": charges, "basis": basis,
-            "campaign": campaign}
+    return {"machine": machine, "customer": customer, "lines": lines, "charges": charges,
+            "basis": billing.with_discounts(basis, campaign), "campaign": campaign}
 
 
 work_order_service = WorkOrderService()

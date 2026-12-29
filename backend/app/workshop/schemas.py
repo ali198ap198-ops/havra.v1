@@ -805,6 +805,8 @@ class WorkOrderLine(BaseModel):
     part_id: uuid.UUID
     article_number: str
     name: str
+    # The article's ordinary shelf. Where it was taken from is in
+    # WorkOrderDetail.material_events.
     location: str | None
     unit: str
     quantity: QuantityOut
@@ -816,6 +818,35 @@ class WorkOrderLine(BaseModel):
     amount: Decimal
     # Batches and serial numbers on the order, net of returns.
     lots: list[DocumentLot] = []
+
+
+class MaterialEvent(BaseModel):
+    """One withdrawal to the order or return from it, as it was booked."""
+
+    id: uuid.UUID
+    kind: Literal["withdrawal", "return"]
+    part_id: uuid.UUID
+    quantity: QuantityOut
+    location_id: uuid.UUID | None
+    location_code: str | None
+    location_name: str | None
+    is_vehicle: bool
+    user_id: uuid.UUID
+    created_at: datetime
+    lots: list[DocumentLot] = []
+    # How much more than the place showed was taken.
+    shortfall: QuantityOut
+
+
+class PriceChange(BaseModel):
+    """One change of an order's discount, price or hours (the audit log)."""
+
+    id: uuid.UUID
+    created_at: datetime
+    actor_id: uuid.UUID | None
+    actor_email: str | None
+    action: str
+    details: dict
 
 
 class MachineHistoryPart(BaseModel):
@@ -853,7 +884,13 @@ class InvoiceBasisLine(BaseModel):
     unit: str
     # None for a travel row without a price.
     unit_price: Decimal | None
+    # At the ordinary price; amount is what is left after the discount.
+    gross_amount: Decimal | None
     discount_percent: Decimal
+    discount_amount: Decimal | None
+    # Who gave the discount: the order's campaign or the customer's terms.
+    # Never both.
+    discount_source: Literal["campaign", "customer"] | None
     amount: Decimal | None
     # The office set this line's price on the order.
     price_adjusted: bool
@@ -903,6 +940,9 @@ class InvoiceBasis(BaseModel):
     parts_discount_percent: Decimal
     labor_discount_percent: Decimal = Decimal("0")
     vat_percent: Decimal
+    # The rows at ordinary prices, and what the discounts take off.
+    gross_amount: Decimal
+    discount_amount: Decimal
     net_amount: Decimal
     vat_amount: Decimal
     total_amount: Decimal
@@ -920,6 +960,7 @@ class WorkOrderDetail(BaseModel):
     machine: MachineResponse | None
     machine_history: list[MachineHistoryEntry]
     lines: list[WorkOrderLine]
+    material_events: list[MaterialEvent] = []
     sessions: list[WorkSessionResponse]
     charges: list[WorkOrderChargeResponse]
     photos: list[WorkOrderPhotoResponse]

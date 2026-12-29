@@ -1,3 +1,4 @@
+import { statusText } from "../shared/statusText";
 import { useState, type FormEvent } from "react";
 import type {
   Part,
@@ -138,7 +139,7 @@ function WorkOrdersTab({
                         <strong>{order.order_number}</strong>
                       </td>
                       <td>{order.description || "–"}</td>
-                      <td>{order.status === "open" ? "Öppen" : order.status}</td>
+                      <td>{statusText("work_order", order.status)}</td>
                       <td>{formatDateTime(order.created_at)}</td>
                       <td>
                         <div className="row-actions">

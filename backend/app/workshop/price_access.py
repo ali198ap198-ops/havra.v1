@@ -28,7 +28,7 @@ MONEY_FIELDS = frozenset({
     "hourly_rate", "travel_rate", "callout_fee", "mileage_rate", "parts_markup_percent",
     "parts_discount_percent", "labor_discount_percent", "discount_percent", "percent", "vat_percent",
     "labor_amount", "parts_amount", "charges_amount", "net_amount", "vat_amount", "total_amount",
-    "expected_amount", "basis",
+    "gross_amount", "discount_amount", "expected_amount", "basis",
 })
 
 
