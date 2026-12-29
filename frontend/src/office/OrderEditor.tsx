@@ -62,7 +62,7 @@ function OrderEditor({ job, machines, customers, busy, onSave }: Props) {
             value={reference}
             maxLength={100}
             onChange={(event) => setReference(event.target.value)}
-            placeholder="Kundens namn, rekvisition eller ordernummer"
+            placeholder="Namn, rekvisition eller ordernr"
           />
         </label>
         {machines && (

@@ -430,8 +430,9 @@ function NewJobForm({
           value={reference}
           maxLength={100}
           onChange={(event) => setReference(event.target.value)}
-          placeholder="Kundens namn, rekvisition eller ordernummer – står på fakturaunderlaget"
+          placeholder="Namn, rekvisition eller ordernr"
         />
+        <span className="job-note">Står på fakturaunderlaget.</span>
       </label>
       {campaigns.map((campaign) => (
         <label key={campaign.id} className="job-check">

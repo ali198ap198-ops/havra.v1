@@ -13,6 +13,7 @@ import type {
 import { formatDateTime, formatDifference, indexById, userLabel } from "../shared/utils";
 import { useUserDirectory } from "../shared/userDirectory";
 import { formatNumber, formatQuantity } from "../shared/quantities";
+import { can } from "../shared/roles";
 import { balanceAt, flaggedLocations, KIND_LABELS, locationLabel } from "../shared/locations";
 import { EXPIRY_WARNING_DAYS, expiryState, todayIso } from "../shared/lots";
 import {
@@ -350,7 +351,8 @@ function OverviewTab({
           )}
         </section>
 
-        <WarehouseReports />
+        {/* The files hold prices; the server refuses them to the others. */}
+        {can(currentUser.role, "view_prices") && <WarehouseReports />}
       </div>
     </div>
   );

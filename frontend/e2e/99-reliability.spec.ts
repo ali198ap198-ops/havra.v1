@@ -89,7 +89,7 @@ test('klockan stoppas när jobbet går till en annan tekniker, och kontoret får
   expect(await apiWrite('sara@demo.se', 'POST', `/workshop/work-orders/${order.id}/start`, {})).toBe(200)
   const { context, page } = await signIn(browser, OFFICE, DESKTOP)
   await page.goto(`/arbetsordrar/${order.id}`)
-  await expect(page.getByRole('button', { name: 'Pausa' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pausa', exact: true })).toBeVisible()
   await page.getByRole('combobox', { name: 'Tekniker' }).selectOption({ label: 'Patrik' })
   await expect(page.getByText('Klockan var igång och stoppades.')).toBeVisible()
   const detail = await orderByNumber(order.order_number)

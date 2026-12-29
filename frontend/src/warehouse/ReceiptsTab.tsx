@@ -301,7 +301,7 @@ function ReceiptsTab({
                   setReference(event.target.value);
                 }}
                 maxLength={MAX_RECEIPT_REFERENCE_LENGTH}
-                placeholder="T.ex. följesedel eller inköpsordernummer"
+                placeholder="T.ex. följesedelsnummer"
                 disabled={saving || !selectedPart}
               />
             </label>

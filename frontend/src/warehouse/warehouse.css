@@ -151,6 +151,12 @@
     grid-template-columns: 1fr;
   }
 
+  .panel-form-grid .panel-select,
+  .workshop-withdrawal-form .panel-select {
+    width: 100%;
+    max-width: none;
+  }
+
   .panel-card {
     padding: 18px;
   }
@@ -500,9 +506,12 @@
 }
 
 /* Reconciliation table: nine columns must fit ~790px at 1280px viewport;
-   below that the table scrolls inside .data-table-wrap. */
-.reconciliation-table {
-  min-width: 760px;
+   below that the table scrolls inside .data-table-wrap. On a phone its
+   rows are cards, which must not be wider than the screen. */
+@media (min-width: 701px) {
+  .reconciliation-table {
+    min-width: 760px;
+  }
 }
 
 .reconciliation-table th,

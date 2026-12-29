@@ -32,7 +32,7 @@ test('teknikern arbetar utan täckning och allt kommer fram en gång', async ({ 
   await page.locator('.job-list-item', { hasText: 'Service 90 000 km' }).click()
 
   // Opening the job starts its clock, without a connection too.
-  await expect(page.getByRole('button', { name: 'Pausa' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pausa', exact: true })).toBeVisible()
 
   await page.getByLabel('Sök artikel').fill('7350012440152')
   await page.getByLabel('Sök artikel').press('Enter')

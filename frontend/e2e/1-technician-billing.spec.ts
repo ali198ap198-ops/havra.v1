@@ -16,7 +16,7 @@ test('teknikern gör jobbet i telefonen och skickar det till kontoret', async ({
   await expect(page.getByText('MK-0877').first()).toBeVisible()
   // Opening an own new job for today starts its clock.
   await expect(page.getByText('Klockan startade när du öppnade ordern.')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Pausa' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pausa', exact: true })).toBeVisible()
 
   // The brake pads by their EAN, as a hand scanner types it.
   await page.getByLabel('Sök artikel').fill('7350012440152')
