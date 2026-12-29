@@ -241,11 +241,12 @@ function WarehousePage({ apiRequest, currentUser, tab, onTab: setTab }: Warehous
   }
 
   async function createPart(payload: PartCreate) {
-    await apiRequest(ENDPOINTS.parts, {
+    const part = (await apiRequest(ENDPOINTS.parts, {
       method: "POST",
       body: JSON.stringify(payload),
-    });
+    })) as Part;
     await refresh("parts");
+    return part;
   }
 
   // Locations. Every change reloads them afterwards, also on failure (a 409

@@ -25,7 +25,6 @@ type PartNumbersPanelProps = {
   currentUser: WorkshopUser;
   canManage: boolean;
   actions: PartNumberActions;
-  onClose: () => void;
 };
 
 type PendingAction =
@@ -42,7 +41,6 @@ function PartNumbersPanel({
   currentUser,
   canManage,
   actions,
-  onClose,
 }: PartNumbersPanelProps) {
   // The history is (re)loaded when the part's number information changes:
   // after this panel's own changes and after the page's "Uppdatera" (both
@@ -92,10 +90,6 @@ function PartNumbersPanel({
 
   // The panel opens above the parts table; bring it into view when it is
   // opened from a row further down.
-  const sectionRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    sectionRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, []);
 
   // The confirmation is shown at the top of the panel, possibly far from
   // the button that asked for it (e.g. "Pensionera" in a long history):
@@ -235,18 +229,8 @@ function PartNumbersPanel({
       normalizeArticleNumber(part.article_number);
 
   return (
-    <section
-      ref={sectionRef}
-      className="part-number-panel"
-      aria-label={`Artikelnummer för ${part.article_number}`}>
-      <div className="workshop-list-heading">
-        <h2>
-          Artikelnummer – {part.article_number} {part.name}
-        </h2>
-        <button type="button" className="button secondary" onClick={onClose}>
-          Stäng
-        </button>
-      </div>
+    <section aria-label={`Artikelnummer för ${part.article_number}`}>
+      <h3>Artikelnummer</h3>
 
       <div className="part-number-summary">
         <span className="part-number-badge primary">
@@ -384,7 +368,7 @@ function PartNumbersPanel({
       )}
 
       <h3 className="part-number-history-heading">
-        Historik{loading && history !== null ? " (uppdateras...)" : ""}
+        Tidigare och nuvarande nummer{loading && history !== null ? " (uppdateras...)" : ""}
       </h3>
       {loadError && (
         <div className="notice error">

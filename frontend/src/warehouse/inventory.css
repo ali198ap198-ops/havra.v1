@@ -701,9 +701,9 @@
 }
 
 @media (max-width: 700px) {
-  /* Inside a count the screen is for counting: "Alla inventeringar" leads
-     back to the tabs. */
-  .workshop-page:has(.count-view) :is(.page-heading, .workshop-tabs) {
+  /* Inside a count or an article the screen is for that: the link at the
+     top leads back to the tabs. */
+  .workshop-page:has(.count-view, .part-card) :is(.page-heading, .workshop-tabs) {
     display: none;
   }
 

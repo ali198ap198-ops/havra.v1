@@ -448,7 +448,7 @@
           "also": ["kolla saldo", "hitta en artikel", "söka artikel", "var ligger varan", "vilken hylla", "hur många finns det av en vara", "artikelkort", "lagersaldo"],
           "steps": [
             "Öppna Lager och ”Artiklar”. Sök på namn, artikelnummer eller streckkod.",
-            "Öppna ”Artikelkort” för att se saldo per plats, vad som är reserverat och vad som är på väg.",
+            "Tryck på artikeln för att se saldo per plats, vad som är reserverat och vad som är på väg.",
             "Eller fråga mig, till exempel om hydraulslang finns eller om någon ska använda den."
           ],
           "page": "/lager/artiklar", "next": ["wrong-stock", "add-part"]
@@ -482,8 +482,8 @@
           "question": "Hur bestämmer jag när en vara ska beställas?",
           "also": ["sätta miniminivå", "ändra miniminivå", "maxnivå", "beställningspunkt", "varför föreslås varan", "varför föreslås inte varan", "sätta minsta antal"],
           "steps": [
-            "Öppna Lager, ”Artiklar” och varans ”Artikelkort”.",
-            "Fyll i miniminivå, maxnivå och leverantör och tryck ”Spara ändringar”.",
+            "Öppna Lager, ”Artiklar”, och tryck på varan.",
+            "Öppna ”Uppgifter och priser”, fyll i miniminivå, maxnivå och leverantör och tryck ”Spara ändringar”.",
             "När saldot är under miniminivån kommer varan med under ”Inköp”, och förslaget fyller upp till maxnivån."
           ],
           "page": "/lager/artiklar", "next": ["purchase", "supplier"]
@@ -504,8 +504,8 @@
           "also": ["ny artikel", "skapa artikel", "lägga till en vara i systemet", "lägga till streckkod", "ändra pris på en artikel", "ändra artikel"],
           "steps": [
             "Öppna Lager, ”Artiklar” och tryck ”Ny artikel”.",
-            "Fyll i artikelnummer, namn, enhet och pris och tryck ”Skapa artikel”.",
-            "Streckkod, bild, inköpspris och miniminivå lägger du till på varans ”Artikelkort”.",
+            "Fyll i artikelnummer, namn, enhet och pris och tryck ”Skapa artikel”. Appen säger till om numret eller streckkoden redan finns.",
+            "Bild, leverantör och fler streckkoder lägger du till på artikelkortet. Tryck på varan i listan.",
             "Har ni många artiklar går det fortare att läsa in dem från en fil."
           ],
           "page": "/lager/artiklar", "next": ["import", "labels", "min-level"]
@@ -563,8 +563,8 @@
           "question": "Hur kasserar jag en trasig eller utgången vara?",
           "also": ["slänga varor", "skriva av", "skadad vara", "gammal olja", "utgånget datum", "kassera"],
           "steps": [
-            "Öppna Lager, ”Artiklar” och varans ”Artikelkort”.",
-            "Öppna ”Kassera”, välj plats, antal och orsak och tryck ”Kassera”.",
+            "Öppna Lager, ”Artiklar”, och tryck på varan.",
+            "Öppna ”Saldo och platser” och ”Kassera”, välj plats, antal och orsak och tryck ”Kassera”.",
             "Saldot ändras när någon annan har godkänt under ”Avstämning”."
           ],
           "page": "/lager/artiklar", "next": ["wrong-stock", "batch"]
@@ -630,7 +630,7 @@
           "question": "Hur skriver jag ut etiketter?",
           "also": ["skriva ut streckkoder", "hylletiketter", "etikett till hylla", "varan har ingen streckkod"],
           "steps": [
-            "Artiklar: öppna Lager, ”Artiklar”, och skriv ut etiketter för de artiklar som visas. En enda skriver du ut från varans ”Artikelkort” med ”Skriv ut etikett”.",
+            "Artiklar: öppna Lager, ”Artiklar”, och skriv ut etiketter för de artiklar som visas. En enda skriver du ut från artikelkortet: tryck på varan, ”Nummer och koder” och ”Skriv ut etikett”.",
             "Hyllor: öppna ”Lagerplatser” och tryck ”Hylletiketter”.",
             "Etiketterna blir en PDF med 24 per A4-ark."
           ],
@@ -652,11 +652,11 @@
           "question": "Var hittar jag lagerrapporter?",
           "also": ["ladda ner lagervärde", "exportera lagret till excel", "rapporter", "lagerhändelser", "svinn på olja", "lista på hela lagret"],
           "steps": [
-            "Öppna Lager och gå till ”Rapporter” längst ned på översikten.",
+            "Öppna Lager och ”Rapporter”.",
             "Där finns lagervärde, lagerhändelser för en period, svinn på olja och artiklar som inte används.",
             "Välj CSV eller Excel för att ladda ner."
           ],
-          "page": "/lager", "next": ["count", "min-level"]
+          "page": "/lager/rapporter", "next": ["count", "min-level"]
         }
       ]
     },
@@ -1031,7 +1031,7 @@
           "steps": [
             "Tillåt kameran när webbläsaren frågar. Har du nekat ändrar du det i webbläsarens inställningar för sidan.",
             "Skriv artikelnumret eller namnet i sökrutan i stället. Det fungerar alltid.",
-            "Hittas inte koden saknas den på artikeln. Lagret lägger till den på varans ”Artikelkort”.",
+            "Hittas inte koden saknas den på artikeln. Lagret lägger till den på artikelkortet, under ”Nummer och koder”.",
             "En handskanner som skriver som ett tangentbord fungerar också."
           ],
           "next": ["add-part", "labels"]

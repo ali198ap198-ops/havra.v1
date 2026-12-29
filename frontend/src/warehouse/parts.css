@@ -1,0 +1,219 @@
+/* The article list, a new article, and the article card. Colours, sizes
+   and radii are the tokens of design/tokens.css. */
+
+.parts-page:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.parts-page .count-chips {
+  margin: 0;
+}
+
+.parts-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.parts-tools .parts-search {
+  flex: 1 1 calc(260px * var(--scale));
+  max-width: none;
+}
+
+.parts-table th > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.parts-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.parts-table .quiet {
+  color: var(--color-text-muted);
+}
+
+.parts-name a {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.parts-name a:hover {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+
+.parts-table tbody tr:hover {
+  background: var(--color-surface-muted);
+}
+
+.parts-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-5);
+}
+
+.part-number-badge.ok {
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
+}
+
+/* ----- What the balances mean ----- */
+
+.stock-terms > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-accent-text);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  list-style: none;
+}
+
+.stock-terms > summary::-webkit-details-marker {
+  display: none;
+}
+
+.stock-terms[open] {
+  flex-basis: 100%;
+}
+
+.stock-terms dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(260px * var(--scale))), 1fr));
+  gap: var(--space-3) var(--space-5);
+  margin: var(--space-2) 0 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  font-size: var(--text-sm);
+}
+
+.stock-terms dt {
+  font-weight: 600;
+}
+
+.stock-terms dd {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+/* ----- A new article ----- */
+
+.new-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.new-part h2 {
+  margin: 0;
+}
+
+.new-part fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.new-part legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-weight: 600;
+}
+
+.new-part > .button {
+  align-self: flex-start;
+}
+
+.new-part .part-picker-hint {
+  margin: 0;
+}
+
+/* ----- The article card ----- */
+
+.part-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  text-align: left;
+}
+
+.part-card > .card > :first-child {
+  margin-top: 0;
+}
+
+.part-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.part-card-title h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+
+.part-card-title h2 > span {
+  color: var(--color-text-soft);
+}
+
+.part-card-title .part-number-badge {
+  margin: 0;
+}
+
+.part-card .part-balances {
+  max-width: 34rem;
+}
+
+/* On a phone a row is a card: what says nothing (0 reserved, the price) is
+   left for the article itself. */
+@media (max-width: 700px) {
+  .parts-table > tbody > tr > td.num {
+    text-align: left;
+  }
+
+  .parts-table > tbody > tr > td.quiet,
+  .parts-table > tbody > tr > td.price {
+    display: none;
+  }
+
+  .parts-table .parts-name .part-row-description {
+    font-weight: 400;
+  }
+
+  .parts-tools > .button,
+  .parts-tools > .download {
+    flex: 1 1 auto;
+  }
+
+  .part-card-stock.count-summary {
+    grid-template-columns: 1fr 1fr;
+  }
+}
