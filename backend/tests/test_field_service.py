@@ -21,7 +21,7 @@ from app.core.config import Settings, settings
 from app.security.permissions import UserRole
 from app.workshop.models import WorkSessionDB
 
-from test_jobs import make_machine, make_order, make_part, shift_clock, shop  # noqa: F401
+from test_jobs import make_customer, make_machine, make_order, make_part, shift_clock, shop  # noqa: F401
 from test_part_register import image_bytes
 from test_workshop import act_as, create_tenant, create_user
 
@@ -341,7 +341,7 @@ def test_only_images_are_accepted(shop, storage):
 
 def test_photos_follow_the_job_rules(shop, storage):
     _, users, as_ = shop
-    order = make_order(as_, assigned_to=users["tech"])
+    order = make_order(as_, assigned_to=users["tech"], customer_id=make_customer(as_)["id"])
     photo = upload_photo(as_, order, image_bytes("JPEG")).json()
 
     assert upload_photo(as_, order, image_bytes("JPEG"), who="tech2").status_code == 403
@@ -353,7 +353,7 @@ def test_photos_follow_the_job_rules(shop, storage):
     done(as_, order, "complete", json={})
     finished = upload_photo(as_, order, image_bytes("JPEG"), kind="finished")
     assert finished.status_code == 201
-    done(as_, order, "approve", who="admin")
+    done(as_, order, "approve", who="admin", json={"confirmed": True})
     done(as_, order, "invoiced", who="admin")
     assert upload_photo(as_, order, image_bytes("JPEG")).status_code == 409
     assert as_("tech").delete(url).status_code == 409

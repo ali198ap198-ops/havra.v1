@@ -46,7 +46,7 @@ def test_a_van_below_its_minimum_is_refilled_up_to_its_maximum(shop):
     # At the minimum is enough; below it fills up.
     assert (rows["Oljefilter"]["stock"], rows["Oljefilter"]["refill"]) == (6, 0)
     assert (rows["Glödlampa"]["stock"], rows["Glödlampa"]["refill"]) == (1, 0)
-    order = as_("office").post("/workshop/work-orders", json={"assigned_to": str(users["tech"])}).json()
+    order = as_("office").post("/workshop/work-orders", json={"description": "Service", "assigned_to": str(users["tech"])}).json()
     as_("tech").post("/workshop/withdrawals", json={
         "part_id": bulbs["id"], "work_order_id": order["id"], "quantity": 1, "location_id": car["id"],
     })
@@ -88,7 +88,7 @@ def test_the_pick_list_shows_what_planned_jobs_still_need(shop):
     order = as_("office").post("/workshop/work-orders", json={
         "assigned_to": str(users["tech"]), "planned_date": "2026-12-14", "description": "Bromsar",
     }).json()
-    other_day = as_("office").post("/workshop/work-orders", json={"planned_date": "2026-12-15"}).json()
+    other_day = as_("office").post("/workshop/work-orders", json={"description": "Service", "planned_date": "2026-12-15"}).json()
 
     response = as_("office").put(f"/workshop/work-orders/{order['id']}/planned-parts", json={"lines": [
         {"part_id": disc["id"], "quantity": 2}, {"part_id": pads["id"], "quantity": 1},
@@ -120,7 +120,7 @@ def test_the_pick_list_shows_what_planned_jobs_still_need(shop):
 def test_planned_parts_are_replaced_and_checked(shop, client):
     _, users, as_ = shop
     part = new_part(as_, stock=3)
-    order = as_("office").post("/workshop/work-orders", json={}).json()
+    order = as_("office").post("/workshop/work-orders", json={"description": "Service"}).json()
     path = f"/workshop/work-orders/{order['id']}/planned-parts"
     assert as_("office").put(path, json={"lines": [{"part_id": part["id"], "quantity": 1.5}]}).status_code == 422
     assert as_("office").put(path, json={"lines": [

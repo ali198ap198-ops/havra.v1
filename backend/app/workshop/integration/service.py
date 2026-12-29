@@ -8,7 +8,8 @@
   creates nothing twice. A trial import checks and counts without saving.
   Empty cells never clear a value.
 - Customers, parts and the invoice bases of invoiced orders are exported.
-  An invoiced order is exported once; a new file for the same orders is
+  An invoice that was exported and then corrected goes as a credit, and the
+  corrected one as a new invoice. Each basis is exported once; a new file for the same orders is
   made only on request (repeat_export).
 - Every import and export is a run in integration_runs, with the file's
   name, size and SHA-256, the counts, every row error and every change.
@@ -26,13 +27,13 @@ from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
 from pydantic import TypeAdapter, ValidationError
-from sqlalchemy import exists, func, select, text
+from sqlalchemy import and_, exists, func, or_, select, text
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.audit.service import AuditAction, record
 from app.core.config import settings
-from app.workshop import billing
+from app.workshop import billing, duplicates
 from app.workshop.common import CONCURRENCY_SQLSTATES, claim_all_codes, conflict, not_found, now, sqlstate
 from app.workshop.integration.adapter import InvoiceRecord, RegisterEntity, adapter_for
 from app.workshop.integration.fields import CUSTOMER_FIELDS, FIELDS, PART_FIELDS, STOCK_FIELDS, Field, by_name
@@ -219,13 +220,17 @@ def run_file(db: Session, tenant_id: uuid.UUID, run_id: uuid.UUID) -> tuple[byte
 
 
 def run_order_numbers(db: Session, tenant_id: uuid.UUID, run_id: uuid.UUID) -> list[str]:
-    return list(db.scalars(
-        select(WorkOrderDB.order_number)
-        .join(IntegrationRunOrderDB, (IntegrationRunOrderDB.work_order_id == WorkOrderDB.id)
-              & (IntegrationRunOrderDB.tenant_id == WorkOrderDB.tenant_id))
-        .where(IntegrationRunOrderDB.run_id == run_id, IntegrationRunOrderDB.tenant_id == tenant_id)
-        .order_by(WorkOrderDB.order_number)
-    ))
+    """The orders of an export; a credit is marked as one."""
+    return [
+        f"{number} (kredit)" if kind == "credit" else number
+        for number, kind in db.execute(
+            select(InvoiceBasisDB.order_number, InvoiceBasisDB.kind)
+            .join(IntegrationRunOrderDB, (IntegrationRunOrderDB.basis_id == InvoiceBasisDB.id)
+                  & (IntegrationRunOrderDB.tenant_id == InvoiceBasisDB.tenant_id))
+            .where(IntegrationRunOrderDB.run_id == run_id, IntegrationRunOrderDB.tenant_id == tenant_id)
+            .order_by(InvoiceBasisDB.order_number, InvoiceBasisDB.version)
+        )
+    ]
 
 
 # -------------------------
@@ -365,6 +370,8 @@ def _save_run(db: Session, run: IntegrationRunDB) -> IntegrationRunDB:
 def _plan_customers(db: Session, tenant_id: uuid.UUID, rows: list[tuple[int, dict]], problems: list[Problem],
                     lock: bool) -> list[dict]:
     """What the import does to each customer, without changing anything."""
+    if lock:
+        duplicates.claim_registry(db, tenant_id)
     query = select(CustomerDB).where(CustomerDB.tenant_id == tenant_id).order_by(CustomerDB.id)
     customers = list(db.scalars(query.with_for_update() if lock else query))
     numbers = [values["customer_number"] for _, values in rows if "customer_number" in values]
@@ -389,9 +396,9 @@ def _plan_customers(db: Session, tenant_id: uuid.UUID, rows: list[tuple[int, dic
         customer = by_number.get(key)
         action = "updated"
         if customer is None:
-            candidates = [item for item in by_name.get(keys[values["name"]], []) if item.id not in linked]
-            if len(candidates) == 1:
-                customer, action = candidates[0], "linked"
+            customer = duplicates.same_customer(values, by_name.get(keys[values["name"]], []), customers, linked)
+            if customer is not None:
+                action = "linked"
                 linked.add(customer.id)
             else:
                 action = "created"
@@ -607,19 +614,28 @@ def _local_date(moment: datetime | None) -> date | None:
     return moment.astimezone(ZoneInfo(settings.WORKSHOP_TIMEZONE)).date() if moment else None
 
 
+def _exported(basis_id):
+    """SQL: whether an export has contained the basis with this id."""
+    return exists().where(IntegrationRunOrderDB.basis_id == basis_id)
+
+
 def _pending(db: Session, tenant_id: uuid.UUID, start: date):
-    exported = exists().where(
-        IntegrationRunOrderDB.tenant_id == tenant_id, IntegrationRunOrderDB.work_order_id == WorkOrderDB.id,
-    )
+    """The bases that have not gone to the ERP: the invoices that stand, and
+    the credits of invoices that did go. One taken back before it was
+    exported never goes, nor does what took it back."""
     return db.execute(
         select(WorkOrderDB, InvoiceBasisDB)
         .join(InvoiceBasisDB, (InvoiceBasisDB.work_order_id == WorkOrderDB.id)
               & (InvoiceBasisDB.tenant_id == WorkOrderDB.tenant_id))
         .where(
-            WorkOrderDB.tenant_id == tenant_id, WorkOrderDB.status == "invoiced",
-            WorkOrderDB.invoiced_at >= _invoiced_from(start), ~exported,
+            WorkOrderDB.tenant_id == tenant_id, ~_exported(InvoiceBasisDB.id),
+            or_(
+                and_(InvoiceBasisDB.kind == "invoice", InvoiceBasisDB.created_at >= _invoiced_from(start),
+                     ~billing.taken_back()),
+                and_(InvoiceBasisDB.kind == "credit", _exported(InvoiceBasisDB.corrects_id)),
+            ),
         )
-        .order_by(WorkOrderDB.invoiced_at, WorkOrderDB.order_number)
+        .order_by(InvoiceBasisDB.created_at, WorkOrderDB.order_number, InvoiceBasisDB.version)
     ).all()
 
 
@@ -652,7 +668,8 @@ def pending_invoices(db: Session, tenant_id: uuid.UUID) -> dict:
         "export_invoices_from": start,
         "orders": [
             {
-                "work_order_id": order.id, "order_number": order.order_number, "invoiced_at": order.invoiced_at,
+                "work_order_id": order.id, "order_number": order.order_number, "invoiced_at": basis.created_at,
+                "basis_id": basis.id, "kind": basis.kind,
                 "customer_name": basis.customer_name,
                 "customer_number": customers[basis.customer_id].customer_number
                 if basis.customer_id in customers else None,
@@ -663,6 +680,11 @@ def pending_invoices(db: Session, tenant_id: uuid.UUID) -> dict:
     }
 
 
+# What the ERP is told a basis is. A credit's quantities and amounts are
+# negative as well, for a format without the field.
+INVOICE_TYPE_TEXT = {"invoice": "Faktura", "credit": "Kredit"}
+
+
 def _invoice(db: Session, order: WorkOrderDB, basis: InvoiceBasisDB, customer: CustomerDB,
              config: IntegrationConfig) -> InvoiceRecord:
     articles = config.invoices
@@ -670,7 +692,8 @@ def _invoice(db: Session, order: WorkOrderDB, basis: InvoiceBasisDB, customer: C
     return InvoiceRecord(
         order={
             "order_number": basis.order_number, "customer_number": customer.customer_number,
-            "invoice_date": _local_date(order.invoiced_at), "completed_date": _local_date(order.completed_at),
+            "invoice_date": _local_date(basis.created_at), "invoice_type": INVOICE_TYPE_TEXT[basis.kind],
+            "completed_date": _local_date(order.completed_at),
             "work_from_date": facts["work_from"], "work_to_date": facts["work_to"],
             "machine_number": facts["machine_number"], "registration_number": facts["registration_number"],
             "order_text": facts["order_text"], "technicians": ", ".join(facts["technicians"]) or None,
@@ -719,15 +742,15 @@ def _export_invoices(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID,
     }
     run.errors = [problem.as_dict() for problem in skipped[:MAX_PROBLEMS_KEPT]]
     run.changes = [
-        {"action": "exported", "key": basis.order_number, "name": basis.customer_name,
+        {"action": "credited" if basis.kind == "credit" else "exported", "key": basis.order_number, "name": basis.customer_name,
          "customer_number": customers[basis.customer_id].customer_number,
          "total_amount": _logged(basis.total_amount)}
         for _, basis in ready
     ]
     _finish_export(db, run, output, "invoices")
     db.flush()
-    for order, _ in ready:
-        db.add(IntegrationRunOrderDB(run_id=run.id, work_order_id=order.id, tenant_id=tenant_id))
+    for order, basis in ready:
+        db.add(IntegrationRunOrderDB(run_id=run.id, basis_id=basis.id, work_order_id=order.id, tenant_id=tenant_id))
     return run
 
 
@@ -761,10 +784,10 @@ def repeat_export(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, run_id:
             select(WorkOrderDB, InvoiceBasisDB)
             .join(InvoiceBasisDB, (InvoiceBasisDB.work_order_id == WorkOrderDB.id)
                   & (InvoiceBasisDB.tenant_id == WorkOrderDB.tenant_id))
-            .join(IntegrationRunOrderDB, (IntegrationRunOrderDB.work_order_id == WorkOrderDB.id)
-                  & (IntegrationRunOrderDB.tenant_id == WorkOrderDB.tenant_id))
+            .join(IntegrationRunOrderDB, (IntegrationRunOrderDB.basis_id == InvoiceBasisDB.id)
+                  & (IntegrationRunOrderDB.tenant_id == InvoiceBasisDB.tenant_id))
             .where(IntegrationRunOrderDB.run_id == earlier.id, IntegrationRunOrderDB.tenant_id == tenant_id)
-            .order_by(WorkOrderDB.invoiced_at, WorkOrderDB.order_number)
+            .order_by(InvoiceBasisDB.created_at, WorkOrderDB.order_number, InvoiceBasisDB.version)
         ).all()
         run = _export_invoices(db, tenant_id, user_id, pending, [], earlier.id)
         db.commit()

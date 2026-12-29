@@ -127,12 +127,14 @@ def get_billing_check(
 @router.get("/{work_order_id}/invoice-basis.pdf", response_class=Response)
 def get_invoice_basis_pdf(
     work_order_id: uuid.UUID,
+    version: int | None = None,
     db: Session = Depends(get_db),
     actor: WorkshopActor = Depends(price_viewer),
 ):
     """The invoice basis with the VAT specification: frozen once invoiced,
-    marked preliminary before that."""
-    pdf, name = documents.invoice_basis(db, actor.tenant_id, work_order_id)
+    marked preliminary before that. `version`: an earlier one of the order,
+    or the credit of one."""
+    pdf, name = documents.invoice_basis(db, actor.tenant_id, work_order_id, version)
     return attachment(pdf, documents.PDF_MEDIA_TYPE, name)
 
 
@@ -169,9 +171,9 @@ def pause_work_order(
     work_order_id: uuid.UUID,
     data: schemas.ClockAction | None = None,
     db: Session = Depends(get_db),
-    actor: WorkshopActor = Depends(job_worker),
+    actor: WorkshopActor = Depends(job_editor),
 ):
-    """Pausa; `at` as for start."""
+    """Pausa; `at` as for start. The office may stop anyone's clock."""
     return work_order_service.pause(
         db, actor.tenant_id, work_order_id, actor.user_id, actor.role, data.at if data else None,
     )
@@ -230,11 +232,27 @@ def return_work_order(
 @router.post("/{work_order_id}/approve", response_model=schemas.WorkOrderResponse)
 def approve_work_order(
     work_order_id: uuid.UUID,
+    data: schemas.WorkOrderApprove | None = None,
     db: Session = Depends(get_db),
     actor: WorkshopActor = Depends(work_order_manager),
 ):
-    """The office has checked the completed order; it may be invoiced."""
-    return work_order_service.approve(db, actor.tenant_id, work_order_id, actor.user_id)
+    """The office has checked the completed order; it may be invoiced, at
+    the prices it has now. 409 when a warning of billing-check must be
+    corrected or confirmed first."""
+    data = data or schemas.WorkOrderApprove()
+    return work_order_service.approve(
+        db, actor.tenant_id, work_order_id, actor.user_id, data.confirmed, data.expected_total,
+    )
+
+
+@router.post("/{work_order_id}/withdraw-approval", response_model=schemas.WorkOrderResponse)
+def withdraw_approval(
+    work_order_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(work_order_manager),
+):
+    """The order is back among those to review, at today's prices."""
+    return work_order_service.withdraw_approval(db, actor.tenant_id, work_order_id, actor.user_id)
 
 
 @router.post("/{work_order_id}/invoiced", response_model=schemas.WorkOrderResponse)
@@ -244,6 +262,21 @@ def mark_work_order_invoiced(
     actor: WorkshopActor = Depends(invoicer),
 ):
     return work_order_service.mark_invoiced(db, actor.tenant_id, work_order_id, actor.user_id)
+
+
+@router.post("/{work_order_id}/correct-invoice", response_model=schemas.WorkOrderResponse)
+def correct_invoice(
+    work_order_id: uuid.UUID,
+    data: schemas.InvoiceCorrection,
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(invoicer),
+):
+    """The invoice was wrong: it is voided, or credited when it was sent,
+    booked or exported, and the order is open for the office again. The
+    invoice and what took it back are both kept."""
+    return work_order_service.correct_invoice(
+        db, actor.tenant_id, work_order_id, actor.user_id, data.reason, data.already_sent,
+    )
 
 
 # -------------------------

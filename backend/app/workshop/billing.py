@@ -29,9 +29,9 @@ from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.audit.service import AuditAction, record
 from app.core.config import settings
@@ -279,6 +279,38 @@ def compute_basis(
     }
 
 
+_BASIS_AMOUNTS = ("hourly_rate", "parts_discount_percent", "labor_discount_percent", "vat_percent", "net_amount",
+                  "vat_amount", "total_amount")
+_LINE_AMOUNTS = ("quantity", "unit_price", "discount_percent", "amount")
+
+
+def basis_to_json(basis: dict) -> dict:
+    """compute_basis's answer as JSON, with the amounts as exact text."""
+    def text(value) -> str | None:
+        return None if value is None else str(value)
+
+    return {
+        **{field: text(basis[field]) for field in _BASIS_AMOUNTS},
+        "rate_source": basis["rate_source"], "unpriced": basis["unpriced"],
+        "lines": [{**line, **{field: text(line[field]) for field in (*_LINE_AMOUNTS, "ref_id")}}
+                  for line in basis["lines"]],
+    }
+
+
+def basis_from_json(stored: dict) -> dict:
+    def number(value: str | None) -> Decimal | None:
+        return None if value is None else Decimal(value)
+
+    return {
+        "frozen": False, "created_at": None, "created_by": None, "billed_to": None,
+        **{field: number(stored[field]) for field in _BASIS_AMOUNTS},
+        "rate_source": stored["rate_source"], "unpriced": stored["unpriced"],
+        "lines": [{**line, **{field: number(line[field]) for field in _LINE_AMOUNTS},
+                   "ref_id": uuid.UUID(line["ref_id"]) if line["ref_id"] else None}
+                  for line in stored["lines"]],
+    }
+
+
 def frozen_basis(basis: InvoiceBasisDB) -> dict:
     """A frozen basis in the same shape as compute_basis."""
     labor = next((line for line in basis.lines if line.kind == "labor"), None)
@@ -322,6 +354,7 @@ def freeze(
         tenant_id=tenant_id,
         work_order_id=work_order.id,
         order_number=work_order.order_number,
+        version=next_version(db, tenant_id, work_order.id),
         customer_id=customer.id if customer is not None else None,
         customer_name=customer.name if customer is not None else None,
         customer_org_number=customer.org_number if customer is not None else None,
@@ -347,6 +380,35 @@ def freeze(
             amount=line["amount"], price_adjusted=line["price_adjusted"],
         ))
     return frozen
+
+
+def next_version(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -> int:
+    """Called with the order locked."""
+    return (db.scalar(select(func.max(InvoiceBasisDB.version)).where(
+        InvoiceBasisDB.tenant_id == tenant_id, InvoiceBasisDB.work_order_id == work_order_id)) or 0) + 1
+
+
+def take_back(db: Session, basis: InvoiceBasisDB, kind: str, reason: str, user_id: uuid.UUID) -> InvoiceBasisDB:
+    """The row that takes an invoice back: the same rows with the quantities
+    and amounts negated, so that the two add up to nothing."""
+    copied = ("tenant_id", "work_order_id", "order_number", "customer_id", "customer_name", "customer_org_number",
+              "customer_address", "customer_email", "customer_terms", "machine", "work_text", "vat_percent")
+    back = InvoiceBasisDB(
+        **{field: getattr(basis, field) for field in copied},
+        version=next_version(db, basis.tenant_id, basis.work_order_id), kind=kind, corrects_id=basis.id,
+        reason=reason, net_amount=-basis.net_amount, vat_amount=-basis.vat_amount,
+        total_amount=-basis.total_amount, created_by=user_id,
+    )
+    db.add(back)
+    db.flush()
+    for line in basis.lines:
+        db.add(InvoiceBasisLineDB(
+            tenant_id=basis.tenant_id, basis_id=back.id, position=line.position, kind=line.kind,
+            ref_id=line.ref_id, article_number=line.article_number, description=line.description,
+            quantity=-line.quantity, unit=line.unit, unit_price=line.unit_price,
+            discount_percent=line.discount_percent, amount=-line.amount, price_adjusted=line.price_adjusted,
+        ))
+    return back
 
 
 def describe_machine(machine: MachineDB | None) -> str | None:
@@ -424,12 +486,30 @@ def work_days_text(facts: dict) -> str | None:
     return first.isoformat() if first == last else f"{first.isoformat()} – {last.isoformat()}"
 
 
+def taken_back(basis=InvoiceBasisDB):
+    """SQL: whether another row takes `basis` back."""
+    other = aliased(InvoiceBasisDB)
+    return select(other.id).where(other.corrects_id == basis.id, other.tenant_id == basis.tenant_id).exists()
+
+
 def basis_of(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -> InvoiceBasisDB | None:
+    """The basis the order is invoiced with; None before that, and after the
+    invoice has been taken back."""
     return db.scalar(
         select(InvoiceBasisDB).where(
             InvoiceBasisDB.tenant_id == tenant_id, InvoiceBasisDB.work_order_id == work_order_id,
+            InvoiceBasisDB.kind == "invoice", ~taken_back(),
         )
     )
+
+
+def bases_of(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -> list[InvoiceBasisDB]:
+    """Every basis the order has had, with those that took one back."""
+    return list(db.scalars(
+        select(InvoiceBasisDB).where(
+            InvoiceBasisDB.tenant_id == tenant_id, InvoiceBasisDB.work_order_id == work_order_id,
+        ).order_by(InvoiceBasisDB.version)
+    ))
 
 
 # Rules a caller that only knows the prices leaves out; they change only

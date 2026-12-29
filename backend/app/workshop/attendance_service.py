@@ -287,6 +287,17 @@ def press(db: Session, actor: WorkshopActor, action: str, at: datetime | None) -
         raise
 
 
+def close_day(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """Clock out a person whose account is closed, in the caller's
+    transaction."""
+    claim_person(db, tenant_id, user_id)
+    day = _open_day(db, tenant_id, user_id)
+    if day is None:
+        return
+    end_break(db, tenant_id, user_id, now())
+    day.ended_at = max([now(), day.started_at])
+
+
 def _goes_on(db: Session, actor: WorkshopActor, order_id: uuid.UUID) -> bool:
     """Whether the job the break paused is still the person's to go on with."""
     order = db.scalar(select(WorkOrderDB).where(

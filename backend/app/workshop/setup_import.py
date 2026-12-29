@@ -35,7 +35,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.audit.service import AuditAction, record
-from app.workshop import ledger
+from app.workshop import duplicates, ledger
 from app.workshop.common import CONCURRENCY_SQLSTATES, conflict, sqlstate
 from app.workshop.integration.fields import Field
 from app.workshop.integration.files import Problem
@@ -673,6 +673,8 @@ def _plan_customers(db: Session, tenant_id: uuid.UUID, rows: list[tuple[int, dic
                     problems: list[Problem], lock: bool) -> list[dict]:
     """Found by customer number, else by name (one customer of that name
     without another number); otherwise new."""
+    if lock:
+        duplicates.claim_registry(db, tenant_id)
     query = select(CustomerDB).where(CustomerDB.tenant_id == tenant_id).order_by(CustomerDB.id)
     customers = list(db.scalars(query.with_for_update() if lock else query))
     for _, values in rows:
@@ -685,7 +687,8 @@ def _plan_customers(db: Session, tenant_id: uuid.UUID, rows: list[tuple[int, dic
             problems.append(Problem("required", row=row, field="name"))
             continue
         number = values.get("customer_number")
-        key = ("number", keys[number]) if number else ("name", keys[values["name"]])
+        key = (("number", keys[number]) if number
+               else ("name", keys[values["name"]], duplicates.org_key(values.get("org_number"))))
         if key in seen:
             problems.append(Problem("duplicate_key", row=row, field="customer_number" if number else "name",
                                     value=number or values["name"]))
@@ -694,10 +697,8 @@ def _plan_customers(db: Session, tenant_id: uuid.UUID, rows: list[tuple[int, dic
         customer = by_number.get(keys[number]) if number else None
         action = "updated"
         if customer is None:
-            candidates = [item for item in by_name.get(keys[values["name"]], [])
-                          if item.id not in claimed and (not number or not item.customer_number)]
-            if len(candidates) == 1:
-                customer = candidates[0]
+            customer = duplicates.same_customer(values, by_name.get(keys[values["name"]], []), customers, claimed)
+            if customer is not None:
                 action = "linked" if number else "updated"
         if customer is None:
             plan.append({"row": row, "action": "created", "key": number or "", "name": values["name"],
@@ -755,6 +756,8 @@ def _plan_machines(db: Session, tenant_id: uuid.UUID, rows: list[tuple[int, dict
     """Found by machine number, else by registration number, else by owner
     and model; otherwise new, with the next free MK number when the file
     has none. Owners found by customer number or name, else created."""
+    if lock:
+        duplicates.claim_registry(db, tenant_id)
     query = select(CustomerDB).where(CustomerDB.tenant_id == tenant_id).order_by(CustomerDB.id)
     customers = list(db.scalars(query.with_for_update() if lock else query))
     machine_query = select(MachineDB).where(MachineDB.tenant_id == tenant_id).order_by(MachineDB.id)
@@ -768,6 +771,9 @@ def _plan_machines(db: Session, tenant_id: uuid.UUID, rows: list[tuple[int, dict
                     if machine.registration_number}
     by_owner_model = {(machine.customer_id, machine.model.strip().upper()): machine for machine in machines}
     numbers = _next_numbers([machine.machine_number for machine in machines])
+    # Which machine has each registration number, active ones only.
+    plates = {duplicates.registration_key(machine.registration_number): machine.id for machine in machines
+              if machine.archived_at is None}
 
     new_owners: dict[tuple, dict] = {}
     plan, seen = [], set()
@@ -814,6 +820,13 @@ def _plan_machines(db: Session, tenant_id: uuid.UUID, rows: list[tuple[int, dict
             problems.append(Problem("duplicate_key", row=row, field="machine_number",
                                     value=given or reg or values["model"]))
             continue
+        plate = duplicates.registration_key(reg)
+        if plate is not None and (machine is None or plate != duplicates.registration_key(
+                machine.registration_number)):
+            if plate in plates:
+                problems.append(Problem("duplicate_key", row=row, field="registration_number", value=reg))
+                continue
+            plates[plate] = None
         if machine is not None:
             seen.add(machine.id)
             if owner is not None and owner.id != machine.customer_id:

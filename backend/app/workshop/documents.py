@@ -42,7 +42,7 @@ from app.core.config import PDF_FONTS, settings
 from app.security.models import UserDB
 from app.workshop import billing, refill_service
 from app.workshop.billing import grouped_lines, work_days_text
-from app.workshop.common import CLOSED_STATUSES, now
+from app.workshop.common import CLOSED_STATUSES, not_found, now
 from app.workshop.field_service import photo_dir
 from app.workshop.reports import tenant_name
 from app.workshop.tables import local
@@ -506,22 +506,41 @@ def _basis_row(line: dict, styles) -> list:
     ]
 
 
-def invoice_basis(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -> tuple[bytes, str]:
+def invoice_basis(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID,
+                  version: int | None = None) -> tuple[bytes, str]:
     """The invoice basis with the VAT specification, and its file name.
-    Frozen once invoiced; before that marked as preliminary."""
+    Frozen once invoiced; before that marked as preliminary. `version`: one
+    of the order's stored bases, e.g. a credit."""
     detail = work_order_service.detail(db, tenant_id, work_order_id)
     order, basis = detail["work_order"], detail["basis"]
+    bases = {each.version: each for each in billing.bases_of(db, tenant_id, work_order_id)}
+    stored = bases.get(version) if version is not None else billing.basis_of(db, tenant_id, work_order_id)
+    if version is not None:
+        if stored is None:
+            raise not_found("Invoice basis")
+        basis = billing.frozen_basis(stored)
+    corrects = next((each for each in bases.values() if stored is not None and each.id == stored.corrects_id), None)
+    back = next((each for each in bases.values() if stored is not None and each.corrects_id == stored.id), None)
+    title = "Fakturaunderlag" if corrects is None else {"credit": "Kreditunderlag", "void": "Makulering"}[stored.kind]
     styles = _styles()
     company, seller, footer = _seller(db, tenant_id)
     billed = basis.get("billed_to")
     customer, machine = detail["customer"], detail["machine"]
 
-    story: list = [_p("Fakturaunderlag", styles["title"]), Spacer(0, 2 * mm)]
+    story: list = [_p(title, styles["title"]), Spacer(0, 2 * mm)]
     if basis["frozen"]:
-        story.append(_p(f"Arbetsorder {order.order_number} · fakturerad {day(basis['created_at'])}", styles["body"]))
+        word = "fakturerad" if corrects is None else "skapad"
+        story.append(_p(f"Arbetsorder {order.order_number} · {word} {day(basis['created_at'])}", styles["body"]))
+        if corrects is not None:
+            story.append(_p(f"Gäller underlag {corrects.version} från {day(corrects.created_at)}. "
+                            f"Orsak: {stored.reason}", styles["body"]))
+        elif back is not None:
+            word = "krediterat" if back.kind == "credit" else "makulerat"
+            story.append(_p(f"Underlaget är {word} {day(back.created_at)}.", styles["warn"]))
     else:
         story.append(_p(f"Arbetsorder {order.order_number} · {day(now())}", styles["body"]))
-        story.append(_p("Preliminärt: ordern är inte fakturerad, och priserna kan ändras.", styles["warn"]))
+        story.append(_p("Preliminärt: ordern är inte fakturerad." if basis.get("locked_at") else
+                        "Preliminärt: ordern är inte fakturerad, och priserna kan ändras.", styles["warn"]))
     story.append(Spacer(0, 5 * mm))
 
     if billed is not None:
@@ -599,7 +618,7 @@ def invoice_basis(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -
     totals = Table([
         [_p("Summa exklusive moms", styles["body"]), _p(money(basis["net_amount"]), styles["cell_right"])],
         [_p(f"Moms {percent(vat)}", styles["body"]), _p(money(basis["vat_amount"]), styles["cell_right"])],
-        [_p("Att betala", styles["total"]), _p(money(basis["total_amount"]), styles["total"])],
+        [_p("Att betala" if corrects is None else "Att kreditera", styles["total"]), _p(money(basis["total_amount"]), styles["total"])],
     ], colWidths=[CONTENT_WIDTH - 40 * mm, 40 * mm])
     totals.setStyle(TableStyle([
         ("LINEABOVE", (0, 2), (-1, 2), 0.8, colors.black),
@@ -611,9 +630,10 @@ def invoice_basis(db: Session, tenant_id: uuid.UUID, work_order_id: uuid.UUID) -
     )]
 
     reference = f"Arbetsorder {order.order_number}"
-    pdf = _render(story, (company, "Fakturaunderlag", reference), f"Fakturaunderlag {order.order_number}", footer,
+    pdf = _render(story, (company, title, reference), f"{title} {order.order_number}", footer,
                   billing.company_logo(db, tenant_id))
-    return pdf, f"fakturaunderlag-{order.order_number}.pdf"
+    suffix = f"-{version}" if version is not None else ""
+    return pdf, f"{title.lower()}-{order.order_number}{suffix}.pdf"
 
 
 # -------------------------

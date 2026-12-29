@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.audit.router import router as audit_router
 from app.conversations.router import router as conversations_router
 from app.core import middleware
+from app.core.concurrency import ConcurrencyMiddleware
 from app.core.config import settings
 from app.core.idempotency import IdempotencyMiddleware, Replay, idempotency_guard, replay_response
 from app.core.logging import configure_logging
@@ -48,6 +49,9 @@ def create_app() -> FastAPI:
     # Outside CORS, inside the request id: stores the answer to a change
     # made with an Idempotency-Key before it is sent.
     app.add_middleware(IdempotencyMiddleware)
+    # Outside everything that uses the database: never more requests at once
+    # than there are connections for.
+    app.add_middleware(ConcurrencyMiddleware)
     # Added after CORS, so it runs outside it and also covers CORS replies.
     middleware.install(app)
 

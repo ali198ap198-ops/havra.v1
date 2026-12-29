@@ -70,7 +70,7 @@ def new_part(client, shop, tenant="Verkstad", **fields):
 
 
 def new_order(client, shop, tenant="Verkstad"):
-    response = as_(client, shop, tenant=tenant).post("/workshop/work-orders", json={})
+    response = as_(client, shop, tenant=tenant).post("/workshop/work-orders", json={"description": "Service"})
     assert response.status_code == 201, response.text
     return response.json()
 

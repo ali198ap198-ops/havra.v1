@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.workshop import backorders, ledger, lots
+from app.workshop import approval, backorders, ledger, lots
 from app.workshop.common import (
     internal_order,
     CONFLICTS_WITH_EXISTING,
@@ -24,6 +24,7 @@ from app.workshop.common import (
     conflict,
     constraint_name,
     get_open_work_order,
+    get_work_order,
     lock_part,
     not_found,
     quantity_text,
@@ -248,12 +249,15 @@ class StockService:
     ) -> PartWithdrawalDB:
 
         try:
-            part = lock_part(db, tenant_id, data.part_id)
-            check_quantity(part, data.quantity)
+            # The order before the part, as for returns. Held until the
+            # commit, so that it cannot be completed and approved while
+            # material is on its way onto it.
             if data.purpose == "work_order":
-                work_order = get_open_work_order(db, tenant_id, data.work_order_id)
+                work_order = get_open_work_order(db, tenant_id, data.work_order_id, share=True)
             else:
                 work_order = internal_order(db, tenant_id, data.purpose)
+            part = lock_part(db, tenant_id, data.part_id)
+            check_quantity(part, data.quantity)
             location = location_for_taking(db, tenant_id, user_id, part, data.location_id)
 
             # The technician is never blocked: if the location shows less
@@ -385,6 +389,8 @@ class StockService:
                     StockService._send_out(db, tenant_id, user_id, part, location.id, order_id, order_quantity, remaining)
                     if not cost_known:
                         backorders.hold_for_price(db, tenant_id, user_id, order_id, part, line)
+                    approval.recheck(db, get_work_order(db, tenant_id, order_id, lock=True), user_id,
+                                     f"En beställd del kom in och lades på ordern: {part.name}.")
                 db.commit()
             except IntegrityError as error:
                 db.rollback()

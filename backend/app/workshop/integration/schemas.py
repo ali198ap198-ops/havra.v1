@@ -4,6 +4,7 @@ import uuid
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -69,6 +70,8 @@ class IntegrationRunDetail(IntegrationRun):
 
 class PendingInvoice(BaseModel):
     work_order_id: uuid.UUID
+    basis_id: uuid.UUID
+    kind: Literal["invoice", "credit"] = "invoice"
     order_number: str
     invoiced_at: datetime
     customer_name: str | None

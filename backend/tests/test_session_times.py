@@ -10,7 +10,7 @@ from sqlalchemy import text
 
 from conftest import alembic_config, test_engine
 from test_billing import audit, detail, ok
-from test_jobs import TestingSessionLocal, make_order
+from test_jobs import TestingSessionLocal, make_customer, make_order
 from test_locations import new_shop
 
 from app.workshop.models import WorkSessionDB
@@ -48,7 +48,7 @@ def spans(as_, order):
 def job_with_call(as_, users):
     """A job 0–60, a call 60–90, the job again 90–120; both finished. The
     call is a plain order, since phone calls cannot be started in the past."""
-    main = make_order(as_, assigned_to=users["tech"])
+    main = make_order(as_, assigned_to=users["tech"], customer_id=make_customer(as_)["id"])
     call = make_order(as_, assigned_to=users["tech"])
     press(as_, main, "start", 0)
     press(as_, call, "start", 60)

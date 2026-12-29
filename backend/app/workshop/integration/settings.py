@@ -179,6 +179,7 @@ def default_config() -> IntegrationConfig:
                 ("technicians", "Tekniker"), ("machine", "Maskin"), ("registration_number", "Regnr"),
                 ("order_text", "Bestallning"), ("work_text", "Arbetsbeskrivning"), ("net_amount", "Netto"),
                 ("vat_percent", "Momssats"), ("vat_amount", "Moms"), ("total_amount", "Totalt"),
+                ("invoice_type", "Fakturatyp"),
             ]),
             line_columns=_columns([
                 ("line_number", "Radnr"), ("line_type", "Radtyp"), ("article_number", "Artikelnr"),

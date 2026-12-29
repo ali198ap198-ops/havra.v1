@@ -34,6 +34,10 @@ def _reject_forbidden_characters(value: str) -> str:
     return value
 
 
+# A day somebody plans or writes down. Bounded, since a browser's date field
+# gives years such as 0002 while the year is still being typed.
+Day = Annotated[date, Field(ge=date(2000, 1, 1), le=date(2100, 12, 31))]
+
 # Largest quantity the numeric(12, 3) quantity columns hold.
 MAX_QUANTITY = Decimal("999999999.999")
 
@@ -110,7 +114,7 @@ class LotLine(BaseModel):
     quantity: Quantity = Decimal("1")
     # As printed on the goods. Required for a new lot of a part that
     # tracks best-before dates, when it is received or counted.
-    best_before: date | None = None
+    best_before: Day | None = None
 
 
 # At most this many lots in one request.
@@ -156,10 +160,13 @@ class WorkOrderCreate(BaseModel):
     machine_id: uuid.UUID | None = None
     assigned_to: uuid.UUID | None = None
     priority: WorkOrderPriority = "normal"
-    planned_date: date | None = None
+    planned_date: Day | None = None
     # The customer's "Er referens" (a name, requisition or PO number).
     customer_reference: str | None = Field(default=None, max_length=100)
     campaign_id: uuid.UUID | None = None
+    # The customer of an order without a machine, e.g. for loose parts.
+    # With a machine, its owner is the customer.
+    customer_id: uuid.UUID | None = None
 
 
 class WorkOrderResponse(BaseModel):
@@ -223,7 +230,7 @@ class WorkOrderUpdate(BaseModel):
         default=None, ge=0, le=9999, max_digits=6, decimal_places=2,
     )
     priority: WorkOrderPriority | None = None
-    planned_date: date | None = None
+    planned_date: Day | None = None
     # The office's hourly rate for this order; None for the customer's or
     # the company's.
     hourly_rate: Price | None = None
@@ -265,13 +272,45 @@ class WorkOrderReturn(BaseModel):
     comment: Annotated[str, Field(min_length=1, max_length=2000), AfterValidator(_required_text)]
 
 
+class WorkOrderApprove(BaseModel):
+    """What whoever approves has seen."""
+
+    # The warnings of billing-check that ask for it are checked.
+    confirmed: bool = False
+    # The amount including VAT on the screen: 409 if it is another by now.
+    expected_total: Decimal | None = None
+
+
+class InvoiceCorrection(BaseModel):
+    """Why an invoice is taken back, and whether it left the company."""
+
+    reason: Reason
+    # Sent to the customer or booked: credited instead of voided. An
+    # exported invoice is always credited.
+    already_sent: bool
+
+
+class InvoiceVersion(BaseModel):
+    """An invoice of the order, or what took one back."""
+
+    id: uuid.UUID
+    version: int
+    kind: Literal["invoice", "void", "credit"]
+    corrects_id: uuid.UUID | None
+    reason: str | None
+    created_at: datetime
+    created_by: uuid.UUID
+    total_amount: Decimal
+    exported: bool
+
+
 class WorkOrderReviewResponse(BaseModel):
     """One step between the technician and the office."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    kind: Literal["submitted", "returned", "approved", "approval_withdrawn", "reopened"]
+    kind: Literal["submitted", "returned", "approved", "approval_withdrawn", "reopened", "invoice_corrected"]
     comment: str | None
     user_id: uuid.UUID
     created_at: datetime
@@ -305,7 +344,7 @@ class WorkOrderChargeCreate(BaseModel):
     note: str | None = Field(default=None, max_length=500)
     # The day of the trip, for one saved on a phone while offline. Left out:
     # today.
-    trip_date: date | None = None
+    trip_date: Day | None = None
 
     @model_validator(mode="after")
     def check_quantity(self):
@@ -395,8 +434,8 @@ class CampaignCreate(BaseModel):
 
     name: str = Field(min_length=1, max_length=100)
     percent: Decimal = Field(gt=0, le=100, max_digits=5, decimal_places=2)
-    starts_on: date
-    ends_on: date
+    starts_on: Day
+    ends_on: Day
     on_labor: bool = True
     on_parts: bool = True
 
@@ -431,7 +470,7 @@ class InvoiceHoldCreate(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
     # Excluding VAT.
     expected_amount: Price | None = None
-    expected_date: date | None = None
+    expected_date: Day | None = None
     # Who follows it up; the office may name anyone in the company.
     responsible_id: uuid.UUID | None = None
 
@@ -472,7 +511,7 @@ class InvoiceHoldUpdate(BaseModel):
 
     note: str | None = Field(default=None, max_length=2000)
     expected_amount: Price | None = None
-    expected_date: date | None = None
+    expected_date: Day | None = None
     responsible_id: uuid.UUID | None = None
 
 
@@ -618,6 +657,8 @@ class CustomerCreate(BaseModel):
     terms: str | None = Field(default=None, max_length=2000)
     # Kilometres one way from the workshop, for the service van's fee.
     distance_km: DistanceKm | None = None
+    # Save it although a customer like it exists.
+    allow_similar: bool = False
 
 
 class CustomerUpdate(BaseModel):
@@ -633,6 +674,7 @@ class CustomerUpdate(BaseModel):
     parts_discount_percent: Percent | None = None
     terms: str | None = Field(default=None, max_length=2000)
     distance_km: DistanceKm | None = None
+    allow_similar: bool = False
 
 
 class CustomerResponse(BaseModel):
@@ -866,6 +908,8 @@ class InvoiceBasis(BaseModel):
     total_amount: Decimal
     # Lines without a price, left out of the amounts.
     unpriced: int
+    # Approved, not invoiced: since when the prices are locked.
+    locked_at: datetime | None = None
 
 
 class WorkOrderDetail(BaseModel):
@@ -895,6 +939,8 @@ class WorkOrderDetail(BaseModel):
     total_amount: Decimal
     basis: InvoiceBasis
     invoice_facts: InvoiceFacts
+    # Every invoice of the order and what took one back, oldest first.
+    invoices: list[InvoiceVersion] = []
     campaign: CampaignResponse | None = None
     invoice_holds: list[InvoiceHoldResponse] = []
     backorders: list[BackorderResponse] = []
@@ -1278,6 +1324,8 @@ class WorkshopUserIdentity(BaseModel):
 
     id: uuid.UUID
     email: str
+    # False for one who can no longer sign in.
+    is_active: bool = True
 
 
 class ReconciliationCreate(BaseModel):
@@ -1291,7 +1339,7 @@ class ReconciliationCreate(BaseModel):
     # the count is then of that lot at the location. A lot the system does
     # not know is created; best_before is its date.
     lot_number: LotNumber | None = None
-    best_before: date | None = None
+    best_before: Day | None = None
 
 
 class ReconciliationReview(BaseModel):
@@ -1517,7 +1565,7 @@ class LotTraceResponse(BaseModel):
 class StockLotUpdate(BaseModel):
     """Correct a lot's best-before date (null: not known)."""
 
-    best_before: date | None
+    best_before: Day | None
 
 
 # -------------------------
@@ -1603,7 +1651,7 @@ class StockCountEntryCreate(BaseModel):
     lot_number: LotNumber | None = None
     # As printed on the goods; required for a new lot of a part that
     # tracks best-before dates.
-    best_before: date | None = None
+    best_before: Day | None = None
     quantity: SignedQuantity
     comment: CountText | None = None
 
@@ -1648,7 +1696,7 @@ class StockCountUnknownResolve(BaseModel):
     resolution: Literal["linked", "dismissed"]
     part_id: uuid.UUID | None = None
     lot_number: LotNumber | None = None
-    best_before: date | None = None
+    best_before: Day | None = None
     comment: CountText | None = None
 
     @model_validator(mode="after")
@@ -1844,7 +1892,7 @@ class PurchaseOrderCreate(BaseModel):
     supplier_id: uuid.UUID
     lines: list[PurchaseOrderLineIn] = Field(min_length=1, max_length=200)
     note: str | None = Field(default=None, max_length=2000)
-    expected_date: date | None = None
+    expected_date: Day | None = None
 
 
 class PurchaseOrderUpdate(BaseModel):
@@ -1853,7 +1901,7 @@ class PurchaseOrderUpdate(BaseModel):
     supplier_id: uuid.UUID | None = None
     lines: list[PurchaseOrderLineIn] | None = Field(default=None, min_length=1, max_length=200)
     note: str | None = Field(default=None, max_length=2000)
-    expected_date: date | None = None
+    expected_date: Day | None = None
 
 
 class PurchaseOrderLineResponse(BaseModel):
@@ -1970,7 +2018,7 @@ class EmailSent(BaseModel):
 
 
 class DaySheets(BaseModel):
-    day: date
+    day: Day
 
 
 class EmailStatus(BaseModel):

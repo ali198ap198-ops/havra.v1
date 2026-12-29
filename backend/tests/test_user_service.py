@@ -96,6 +96,8 @@ def test_update_user_status():
 
     user = MagicMock()
     user.is_active = True
+    # A user of no company has nothing going in a workshop.
+    user.tenant_id = None
 
     result = service.update_user_status(
         db=db,

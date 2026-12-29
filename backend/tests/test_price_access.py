@@ -39,7 +39,7 @@ def test_every_decimal_in_the_answers_is_money_or_known_not_to_be():
         if (field.annotation is Decimal or Decimal in getattr(field.annotation, "__args__", ()))
         and not any(type(each).__name__ == "PlainSerializer" for each in field.metadata)
         and name not in MONEY_FIELDS | NOT_MONEY
-        and not model.__name__.endswith(("Create", "Update", "Set", "In", "Release"))
+        and not model.__name__.endswith(("Create", "Update", "Set", "In", "Release", "Approve"))
     }
     # QuantityOut inside a union is not seen as a quantity here.
     assert {each for each in unknown if "QuantityOut" not in each} <= {

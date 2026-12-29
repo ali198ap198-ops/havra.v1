@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.audit.service import AuditAction, record
 from app.security.models import UserDB
 from app.security.password import hash_password
-from app.security.permissions import UserRole
+from app.security.permissions import ASSIGNABLE_ROLES, UserRole
 
 
 class UserService:
@@ -99,6 +99,8 @@ class UserService:
                    actor_id=actor_id, entity_type="user", entity_id=user.id,
                    details={"email": user.email, "from": user.role, "to": role.value})
             user.role = role.value
+            if role not in ASSIGNABLE_ROLES:
+                self._release(db, user, actor_id)
         db.commit()
         db.refresh(user)
         return user
@@ -116,9 +118,27 @@ class UserService:
             record(db, action, tenant_id=user.tenant_id, actor_id=actor_id,
                    entity_type="user", entity_id=user.id, details={"email": user.email})
             user.is_active = is_active
+            if not is_active:
+                self._release(db, user, actor_id, leaves=True)
         db.commit()
         db.refresh(user)
         return user
+
+    @staticmethod
+    def _release(db: Session, user: UserDB, actor_id, leaves: bool = False) -> None:
+        """What the person had going in the workshop does not wait for them:
+        their clock stops, their unfinished jobs become free and, when they
+        leave, their day is clocked out. In the same transaction."""
+        if user.tenant_id is None:
+            return
+        # Imported here: the workshop module imports the security package.
+        from app.workshop.attendance_service import close_day
+        from app.workshop.work_order_service import release_person
+
+        db.flush()
+        if leaves:
+            close_day(db, user.tenant_id, user.id)
+        release_person(db, user.tenant_id, user.id, actor_id)
 
     def set_password(self, db: Session, user: UserDB, password: str, actor_id) -> None:
         """A new password set by an administrator."""

@@ -13,7 +13,7 @@ from alembic import command
 
 from conftest import alembic_config, test_engine
 from test_billing import audit, detail, ok, set_prices
-from test_jobs import make_machine, make_order, make_part, shift_clock
+from test_jobs import make_customer, make_machine, make_order, make_part, shift_clock
 from test_locations import new_shop
 from test_lots import part as tracked_part
 from test_purchasing import order as purchase_order, receive, supplier
@@ -71,7 +71,7 @@ def lines(as_, order, kind):
 def test_one_change_gives_the_campaign_on_both_hours_and_parts(shop):
     _, users, as_ = shop
     winter = ok(campaign(as_), 201)
-    order, item = job(as_, users), make_part(as_, price="1000.00")
+    order, item = job(as_, users, customer_id=make_customer(as_)["id"]), make_part(as_, price="1000.00")
     withdraw(as_, order, item, 2)
     finish(as_, order)
 
@@ -192,7 +192,7 @@ def test_the_radius_is_the_companys_and_the_distance_must_be_known(shop):
 
 def test_the_invoice_waits_for_the_suppliers(shop):
     _, users, as_ = shop
-    order = job(as_, users)
+    order = job(as_, users, customer_id=make_customer(as_)["id"])
     base = f"/workshop/work-orders/{order['id']}"
     held = ok(as_("tech").post(f"{base}/invoice-holds", json={"supplier": "AC-firman", "note": "Tömning AC"}), 201)
     hold = held["invoice_holds"][0]
@@ -208,6 +208,9 @@ def test_the_invoice_waits_for_the_suppliers(shop):
     external = next(line for line in released["basis"]["lines"] if line["kind"] == "external")
     assert (external["description"], Decimal(external["amount"])) == ("Legoarbete, Tömning AC", 2400)
     assert as_("office").post(f"{base}/invoice-holds/{hold['id']}/release", json={}).status_code == 409
+    # The external work is a new cost: the order is approved again.
+    assert as_("office").post(f"{base}/invoiced").status_code == 409
+    ok(as_("office").post(f"{base}/approve"))
     ok(as_("office").post(f"{base}/invoiced"))
     assert detail(as_, order)["basis"]["frozen"]
     assert as_("office").get(f"{base}/invoice-basis.pdf").status_code == 200
@@ -230,7 +233,8 @@ def stock_of(as_, item):
 def test_an_ordered_part_goes_into_stock_and_out_to_the_job(shop):
     _, users, as_ = shop
     ok(set_prices(as_("office"), parts_markup_percent="30"))
-    item, order, later = make_part(as_, stock=0, price="0"), job(as_, users), job(as_, users)
+    item = make_part(as_, stock=0, price="0")
+    order, later = job(as_, users, customer_id=make_customer(as_)["id"]), job(as_, users)
     ok(wait_for(as_, order, item, 2), 201)
     line = ok(wait_for(as_, order, item), 201)["backorders"][0]
     assert (line["status"], line["quantity"]) == ("to_order", 3)
@@ -258,6 +262,9 @@ def test_an_ordered_part_goes_into_stock_and_out_to_the_job(shop):
     assert (seen["lines"][0]["quantity"], Decimal(seen["lines"][0]["unit_price"])) == (3, 260)
     assert detail(as_, later)["lines"][0]["quantity"] == 1
     assert stock_of(as_, item) == 0
+    # The part came after the approval.
+    assert detail(as_, order)["work_order"]["approved_at"] is None
+    ok(as_("office").post(f"/workshop/work-orders/{order['id']}/approve"))
     ok(as_("office").post(f"/workshop/work-orders/{order['id']}/invoiced"))
 
 
