@@ -37,7 +37,7 @@
             "Öppna Lager. Översikten visar det som behöver göras, till exempel varor som håller på att ta slut.",
             "Registrera leveranser under ”Ta emot varor”.",
             "Räkna hyllorna under ”Inventering” så att siffrorna i appen stämmer.",
-            "Tryck på ”Mer” för resten: ”Inköp”, ”Fyll på bilar”, ”Flytta varor”, ”Platser” och ”Avstämning”."
+            "I menyn under Lager ligger allt samlat: ”Inventering”, ”Artiklar”, ”Lagerplatser”, lagerflödena som ”Ta emot varor” och ”Flytta varor”, och uppföljningen med ”Avstämning” och ”Rapporter”."
           ],
           "page": "/lager", "next": ["receive", "count", "purchase"]
         },
@@ -448,7 +448,7 @@
           "also": ["kolla saldo", "hitta en artikel", "söka artikel", "var ligger varan", "vilken hylla", "hur många finns det av en vara", "artikelkort", "lagersaldo"],
           "steps": [
             "Öppna Lager och ”Artiklar”. Sök på namn, artikelnummer eller streckkod.",
-            "Öppna ”Artikelkort” för att se saldo per plats, vad som är reserverat och vad som är på väg.",
+            "Tryck på artikeln för att se saldo per plats, vad som är reserverat och vad som är på väg.",
             "Eller fråga mig, till exempel om hydraulslang finns eller om någon ska använda den."
           ],
           "page": "/lager/artiklar", "next": ["wrong-stock", "add-part"]
@@ -470,7 +470,7 @@
           "question": "Hur beställer jag varor från en leverantör?",
           "also": ["göra en inköpsorder", "köpa in varor", "skicka beställning", "lägga en beställning", "inköp", "mejla leverantören", "makulera beställning", "beställa mer av en vara", "beställa olja"],
           "steps": [
-            "Öppna Lager, ”Mer” och ”Inköp”. Under ”Att beställa” ligger det som är under miniminivån och det som jobb väntar på.",
+            "Öppna Lager och ”Inköp”. Under ”Att beställa” ligger det som är under miniminivån och det som jobb väntar på.",
             "Ändra antalen om du vill och tryck ”Skapa inköpsorder”.",
             "Öppna ordern, skicka den med ”Öppna mejl till” eller ”Kopiera text”. Appen skickar inget själv.",
             "Tryck ”Markera som beställd”. När varorna kommer tar du emot dem under ”Ta emot varor”."
@@ -482,8 +482,8 @@
           "question": "Hur bestämmer jag när en vara ska beställas?",
           "also": ["sätta miniminivå", "ändra miniminivå", "maxnivå", "beställningspunkt", "varför föreslås varan", "varför föreslås inte varan", "sätta minsta antal"],
           "steps": [
-            "Öppna Lager, ”Artiklar” och varans ”Artikelkort”.",
-            "Fyll i miniminivå, maxnivå och leverantör och tryck ”Spara ändringar”.",
+            "Öppna Lager, ”Artiklar”, och tryck på varan.",
+            "Öppna ”Uppgifter och priser”, fyll i miniminivå, maxnivå och leverantör och tryck ”Spara ändringar”.",
             "När saldot är under miniminivån kommer varan med under ”Inköp”, och förslaget fyller upp till maxnivån."
           ],
           "page": "/lager/artiklar", "next": ["purchase", "supplier"]
@@ -493,7 +493,7 @@
           "question": "Hur lägger jag till en leverantör?",
           "also": ["ny leverantör", "ändra leverantör", "leverantörens mejl", "leverantörer"],
           "steps": [
-            "Öppna Lager, ”Mer”, ”Inköp” och ”Leverantörer”.",
+            "Öppna Lager, ”Inköp” och ”Leverantörer”.",
             "Tryck ”Ny leverantör”, fyll i namn och gärna e-post för beställningar och tryck ”Spara”."
           ],
           "page": "/lager/inkop", "next": ["purchase", "min-level"]
@@ -504,8 +504,8 @@
           "also": ["ny artikel", "skapa artikel", "lägga till en vara i systemet", "lägga till streckkod", "ändra pris på en artikel", "ändra artikel"],
           "steps": [
             "Öppna Lager, ”Artiklar” och tryck ”Ny artikel”.",
-            "Fyll i artikelnummer, namn, enhet och pris och tryck ”Skapa artikel”.",
-            "Streckkod, bild, inköpspris och miniminivå lägger du till på varans ”Artikelkort”.",
+            "Fyll i artikelnummer, namn, enhet och pris och tryck ”Skapa artikel”. Appen säger till om numret eller streckkoden redan finns.",
+            "Bild, leverantör och fler streckkoder lägger du till på artikelkortet. Tryck på varan i listan.",
             "Har ni många artiklar går det fortare att läsa in dem från en fil."
           ],
           "page": "/lager/artiklar", "next": ["import", "labels", "min-level"]
@@ -515,7 +515,7 @@
           "question": "Hur läser jag in vårt lager från en fil?",
           "also": ["importera excel", "importera artiklar", "lägg upp lagret", "läsa in från excel", "importera från winbas", "importera kunder", "importera maskiner", "csv-fil", "flytta över vårt gamla system"],
           "steps": [
-            "Öppna ”Lägg upp lagret” i menyn och välj en Excel- eller CSV-fil, till exempel en export från Winbas eller Pyramid.",
+            "Öppna ”Importera lagerdata” i menyn och välj en Excel- eller CSV-fil, till exempel en export från Winbas eller Pyramid.",
             "Appen känner igen kolumnerna. Kontrollera att de stämmer och tryck ”Kontrollera filen”.",
             "Du ser vad som blir nytt och ändrat innan något sparas. Tryck sedan på knappen som lägger in raderna.",
             "Lagret kan läsa in artiklar och kontoret kunder och maskiner. Verkmästare och administratör kan läsa in allt."
@@ -551,7 +551,7 @@
           "question": "Vad gör jag om saldot är fel?",
           "also": ["rätta saldo", "ändra saldo", "saldot stämmer inte", "minus på saldot", "negativt saldo", "avstämning", "fel antal i lagret", "varför stämmer inte lagret"],
           "steps": [
-            "Öppna Lager, ”Mer” och ”Avstämning”.",
+            "Öppna Lager och ”Avstämning”.",
             "Välj artikel och plats, skriv hur många som faktiskt finns och tryck ”Registrera avstämning”.",
             "Saldot ändras när någon annan har godkänt.",
             "Negativt saldo betyder att det togs ut mer än appen trodde fanns. Räkna platsen."
@@ -563,8 +563,8 @@
           "question": "Hur kasserar jag en trasig eller utgången vara?",
           "also": ["slänga varor", "skriva av", "skadad vara", "gammal olja", "utgånget datum", "kassera"],
           "steps": [
-            "Öppna Lager, ”Artiklar” och varans ”Artikelkort”.",
-            "Öppna ”Kassera”, välj plats, antal och orsak och tryck ”Kassera”.",
+            "Öppna Lager, ”Artiklar”, och tryck på varan.",
+            "Öppna ”Saldo och platser” och ”Kassera”, välj plats, antal och orsak och tryck ”Kassera”.",
             "Saldot ändras när någon annan har godkänt under ”Avstämning”."
           ],
           "page": "/lager/artiklar", "next": ["wrong-stock", "batch"]
@@ -574,7 +574,7 @@
           "question": "Hur fyller jag på en servicebil?",
           "also": ["fylla på bilen", "lägga varor i bilen", "påfyllning", "ladda bilen", "vad ska finnas i bilen", "nivåer i bilen"],
           "steps": [
-            "Öppna Lager, ”Mer” och ”Fyll på bilar” och välj bilen.",
+            "Öppna Lager och ”Fyll på bilar” och välj bilen.",
             "Har bilen nivåer visar appen vad som fattas. Tryck ”Fyll på” när du har lagt varorna i bilen.",
             "En enstaka vara flyttar du under ”Flytta varor”.",
             "Vad bilen ska ha med sig bestämmer lagret, verkmästaren eller administratören."
@@ -586,7 +586,7 @@
           "question": "Hur plockar jag delar till morgondagens jobb?",
           "also": ["plocklista", "plocka material", "förbereda jobb", "vad ska packas", "material till imorgon"],
           "steps": [
-            "Öppna Lager, ”Mer” och ”Fyll på bilar”. Under ”Plocklista” väljer du dag.",
+            "Öppna Lager och ”Fyll på bilar”. Under ”Plocklista” väljer du dag.",
             "Listan visar delarna som är planerade på jobben. Tryck ”Lägg i bilen” när du har plockat dem.",
             "Är listan tom har kontoret inte planerat något material den dagen."
           ],
@@ -597,7 +597,7 @@
           "question": "Hur flyttar jag varor mellan hyllor och bilar?",
           "also": ["flytta varor", "byta hylla", "flytta till en annan plats", "lämna tillbaka från bilen", "ta från en annan bil"],
           "steps": [
-            "Öppna Lager, ”Mer” och ”Flytta varor”.",
+            "Öppna Lager och ”Flytta varor”.",
             "Välj artikel, från vilken plats, till vilken plats och hur många.",
             "Tryck ”Registrera flytt”. Saldot ändras på båda platserna."
           ],
@@ -608,7 +608,7 @@
           "question": "Hur tar jag ut material till verkstaden eller garanti?",
           "also": ["snabbuttag", "uttag", "ta ut varor", "eget bruk", "intern verkstad", "garanti", "reklamation", "ta material utan jobb"],
           "steps": [
-            "Öppna Lager, ”Mer” och ”Uttag till jobb”.",
+            "Öppna Lager och ”Uttag till jobb”.",
             "Välj vem det går till: arbetsorder, garanti eller intern verkstad.",
             "Skanna eller sök artikeln, välj antal och tryck ”Spara uttag”."
           ],
@@ -619,7 +619,7 @@
           "question": "Hur lägger jag till en hylla eller en servicebil?",
           "also": ["ny plats", "ny bil", "skapa hylla", "koppla bil till tekniker", "lagerplatser", "zoner", "min bil saknas", "teknikern har ingen bil", "lägga till ett lager", "nytt lager"],
           "steps": [
-            "Öppna Lager, ”Mer” och ”Platser” och tryck fram ”Ny plats”.",
+            "Öppna Lager och ”Lagerplatser” och tryck fram ”Ny plats”.",
             "Välj sort, skriv kod och namn. För en servicebil väljer du också vilken tekniker den hör till.",
             "Tryck ”Skapa plats”."
           ],
@@ -630,8 +630,8 @@
           "question": "Hur skriver jag ut etiketter?",
           "also": ["skriva ut streckkoder", "hylletiketter", "etikett till hylla", "varan har ingen streckkod"],
           "steps": [
-            "Artiklar: öppna Lager, ”Artiklar”, och skriv ut etiketter för de artiklar som visas. En enda skriver du ut från varans ”Artikelkort” med ”Skriv ut etikett”.",
-            "Hyllor: öppna ”Mer”, ”Platser” och tryck ”Hylletiketter”.",
+            "Artiklar: öppna Lager, ”Artiklar”, och skriv ut etiketter för de artiklar som visas. En enda skriver du ut från artikelkortet: tryck på varan, ”Nummer och koder” och ”Skriv ut etikett”.",
+            "Hyllor: öppna ”Lagerplatser” och tryck ”Hylletiketter”.",
             "Etiketterna blir en PDF med 24 per A4-ark."
           ],
           "page": "/lager/artiklar", "next": ["locations", "scan-problem"]
@@ -652,11 +652,11 @@
           "question": "Var hittar jag lagerrapporter?",
           "also": ["ladda ner lagervärde", "exportera lagret till excel", "rapporter", "lagerhändelser", "svinn på olja", "lista på hela lagret"],
           "steps": [
-            "Öppna Lager och gå till ”Rapporter” längst ned på översikten.",
+            "Öppna Lager och ”Rapporter”.",
             "Där finns lagervärde, lagerhändelser för en period, svinn på olja och artiklar som inte används.",
             "Välj CSV eller Excel för att ladda ner."
           ],
-          "page": "/lager", "next": ["count", "min-level"]
+          "page": "/lager/rapporter", "next": ["count", "min-level"]
         }
       ]
     },
@@ -1045,7 +1045,7 @@
           "steps": [
             "Tillåt kameran när webbläsaren frågar. Har du nekat ändrar du det i webbläsarens inställningar för sidan.",
             "Skriv artikelnumret eller namnet i sökrutan i stället. Det fungerar alltid.",
-            "Hittas inte koden saknas den på artikeln. Lagret lägger till den på varans ”Artikelkort”.",
+            "Hittas inte koden saknas den på artikeln. Lagret lägger till den på artikelkortet, under ”Nummer och koder”.",
             "En handskanner som skriver som ett tangentbord fungerar också."
           ],
           "next": ["add-part", "labels"]

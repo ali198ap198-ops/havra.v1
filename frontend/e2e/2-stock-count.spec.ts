@@ -12,33 +12,38 @@ test('lagret inventerar zon A och administratören godkänner', async ({ browser
   const page = warehouse.page
 
   await page.goto('/lager/inventering')
-  const form = page.locator('form.panel-card', { hasText: 'Starta inventering' })
+  await page.getByRole('button', { name: 'Starta inventering' }).first().click()
+  const form = page.getByRole('form', { name: 'Ny inventering' })
   await form.getByText('Hel inventering').click()
   const zoneA = await form.locator('select option', { hasText: 'Zon A' }).first().getAttribute('value')
   await form.locator('select').first().selectOption(zoneA!)
-  await form.getByRole('button', { name: 'Starta inventering' }).click()
+  // How much there is to count is known before it starts.
+  await expect(form.getByText(/^\d+ rad(er)? att räkna$/)).toBeVisible()
+  await form.getByRole('button', { name: 'Starta och räkna' }).click()
 
   const panel = page.locator('.count-panel')
   await expect(panel).toBeVisible()
   // Every line in the zone, shelf by shelf, in the order you walk them.
   await expect(panel.locator('.count-place').first()).toBeVisible()
-  const rows = panel.locator('li.count-line')
+  const rows = panel.locator('.count-row')
   const count = await rows.count()
   expect(count).toBeGreaterThan(1)
+  await expect(rows.first()).toContainText('Ej räknad')
 
-  // Three of the first article are found: typed, and Enter saves the line
-  // and hands the focus back to the scanner field. Every other bin is
+  // Three of the first article are found: typed, and Enter saves the line,
+  // shows the receipt and brings up the next one. Every other bin is
   // empty: one tap each.
-  const amount = rows.nth(0).locator('input.count-amount')
-  await amount.fill('3')
-  await amount.press('Enter')
-  await expect(panel.getByText(/^Sparat: .*totalt 3 st/)).toBeVisible()
-  await expect(panel.getByLabel('Skanna hylla eller artikel')).toBeFocused()
-  for (let index = 1; index < count; index++) {
-    await rows.nth(index).getByRole('button', { name: '0 st (Tom hylla)' }).click()
-    await expect(rows.nth(index)).toHaveClass(/counted/)
+  const card = panel.locator('.count-focus')
+  await card.locator('input.count-amount').fill('3')
+  await card.locator('input.count-amount').press('Enter')
+  await expect(panel.getByText(/^Sparat: .*, 3 st$/)).toBeVisible()
+  await expect(rows.first()).toContainText('Räknad: 3 st')
+  await expect(card.locator('input.count-amount')).toBeFocused()
+  for (let counted = 2; counted <= count; counted++) {
+    await card.getByRole('button', { name: 'Tom hylla (0)' }).click()
+    await expect(page.getByText(`Räknade ${counted} av ${count}`)).toBeVisible()
   }
-  await expect(panel.getByText(`Räknade ${count} av ${count}`)).toBeVisible()
+  await expect(panel.getByText('Allt är räknat', { exact: true })).toBeVisible()
 
   await page.getByRole('button', { name: 'Skicka till granskning' }).click()
   await expect(page.locator('.count-status.review').first()).toBeVisible()
@@ -51,10 +56,14 @@ test('lagret inventerar zon A och administratören godkänner', async ({ browser
 
   const admin = await signIn(browser, 'admin@demo.se', { viewport: { width: 1280, height: 900 } })
   await admin.page.goto('/lager/inventering')
-  await admin.page.locator('tr', { hasText: created!.name }).filter({ hasText: 'Granskas' }).getByRole('button', { name: 'Granska' }).click()
+  await admin.page.locator('.count-card', { hasText: created!.name }).filter({ hasText: 'Granskas' }).getByRole('button', { name: 'Granska' }).click()
+  // Stock worth much is gone: the approval waits for a reason.
+  await expect(admin.page.getByRole('button', { name: 'Godkänn inventeringen' })).toBeDisabled()
+  await admin.page.getByLabel('Samma orsak på alla rader som saknar orsak').selectOption({ label: 'Svinn' })
   await admin.page.getByRole('button', { name: 'Godkänn inventeringen' }).click()
   await admin.page.getByRole('button', { name: 'Bekräfta godkännande' }).click()
   await expect(admin.page.locator('.count-header .count-status')).toHaveText('Godkänd')
+  await expect(admin.page.getByText('Inventeringen är klar')).toBeVisible()
   await admin.context.close()
 
   const after = await apiGet<Count>('admin@demo.se', `/workshop/stock-counts/${created!.id}`)
@@ -70,11 +79,14 @@ test('snabbläge sparar varje skanning direkt och varnar när någon annan redan
   const warehouse = await signIn(browser, 'lager@demo.se', PHONE)
   const page = warehouse.page
   await page.goto('/lager/inventering')
-  const form = page.locator('form.panel-card', { hasText: 'Starta inventering' })
+  await page.getByRole('button', { name: 'Starta inventering' }).first().click()
+  const form = page.getByRole('form', { name: 'Ny inventering' })
   await form.getByText('Hel inventering').click()
   const zoneA = await form.locator('select option', { hasText: 'Zon A' }).first().getAttribute('value')
   await form.locator('select').first().selectOption(zoneA!)
-  await form.getByRole('button', { name: 'Starta inventering' }).click()
+  // How much there is to count is known before it starts.
+  await expect(form.getByText(/^\d+ rad(er)? att räkna$/)).toBeVisible()
+  await form.getByRole('button', { name: 'Starta och räkna' }).click()
   const panel = page.locator('.count-panel')
   await expect(panel).toBeVisible()
 
@@ -85,6 +97,7 @@ test('snabbläge sparar varje skanning direkt och varnar när någon annan redan
   // Only this line: another line with the same article elsewhere would ask where.
   const scan = panel.getByLabel('Skanna hylla eller artikel')
 
+  await panel.getByText('Inställningar för räkningen').click()
   await panel.getByLabel('Snabbläge: varje skanning är +1 och sparas direkt').check()
   await scan.fill(target.location_code)
   await scan.press('Enter')
@@ -98,14 +111,15 @@ test('snabbläge sparar varje skanning direkt och varnar när någon annan redan
     .toBe(2)
   // The choice stays on the device.
   await page.reload()
-  await page.locator('tr', { hasText: created.name }).getByRole('button', { name: 'Räkna' }).click()
+  await page.locator('.count-card', { hasText: created.name }).getByRole('button', { name: 'Fortsätt räkna' }).click()
+  await page.getByText('Inställningar för räkningen').click()
   await expect(page.locator('.count-panel').getByLabel('Snabbläge: varje skanning är +1 och sparas direkt')).toBeChecked()
   await warehouse.context.close()
 
   // The administrator scans the same article: warned, nothing saved.
   const admin = await signIn(browser, 'admin@demo.se', PHONE)
   await admin.page.goto('/lager/inventering')
-  await admin.page.locator('tr', { hasText: created.name }).filter({ hasText: 'Räknas' }).getByRole('button', { name: 'Räkna' }).click()
+  await admin.page.locator('.count-card', { hasText: created.name }).filter({ hasText: 'Räknas' }).getByRole('button', { name: 'Fortsätt räkna' }).click()
   const adminPanel = admin.page.locator('.count-panel')
   const adminScan = adminPanel.getByLabel('Skanna hylla eller artikel')
   await adminScan.fill(target.location_code)

@@ -50,6 +50,22 @@ export function remaining(line: { quantity: number; received_quantity: number })
   return Math.max(0, Math.round((line.quantity - line.received_quantity) * 1000) / 1000);
 }
 
+/** How much of an order has come in, as "1 av 3 rader". A draft only has
+ * its number of lines. */
+export function receivedText(order: Pick<PurchaseOrder, "status" | "lines">): string {
+  const total = order.lines.length;
+  const word = total === 1 ? "rad" : "rader";
+  if (order.status === "draft" || order.status === "cancelled") return `${total} ${word}`;
+  return `${order.lines.filter((line) => remaining(line) === 0).length} av ${total} ${word}`;
+}
+
+/** The share of an order that has come in, 0 to 1, each line weighing the same. */
+export function receivedShare(order: Pick<PurchaseOrder, "lines">): number {
+  if (order.lines.length === 0) return 0;
+  const share = order.lines.reduce((sum, line) => sum + (line.quantity > 0 ? 1 - remaining(line) / line.quantity : 1), 0);
+  return share / order.lines.length;
+}
+
 /** Whether every line has come in. */
 export function fullyReceived(order: PurchaseOrder): boolean {
   return order.lines.every((line) => remaining(line) === 0);

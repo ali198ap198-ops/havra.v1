@@ -19,6 +19,10 @@ import { formatQuantity, parseQuantity, quantityProblem } from "../shared/quanti
 import { scanFeedback } from "../shared/scanFeedback";
 import { QUICK_STEPS, PURPOSES, addToQuantity, orderLabel, purposeLabel } from "./quickWithdrawal";
 import LotFields from "./LotFields";
+import ShowAll from "./ShowAll";
+import StockChange from "./StockChange";
+import StockTerms from "./StockTerms";
+import { RECENT_ROWS, placeChange } from "./stockChange";
 import { usePartLots } from "./partLots";
 import {
   EMPTY_LOT_DRAFT,
@@ -89,6 +93,7 @@ function WithdrawalsTab({
   // The preset 1, untouched: the first quick button replaces it.
   const [freshQuantity, setFreshQuantity] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [lotDraft, setLotDraft] = useState<LotDraft>(EMPTY_LOT_DRAFT);
@@ -200,10 +205,7 @@ function WithdrawalsTab({
   return (
     <>
       {canWithdraw && (
-        <form className="panel-card" onSubmit={handleSubmit}>
-          <h2>Snabbuttag</h2>
-          <p className="part-picker-hint">Skanna eller sök artikel, välj antal och vem det går till. Klart på tio sekunder.</p>
-
+        <form className="panel-card" aria-label="Nytt uttag" onSubmit={handleSubmit}>
           <div className="segmented quick-purpose" role="radiogroup" aria-label="Uttaget går till">
             {PURPOSES.map((each) => (
               <button
@@ -228,7 +230,7 @@ function WithdrawalsTab({
               eller be kontoret skapa en arbetsorder.
             </p>
           ) : (
-            <div className="workshop-withdrawal-form">
+            <div className="panel-form-grid flow-grid">
               {purpose === "work_order" && (
               <label>
                 Arbetsorder
@@ -278,6 +280,7 @@ function WithdrawalsTab({
               </label>
 
               {!serial && (
+                <div className="quantity-cell">
                 <label>
                   Antal{selectedPart ? ` (${selectedPart.unit})` : ""}
                   <input
@@ -295,8 +298,6 @@ function WithdrawalsTab({
                     required
                   />
                 </label>
-              )}
-              {!serial && (
                 <div className="quick-steps" aria-label="Lägg till antal">
                   {QUICK_STEPS.map((step) => (
                     <button
@@ -312,6 +313,7 @@ function WithdrawalsTab({
                       +{step}
                     </button>
                   ))}
+                </div>
                 </div>
               )}
 
@@ -338,6 +340,12 @@ function WithdrawalsTab({
           )}
           {selectedPart && lotReq.problem && (!serial || lotDraft.serialText.trim() !== "" || lotDraft.serials.length > 0) && (
             <div className="workshop-warning workshop-form-message">{lotReq.problem}</div>
+          )}
+          {selectedPart && (
+            <StockChange
+              part={selectedPart}
+              changes={source && quantityValue !== null ? [placeChange(locationLabel(source), available, -quantityValue)] : []}
+            />
           )}
           {exceedsStock && selectedPart && source && (
             <div className="workshop-warning workshop-form-message">
@@ -377,10 +385,16 @@ function WithdrawalsTab({
       )}
 
       <div className="list-section">
-        <h2>Registrerade uttag</h2>
+        <div className="workshop-list-heading">
+          <h2>Senaste uttag</h2>
+          <StockTerms />
+        </div>
 
         {withdrawals.length === 0 ? (
-          <p>Inga uttag har registrerats ännu.</p>
+          <div className="count-empty">
+            <h2>Inga uttag än</h2>
+            <p>Välj vem materialet går till, skanna eller sök artikeln och spara. Uttaget syns här med vem som gjorde det.</p>
+          </div>
         ) : (
           <div className="data-table-wrap">
             <DataTable className="data-table">
@@ -389,13 +403,13 @@ function WithdrawalsTab({
                   <th>Tidpunkt</th>
                   <th>Arbetsorder</th>
                   <th>Artikel</th>
-                  <th>Antal</th>
-                  <th>Plats</th>
-                  <th>Registrerad av</th>
+                  <th className="num">Antal</th>
+                  <th>Från</th>
+                  <th>Av</th>
                 </tr>
               </thead>
               <tbody>
-                {withdrawals.map((item) => {
+                {(showAll ? withdrawals : withdrawals.slice(0, RECENT_ROWS)).map((item) => {
                   const part = partsById.get(item.part_id);
                   const order = workOrdersById.get(item.work_order_id);
 
@@ -412,7 +426,7 @@ function WithdrawalsTab({
                           "Okänd artikel"
                         )}
                       </td>
-                      <td>
+                      <td className="num">
                         {formatQuantity(item.quantity, part?.unit)}
                         {item.lots && item.lots.length > 0 && (
                           <small className="part-row-description">{formatLots(item.lots, trackingOf(part))}</small>
@@ -425,6 +439,7 @@ function WithdrawalsTab({
                 })}
               </tbody>
             </DataTable>
+            <ShowAll total={withdrawals.length} open={showAll} onToggle={() => setShowAll(!showAll)} />
           </div>
         )}
       </div>

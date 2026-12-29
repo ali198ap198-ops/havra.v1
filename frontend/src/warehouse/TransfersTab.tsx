@@ -3,12 +3,16 @@ import type { Part, StockLocation, StockTransfer, StockTransferCreate, WorkshopU
 import { workshopErrorMessage } from "../shared/messages";
 import { balanceAt, isActive, locationForPart, locationLabel, vehicleOf } from "../shared/locations";
 import { newIdempotencyKey } from "../api/idempotency";
-import { formatQuantity, parseQuantity, quantityProblem, quantityStep, roundQuantity } from "../shared/quantities";
+import { formatQuantity, parseQuantity, quantityProblem, quantityStep } from "../shared/quantities";
 import { formatDateTime, userLabel } from "../shared/utils";
 import { useUserDirectory } from "../shared/userDirectory";
 import LocationSelect from "./LocationSelect";
 import PartPicker from "./PartPicker";
 import LotFields from "./LotFields";
+import ShowAll from "./ShowAll";
+import StockChange from "./StockChange";
+import StockTerms from "./StockTerms";
+import { RECENT_ROWS, placeChange } from "./stockChange";
 import { usePartLots } from "./partLots";
 import {
   EMPTY_LOT_DRAFT,
@@ -47,6 +51,7 @@ function TransfersTab({ locations, parts, partsById, transfers, currentUser, can
   const [toId, setToId] = useState(myVan?.id ?? "");
   const [quantity, setQuantity] = useState("");
   const [saving, setSaving] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [lotDraft, setLotDraft] = useState<LotDraft>(EMPTY_LOT_DRAFT);
@@ -144,13 +149,8 @@ function TransfersTab({ locations, parts, partsById, transfers, currentUser, can
   return (
     <>
       {canMove && (
-        <form className="panel-card" onSubmit={handleSubmit}>
-          <h2>Flytta material</h2>
-          <p className="part-picker-hint">
-            Flytta mellan lagret och en servicebil, mellan hyllor, eller tillbaka till lagret. Saldot ändras på
-            båda platserna och flytten sparas med vem som gjorde den.
-          </p>
-          <div className="panel-form-grid">
+        <form className="panel-card" aria-label="Ny flytt" onSubmit={handleSubmit}>
+          <div className="panel-form-grid flow-grid">
             <div className="workshop-field">
               <span>Artikel</span>
               <PartPicker
@@ -253,13 +253,18 @@ function TransfersTab({ locations, parts, partsById, transfers, currentUser, can
           {selectedPart && lotReq.problem && (!serial || lotDraft.serialText.trim() !== "" || lotDraft.serials.length > 0) && (
             <div className="workshop-warning workshop-form-message">{lotReq.problem}</div>
           )}
-          {selectedPart && quantityValue !== null && from && to && (
-            <p className="part-picker-hint">
-              {locationLabel(from)}: {formatQuantity(fromBalance, selectedPart.unit)} →{" "}
-              {formatQuantity(roundQuantity(fromBalance - quantityValue), selectedPart.unit)}.{" "}
-              {locationLabel(to)}: {formatQuantity(toBalance, selectedPart.unit)} →{" "}
-              {formatQuantity(roundQuantity(toBalance + quantityValue), selectedPart.unit)}.
-            </p>
+          {selectedPart && (
+            <StockChange
+              part={selectedPart}
+              changes={
+                quantityValue !== null && from && to
+                  ? [
+                      placeChange(locationLabel(from), fromBalance, -quantityValue),
+                      placeChange(locationLabel(to), toBalance, quantityValue),
+                    ]
+                  : []
+              }
+            />
           )}
           {selectedPart && quantityValue !== null && from && quantityValue > fromBalance && (
             <div className="workshop-warning workshop-form-message">
@@ -283,9 +288,15 @@ function TransfersTab({ locations, parts, partsById, transfers, currentUser, can
       )}
 
       <div className="list-section">
-        <h2>Senaste flyttar</h2>
+        <div className="workshop-list-heading">
+          <h2>Senaste flyttar</h2>
+          <StockTerms />
+        </div>
         {transfers.length === 0 ? (
-          <p>Inga flyttar har registrerats ännu.</p>
+          <div className="count-empty">
+            <h2>Inga flyttar än</h2>
+            <p>Flytta mellan hyllor, till en servicebil eller tillbaka till lagret. Flytten syns här med vem som gjorde den.</p>
+          </div>
         ) : (
           <div className="data-table-wrap">
             <DataTable className="data-table">
@@ -300,7 +311,7 @@ function TransfersTab({ locations, parts, partsById, transfers, currentUser, can
                 </tr>
               </thead>
               <tbody>
-                {transfers.map((item) => {
+                {(showAll ? transfers : transfers.slice(0, RECENT_ROWS)).map((item) => {
                   const part = partsById.get(item.part_id);
                   return (
                     <tr key={item.id}>
@@ -328,6 +339,7 @@ function TransfersTab({ locations, parts, partsById, transfers, currentUser, can
                 })}
               </tbody>
             </DataTable>
+            <ShowAll total={transfers.length} open={showAll} onToggle={() => setShowAll(!showAll)} />
           </div>
         )}
       </div>

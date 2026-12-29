@@ -530,6 +530,9 @@ export type StockCountLine = {
   difference: number | null;
   purchase_price: string | null;
   difference_value: string | null;
+  // A large difference that has no reason and was not counted again: the
+  // count cannot be approved yet.
+  needs_reason: boolean;
   // Stock moved in or out since the line was first counted this round.
   moved_since: number | null;
   // Every entry, earlier rounds included.
@@ -588,6 +591,9 @@ export type StockCountSummary = {
   counted_count: number;
   open_unknown_count: number;
 };
+
+// GET /workshop/stock-counts/preview: what a count would have if started now.
+export type StockCountPreview = { lines: number; parts: number; locations: number; busy: number };
 
 export type StockCountDetail = StockCountSummary & {
   // Whether expected quantities and differences are shown to the caller.

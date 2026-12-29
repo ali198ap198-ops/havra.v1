@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { fullyReceived, groupSuggestions, orderMailto, orderText, remaining } from "../src/warehouse/purchasing.ts";
+import { fullyReceived, groupSuggestions, orderMailto, orderText, receivedShare, receivedText, remaining } from "../src/warehouse/purchasing.ts";
 import { EMPTY_DRAFT, draftFromPart, draftProblems, partUpdate } from "../src/warehouse/partForm.ts";
 import type { Part, PurchaseOrder, PurchaseSuggestion, Supplier } from "../src/shared/types.ts";
 
@@ -153,5 +153,21 @@ describe("purchasing fields on the part form", () => {
       "Leveranstiden ska vara ett antal dagar (0–365), eller tom.",
     ]);
     assert.deepEqual(draftProblems({ ...EMPTY_DRAFT, name: "x", minLevel: "4", maxLevel: "8", leadTimeDays: "7" }), []);
+  });
+});
+
+describe("how much of an order has come in", () => {
+  const line = (quantity: number, received_quantity: number) => ({ quantity, received_quantity }) as PurchaseOrder["lines"][number];
+
+  it("counts the lines that are complete", () => {
+    assert.equal(receivedText({ status: "ordered", lines: [line(4, 4), line(10, 3)] }), "1 av 2 rader");
+    assert.equal(receivedText({ status: "ordered", lines: [line(4, 0)] }), "0 av 1 rad");
+    assert.equal(receivedText({ status: "draft", lines: [line(4, 0)] }), "1 rad");
+  });
+
+  it("gives the share, never more than all of it", () => {
+    assert.equal(receivedShare({ lines: [line(4, 4), line(10, 5)] }), 0.75);
+    assert.equal(receivedShare({ lines: [line(4, 6)] }), 1);
+    assert.equal(receivedShare({ lines: [] }), 0);
   });
 });

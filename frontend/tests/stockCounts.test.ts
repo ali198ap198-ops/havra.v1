@@ -4,6 +4,11 @@ import { describe, it } from "node:test";
 
 import {
   addToDraft,
+  countersByPlace,
+  lineStatus,
+  nextUncounted,
+  previewText,
+  reviewSummary,
   approvalBlock,
   countedProgress,
   deviation,
@@ -83,6 +88,7 @@ function line(id: string, fields: Partial<StockCountLine> = {}): StockCountLine 
     difference: null,
     purchase_price: null,
     difference_value: null,
+    needs_reason: false,
     moved_since: null,
     entries: [],
     ...fields,
@@ -266,8 +272,9 @@ describe("approving a count", () => {
       approvalBlock(detail({ counted_by_you: true }), true),
       "Du har räknat i inventeringen. Någon annan måste godkänna den.",
     );
-    assert.match(approvalBlock(detail({ open_unknown_count: 2 }), true), /^2 okända varor/);
-    assert.equal(approvalBlock(detail({ counted_count: 1 }), true), "1 rader är inte räknade.");
+    assert.match(approvalBlock(detail({ open_unknown_count: 2 }), true), /^2 okända varor behöver/);
+    assert.match(approvalBlock(detail({ open_unknown_count: 1 }), true), /^1 okänd vara behöver/);
+    assert.equal(approvalBlock(detail({ counted_count: 1 }), true), "1 rad är inte räknad.");
   });
 
   it("says what changes in stock", () => {
@@ -301,13 +308,13 @@ describe("stock count messages in Swedish", () => {
     );
     assert.equal(
       translateBackendMessage("2 unknown items are not linked to a part or dismissed yet"),
-      "2 okända varor är inte kopplade till en artikel eller avfärdade än.",
+      "2 okända varor behöver kopplas till en artikel eller avfärdas innan inventeringen kan godkännas.",
     );
     assert.match(
       translateBackendMessage(
         "The stock of 1 lines was counted again or got batch or serial numbers after it was counted here. Send them for a recount.",
       ),
-      /^Saldot på 1 rader har räknats/,
+      /^Saldot på 1 rad har räknats/,
     );
     assert.equal(
       translateBackendMessage('The stock is being counted in the stock count "Hylla 14B". Count it there.'),
@@ -542,5 +549,55 @@ describe("count order, other counters and quick scan", () => {
     const broken = { getItem: () => { throw new Error("no"); }, setItem: () => { throw new Error("no"); }, removeItem: () => { throw new Error("no"); } };
     assert.equal(readQuickScan(broken), false);
     writeQuickScan(broken, true);
+  });
+});
+
+describe("the guided count", () => {
+  const at = (id: string, code: string, fields: Partial<StockCountLine> = {}) =>
+    line(id, { location_id: code, location_code: code, ...fields });
+
+  it("goes on to the next line not counted, and starts over at the end", () => {
+    const lines = [at("c", "2A"), at("a", "1A", { counted: 0 }), at("b", "1B")];
+    assert.equal(nextUncounted(lines)?.id, "b");
+    assert.equal(nextUncounted(lines, "b")?.id, "c");
+    assert.equal(nextUncounted(lines, "c")?.id, "b");
+    // The line just saved may still look uncounted here.
+    assert.equal(nextUncounted([at("a", "1A")], "a"), undefined);
+  });
+
+  it("never shows an uncounted line as 0", () => {
+    assert.equal(lineStatus(line("a")).text, "Ej räknad");
+    assert.equal(lineStatus(line("a", { counted: 0 })).text, "Räknad: 0 st");
+    assert.equal(lineStatus(line("a", { counted: 3, recount: true })).text, "Kontrollräkning krävs");
+    assert.deepEqual(lineStatus(line("a", { counted: 3, needs_reason: true })), {
+      state: "check",
+      text: "Räknad: 3 st, orsak behövs",
+    });
+  });
+
+  it("tells who else counts at a place", () => {
+    const mine = at("a", "1A", { entries: [entry(1, 2, "jag@x.se")] });
+    const theirs = at("b", "1A", { entries: [entry(1, 2, "eva@x.se")] });
+    const people = countersByPlace([mine, theirs], "jag@x.se", (email) => email.replace("@x.se", ""));
+    assert.deepEqual([...people], [["1A", ["eva"]]]);
+  });
+
+  it("says what the count would cover before it starts", () => {
+    assert.equal(previewText({ lines: 1, parts: 1, locations: 1, busy: 0 }).title, "1 rad att räkna");
+    assert.match(previewText({ lines: 8, parts: 5, locations: 3, busy: 2 }).detail, /^5 artiklar på 3 platser\. 2 saldon räknas redan/);
+    assert.match(previewText({ lines: 0, parts: 0, locations: 0, busy: 0 }).title, /inget att räkna/);
+  });
+
+  it("sums the review up and holds the approval until reasons are given", () => {
+    const lines = [
+      line("a", { counted: 1, expected: 5, difference: -4, needs_reason: true, entries: [entry(1, 1, "eva@x.se")] }),
+      line("b", { counted: 2, expected: 2, difference: 0 }),
+    ];
+    const summary = reviewSummary(detail({ lines }));
+    assert.equal(summary.differing, 1);
+    assert.equal(summary.needsReason, 1);
+    assert.deepEqual(summary.counters, ["eva@x.se"]);
+    assert.equal(summary.lastSaved, "2026-12-05T10:00:00Z");
+    assert.match(approvalBlock(detail({ lines }), true), /^1 rad har en stor avvikelse/);
   });
 });

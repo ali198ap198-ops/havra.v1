@@ -60,7 +60,7 @@ function PartPicker({
         </div>
         {!hideStock && (
           <span className="stock-pill">
-            Saldo: {selectedPart.stock_quantity}
+            Saldo: {formatQuantity(selectedPart.stock_quantity, selectedPart.unit)}
           </span>
         )}
         <button
@@ -103,7 +103,7 @@ function PartPicker({
             if (match) choose(match.part);
           }
         }}
-        placeholder="Sök artikel eller nummer"
+        placeholder="Nummer, namn eller streckkod"
         aria-label="Sök artikel"
         disabled={disabled}
       />

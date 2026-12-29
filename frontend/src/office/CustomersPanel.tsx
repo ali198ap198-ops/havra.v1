@@ -92,7 +92,7 @@ function CustomersPanel({ apiRequest, canEdit, canPlan, customers, machines, job
         )}
         {canEdit && !adding && (
           <Link className="button" to={`${PATHS.setup}?lista=customers`}>
-            <FileUp size={16} aria-hidden="true" /> Läs in från fil
+            <FileUp size={16} aria-hidden="true" /> Importera från fil
           </Link>
         )}
       </div>

@@ -284,7 +284,7 @@ Som `admin@demo.se`:
   tekniker. Dra 1004 från "Att planera" till Sara en dag, eller tryck på
   jobbet och välj tekniker och dag. Kuvertet vid dagen skickar dagens
   arbetsordrar som PDF till teknikerna (i demon bara till loggen).
-- **Lägg upp lagret** (även för `lager@demo.se` och `kontor@demo.se`): välj
+- **Importera lagerdata** (även för `lager@demo.se` och `kontor@demo.se`): välj
   en Excel- eller CSV-fil med artiklar, kunder eller maskiner, till exempel
   en export från Winbas eller Pyramid. Appen gissar vad filen är och vilken
   kolumn som är vad, visar vad som blir nytt och ändrat och vilka rader som

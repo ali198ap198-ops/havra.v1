@@ -1591,6 +1591,7 @@ PARTS_ONLY_FOR_ROLLING = "Only a rolling count takes a number of parts"
 LINE_OR_PART = "Give either a line of the count or a part and a location"
 LOT_ONLY_WITH_PART = "A batch or serial number is given with a part, not with a line"
 PART_TO_LINK = "Give the part the goods are"
+REASON_TO_DISMISS = "Give a reason to dismiss the goods"
 NOTHING_TO_LINK = "A dismissed item is linked to no part"
 
 # Trimmed; an empty text is stored as NULL.
@@ -1638,6 +1639,16 @@ class StockCountCreate(BaseModel):
         if self.parts is not None and self.kind != "rolling":
             raise ValueError(PARTS_ONLY_FOR_ROLLING)
         return self
+
+
+class StockCountPreview(BaseModel):
+    """What a count would cover if it was started now."""
+
+    lines: int
+    parts: int
+    locations: int
+    # Balances left out because an open count already has them.
+    busy: int
 
 
 class StockCountEntryCreate(BaseModel):
@@ -1707,6 +1718,8 @@ class StockCountUnknownResolve(BaseModel):
             self.part_id is not None or self.lot_number is not None or self.best_before is not None
         ):
             raise ValueError(NOTHING_TO_LINK)
+        if self.resolution == "dismissed" and self.comment is None:
+            raise ValueError(REASON_TO_DISMISS)
         return self
 
 
@@ -1748,6 +1761,9 @@ class StockCountLineResponse(BaseModel):
     # difference x purchase price, in kronor (a string, like prices);
     # null if either is unknown.
     difference_value: Decimal | None
+    # A large difference: the count cannot be approved until the line has a
+    # reason or has been counted again.
+    needs_reason: bool
     # Stock moved in or out of the balance since it was first counted
     # this round (withdrawals during the count); kept at approval.
     moved_since: QuantityOut | None

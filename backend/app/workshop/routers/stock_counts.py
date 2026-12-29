@@ -67,6 +67,18 @@ def create_count(
     return _detail(db, actor, count.id)
 
 
+@router.get("/preview", response_model=schemas.StockCountPreview)
+def preview_count(
+    kind: schemas.StockCountKind,
+    location_id: uuid.UUID | None = None,
+    parts: int | None = Query(default=None, ge=1, le=schemas.MAX_ROLLING_PARTS),
+    db: Session = Depends(get_db),
+    actor: WorkshopActor = Depends(stock_counter),
+):
+    """How many lines a count would have, before it is started."""
+    return stock_count_service.preview(db, actor.tenant_id, kind, location_id, parts)
+
+
 @router.get("/{count_id}", response_model=schemas.StockCountDetail)
 def get_count(
     count_id: uuid.UUID,

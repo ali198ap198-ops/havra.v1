@@ -4,12 +4,16 @@ import { workshopErrorMessage } from "../shared/messages";
 import { formatDateTime, userLabel } from "../shared/utils";
 import { useUserDirectory } from "../shared/userDirectory";
 import { newIdempotencyKey } from "../api/idempotency";
-import { MAX_RECEIPT_REFERENCE_LENGTH, normalizeReceiptReference, receiptStockPreview } from "./receipts";
+import { MAX_RECEIPT_REFERENCE_LENGTH, normalizeReceiptReference } from "./receipts";
 import PartPicker from "./PartPicker";
 import LocationSelect from "./LocationSelect";
 import { balanceAt, locationForPart, locationLabel } from "../shared/locations";
 import { formatQuantity, parseQuantity, quantityProblem, quantityStep } from "../shared/quantities";
 import LotFields from "./LotFields";
+import ShowAll from "./ShowAll";
+import StockChange from "./StockChange";
+import StockTerms from "./StockTerms";
+import { RECENT_ROWS, placeChange } from "./stockChange";
 import DeliveryNotePanel, { type TrackedLine } from "./DeliveryNotePanel";
 import { usePartLots } from "./partLots";
 import {
@@ -69,6 +73,7 @@ function ReceiptsTab({
   // Goods ordered for a repair go straight onto the work order.
   const [workOrderId, setWorkOrderId] = useState("");
   const [saving, setSaving] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [lotDraft, setLotDraft] = useState<LotDraft>(EMPTY_LOT_DRAFT);
@@ -192,10 +197,9 @@ function ReceiptsTab({
       )}
       {canManage && (
         <form className="panel-card" onSubmit={handleSubmit} ref={formRef}>
-          <h2>Registrera inleverans</h2>
+          <h2>Ta emot utan beställning</h2>
           <p className="part-picker-hint">
-            Registrera material som har kommit in, till en plats eller direkt till en arbetsorder.
-            Lagersaldot ökar direkt och inleveransen sparas med vem som registrerade den.
+            För material som inte finns på en inköpsorder. Lägg det på en plats eller direkt på en arbetsorder.
           </p>
           {orderLine && (
             <div className="notice">
@@ -206,7 +210,7 @@ function ReceiptsTab({
             </div>
           )}
 
-          <div className="panel-form-grid">
+          <div className="panel-form-grid flow-grid">
             {/* Not a <label>: the picker contains buttons. */}
             <div className="workshop-field">
               <span>Artikel</span>
@@ -315,11 +319,19 @@ function ReceiptsTab({
           {selectedPart && lotReq.problem && (lotTouched || typedQuantity !== null) && (
             <div className="workshop-warning workshop-form-message">{lotReq.problem}</div>
           )}
-          {selectedPart && quantityValue !== null && target && (
+          {selectedPart && (
+            <StockChange
+              part={selectedPart}
+              changes={
+                quantityValue !== null && target && !order
+                  ? [placeChange(locationLabel(target), balanceAt(selectedPart, target.id), quantityValue)]
+                  : []
+              }
+            />
+          )}
+          {selectedPart && order && (
             <p className="part-picker-hint">
-              {order
-                ? `Materialet läggs direkt på arbetsorder ${order.order_number}; saldot på ${locationLabel(target)} ändras inte.`
-                : `${locationLabel(target)}: ${receiptStockPreview(balanceAt(selectedPart, target.id), quantityValue, selectedPart.unit)}`}
+              Materialet läggs direkt på arbetsorder {order.order_number}. Lagersaldot ändras inte.
             </p>
           )}
           {error && <div className="document-error workshop-form-message">{error}</div>}
@@ -350,10 +362,16 @@ function ReceiptsTab({
       )}
 
       <div className="list-section">
-        <h2>Registrerade inleveranser</h2>
+        <div className="workshop-list-heading">
+          <h2>Senaste inleveranser</h2>
+          <StockTerms />
+        </div>
 
         {receipts.length === 0 ? (
-          <p>Inga inleveranser har registrerats ännu.</p>
+          <div className="count-empty">
+            <h2>Inga inleveranser än</h2>
+            <p>När du tar emot varor syns de här med antal, plats, följesedel och vem som tog emot dem.</p>
+          </div>
         ) : (
           <div className="data-table-wrap">
             <DataTable className="data-table">
@@ -361,14 +379,14 @@ function ReceiptsTab({
                 <tr>
                   <th>Tidpunkt</th>
                   <th>Artikel</th>
-                  <th>Antal</th>
-                  <th>Plats</th>
+                  <th className="num">Antal</th>
+                  <th>Till</th>
                   <th>Referens</th>
-                  <th>Registrerad av</th>
+                  <th>Av</th>
                 </tr>
               </thead>
               <tbody>
-                {receipts.map((item) => {
+                {(showAll ? receipts : receipts.slice(0, RECENT_ROWS)).map((item) => {
                   const part = partsById.get(item.part_id);
 
                   return (
@@ -383,7 +401,7 @@ function ReceiptsTab({
                           "Okänd artikel"
                         )}
                       </td>
-                      <td>
+                      <td className="num">
                         {formatQuantity(item.quantity, part?.unit)}
                         {item.lots && item.lots.length > 0 && (
                           <small className="part-row-description">{formatLots(item.lots, trackingOf(part))}</small>
@@ -397,6 +415,7 @@ function ReceiptsTab({
                 })}
               </tbody>
             </DataTable>
+            <ShowAll total={receipts.length} open={showAll} onToggle={() => setShowAll(!showAll)} />
           </div>
         )}
       </div>

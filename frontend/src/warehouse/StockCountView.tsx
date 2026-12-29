@@ -1,7 +1,9 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Link } from "react-router";
 import type {
   CountReason,
   Part,
+  PartCreate,
   StockCountCreate,
   StockCountDetail,
   StockCountEntryCreate,
@@ -13,7 +15,10 @@ import type {
   WorkshopUser,
 } from "../shared/types";
 import { workshopErrorMessage } from "../shared/messages";
-import { byUserLabel, formatDateTime } from "../shared/utils";
+import { byUserLabel, formatDateTime, personName } from "../shared/utils";
+import { formatMoney } from "../shared/jobLogic";
+import { warehousePath } from "../app/navigation";
+import { useMessagePolling } from "../messages/useMessagePolling";
 import { useUserDirectory } from "../shared/userDirectory";
 import { locationLabel } from "../shared/locations";
 import { browserStorage, readFlag, writeFlag } from "../shared/storage";
@@ -23,10 +28,11 @@ import {
   HIDE_EXPECTED_KEY,
   approvalBlock,
   approvalConfirmation,
-  formatValue,
+  hasDifference,
   pendingEntries,
   pendingFromDrafts,
-  progressText,
+  countedProgress,
+  reviewSummary,
   withQueuedCounts,
   withSavedLines,
   withoutSaved,
@@ -34,7 +40,8 @@ import {
 } from "./stockCounts";
 import { useQueuedFor, useReloadWhenDelivered } from "../offline/OfflineContext";
 import { queuedCounts, queuedFound } from "../offline/projection";
-import { Download } from "lucide-react";
+import { ArrowLeft, CircleCheck, Download } from "lucide-react";
+import CountSteps from "./CountSteps";
 import DownloadButton from "../shared/DownloadButton";
 import { REPORT_FORMATS, type ReportFormat } from "../shared/download";
 import StockCountCounting from "./StockCountCounting";
@@ -59,9 +66,19 @@ export type StockCountActions = {
   recount: (countId: string, lineIds: string[]) => Promise<StockCountDetail>;
   approve: (countId: string) => Promise<StockCountDetail>;
   cancel: (countId: string) => Promise<StockCountDetail>;
+  /** A new article for unknown goods, with no stock: the count gives it. */
+  createPart: ((data: PartCreate, barcode: string | null) => Promise<Part>) | null;
   // The count as a CSV or Excel file; resolves to a File.
   report: (countId: string, format: ReportFormat) => Promise<unknown>;
 };
+
+// The time alone for today: "05:05"; a day-old save shows its date.
+function savedTime(value: string): string {
+  const date = new Date(value);
+  return date.toDateString() === new Date().toDateString()
+    ? date.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })
+    : formatDateTime(value);
+}
 
 type Props = {
   countId: string;
@@ -127,6 +144,31 @@ function StockCountView({
     };
   }, [countId]);
 
+  // Others count at the same time: what they saved comes in while the
+  // page is open. Not while something is being saved here, and dropped if
+  // something was saved meanwhile, so nothing goes back a step.
+  const saves = useRef(0);
+  useMessagePolling(() => {
+    if (busy || loaded.detail === null || (loaded.detail.status !== "counting" && loaded.detail.status !== "review")) return;
+    const before = saves.current;
+    actions.load(countId).then(
+      (detail) => {
+        if (saves.current === before) setLoaded({ detail, error: "" });
+      },
+      // Offline, or a passing error: the next round tries again.
+      () => undefined,
+    );
+  });
+
+  // The next step starts at its top: the summary, or the receipt.
+  const topRef = useRef<HTMLDivElement>(null);
+  const status = loaded.detail?.status;
+  const shownStatus = useRef(status);
+  useEffect(() => {
+    if (shownStatus.current && status !== shownStatus.current) topRef.current?.scrollIntoView?.({ block: "start" });
+    shownStatus.current = status;
+  }, [status]);
+
   useEffect(() => {
     if (confirming) confirmRef.current?.focus();
   }, [confirming]);
@@ -135,7 +177,7 @@ function StockCountView({
   if (!count) {
     return (
       <div className="list-section workshop-detail">
-        <button type="button" onClick={onClose}>
+        <button type="button" className="button ghost back" onClick={onClose}>
           Alla inventeringar
         </button>
         {loaded.error ? (
@@ -156,12 +198,14 @@ function StockCountView({
   const scope = count.location_id ? locationsById.get(count.location_id) : undefined;
 
   function setDetail(detail: StockCountDetail) {
+    saves.current += 1;
     setLoaded({ detail, error: "" });
   }
 
   // Runs a change; afterwards shows `done`, or the error and the count as
   // it is now (someone else may have changed it).
   async function run(change: () => Promise<void>, done: string, failure: string) {
+    saves.current += 1;
     setBusy(true);
     setError("");
     setSuccess("");
@@ -183,6 +227,7 @@ function StockCountView({
 
   async function saveEntries(entries: StockCountEntryCreate[]) {
     if (!count) return;
+    saves.current += 1;
     setBusy(true);
     setError("");
     setSuccess("");
@@ -230,7 +275,9 @@ function StockCountView({
 
   async function updateLine(lineId: string, data: { reason?: CountReason | null; note?: string | null }) {
     if (!count) return;
+    saves.current += 1;
     const line = await actions.updateLine(count.id, lineId, data);
+    saves.current += 1;
     setLoaded((current) =>
       current.detail
         ? {
@@ -253,65 +300,52 @@ function StockCountView({
     });
   }
 
-  const statusLine = [
+  async function giveReason(lineIds: string[], reason: CountReason) {
+    setBusy(true);
+    try {
+      for (const lineId of lineIds) await updateLine(lineId, { reason });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const progress = countedProgress(count);
+  const summary = reviewSummary(count);
+  const place = scope ? locationLabel(scope) : "Alla platser";
+  const adjusted = count.lines.filter(hasDifference).length;
+  const by = (userId: string | null) => byUserLabel(userId, currentUser, userDirectory);
+  const about = [
     COUNT_KIND_LABELS[count.kind],
-    scope ? locationLabel(scope) : "Alla platser",
-    count.blind ? "Blindräkning" : "",
-    progressText(count),
+    place,
+    count.blind ? "blindräkning" : "",
+    `startad ${formatDateTime(count.created_at)} av ${by(count.created_by)}`,
+    count.submitted_at ? `skickad till granskning ${formatDateTime(count.submitted_at)} av ${by(count.submitted_by)}` : "",
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 
   return (
-    <>
-      <div className="list-section workshop-detail count-header">
-        <button type="button" onClick={onClose} disabled={busy}>
-          Alla inventeringar
+    <div className="count-view" ref={topRef}>
+      <div className="count-header">
+        <button type="button" className="button ghost back" onClick={onClose} disabled={busy}>
+          <ArrowLeft size={16} aria-hidden="true" /> Alla inventeringar
         </button>
-        <h2>
-          {count.name} <span className={`count-status ${count.status}`}>{COUNT_STATUS_LABELS[count.status]}</span>
-        </h2>
-        <p className="part-picker-hint">{statusLine}</p>
-        <p className="part-picker-hint">
-          Startad {formatDateTime(count.created_at)} av {byUserLabel(count.created_by, currentUser, userDirectory)}
-          {count.submitted_at &&
-            `, skickad till granskning ${formatDateTime(count.submitted_at)} av ${byUserLabel(count.submitted_by, currentUser, userDirectory)}`}
-          {count.approved_at &&
-            `, godkänd ${formatDateTime(count.approved_at)} av ${byUserLabel(count.approved_by, currentUser, userDirectory)}`}
-          {count.cancelled_at &&
-            `, avbruten ${formatDateTime(count.cancelled_at)} av ${byUserLabel(count.cancelled_by, currentUser, userDirectory)}`}
-          .
-        </p>
-        {count.notes && <p>{count.notes}</p>}
-        {count.shows_expected && count.difference_value !== null && count.counted_count > 0 && (
-          <p>
-            Värde av differenserna (inköpspris): <strong>{formatValue(count.difference_value)}</strong>
-          </p>
-        )}
-        <div className="count-header-actions">
-          <button
-            type="button"
-            onClick={() => void run(async () => setDetail(await actions.load(count.id)), "", "Kunde inte hämta inventeringen.")}
-            disabled={busy}
-          >
-            Uppdatera
-          </button>
-          {/* Reports are for the office afterwards; folded so counting on a
-              phone starts right under the heading. */}
-          <details className="count-reports">
-            <summary>Rapporter</summary>
-            {REPORT_FORMATS.map(({ format, label }) => (
-              <DownloadButton
-                key={format}
-                fetchFile={() => actions.report(count.id, format)}
-                fileName={`inventering.${format}`}
-                disabled={busy}
-              >
-                <Download size={16} /> Rapport ({label})
-              </DownloadButton>
-            ))}
-          </details>
+        <div className="count-title">
+          <h2>
+            {count.name} <span className={`count-status ${count.status}`}>{COUNT_STATUS_LABELS[count.status]}</span>
+          </h2>
+          <CountSteps step={count.status === "counting" ? 1 : count.status === "review" ? 2 : 3} />
         </div>
+        <p className="wh-muted count-about">
+          {about}.{count.notes && ` ${count.notes}`}
+        </p>
+        {count.status === "counting" && (
+          <div className="count-progress">
+            <progress max={Math.max(count.line_count, 1)} value={count.counted_count} aria-label="Räknade rader" />
+            <strong>{progress.text}</strong>
+            {summary.lastSaved && <span className="wh-muted">Senast sparat {savedTime(summary.lastSaved)}</span>}
+          </div>
+        )}
       </div>
 
       {error && <div className="notice error">{error}</div>}
@@ -338,12 +372,88 @@ function StockCountView({
             setHideExpected(hide);
             writeFlag(browserStorage(), HIDE_EXPECTED_KEY, hide, false);
           }}
+          onReason={(lineId, reason) => updateLine(lineId, { reason })}
           busy={busy}
           userId={currentUser.id}
         />
       )}
 
+      {!open && (
+        <section className={`count-done ${count.status}`} aria-label="Kvitto">
+          <h3>
+            {count.status === "approved" && <CircleCheck size={20} aria-hidden="true" />}
+            {count.status === "approved" ? "Inventeringen är klar" : "Inventeringen avbröts"}
+          </h3>
+          <p>
+            {count.status === "approved"
+              ? `Godkänd ${formatDateTime(count.approved_at)} av ${by(count.approved_by)}. ${
+                  adjusted === 0 ? "Allt stämde, inga saldon ändrades." : `${adjusted} ${adjusted === 1 ? "saldo" : "saldon"} rättades i lagret.`
+                }`
+              : `Avbruten ${formatDateTime(count.cancelled_at)} av ${by(count.cancelled_by)}. Inget i lagret ändrades.`}
+          </p>
+          <div className="count-focus-actions">
+            {REPORT_FORMATS.map(({ format, label }) => (
+              <DownloadButton key={format} fetchFile={() => actions.report(count.id, format)} fileName={`inventering.${format}`}>
+                <Download size={16} aria-hidden="true" /> Ladda ner rapport ({label})
+              </DownloadButton>
+            ))}
+            {count.status === "approved" && <Link to={warehousePath("reports")}>Se ändringarna i lagerhändelserna</Link>}
+          </div>
+        </section>
+      )}
+
+      {count.status !== "counting" && (
+        <dl className="count-summary">
+          <div>
+            <dt>Räknade rader</dt>
+            <dd>
+              {count.counted_count} av {count.line_count}
+            </dd>
+          </div>
+          {count.shows_expected && (
+            <div>
+              <dt>Avvikelser</dt>
+              <dd>{summary.differing}</dd>
+            </div>
+          )}
+          {count.shows_expected && count.difference_value !== null && (
+            <div>
+              <dt>Värde av differenserna</dt>
+              <dd>{formatMoney(count.difference_value)}</dd>
+            </div>
+          )}
+          {open && (
+            <div className={summary.needsReason > 0 ? "warning" : ""}>
+              <dt>Saknar orsak</dt>
+              <dd>{summary.needsReason}</dd>
+            </div>
+          )}
+          <div className={count.open_unknown_count > 0 ? "warning" : ""}>
+            <dt>Okända varor</dt>
+            <dd>{count.open_unknown_count > 0 ? `${count.open_unknown_count} att hantera` : count.unknowns.length}</dd>
+          </div>
+          <div>
+            <dt>Räknat av</dt>
+            <dd className="text">{summary.counters.map(personName).join(", ") || "Ingen"}</dd>
+          </div>
+        </dl>
+      )}
+
+      <StockCountUnknowns
+        unknowns={count.unknowns}
+        parts={parts}
+        currentUser={currentUser}
+        canResolve={open && canCount}
+        hideStock={!count.shows_expected}
+        busy={busy}
+        onResolve={resolveUnknown}
+        onCreatePart={actions.createPart}
+      />
+
       <StockCountLines
+        key={count.status}
+        folded={counting}
+        onReasons={giveReason}
         count={count}
         hideExpected={counting && hideExpected}
         canEdit={open && canCount}
@@ -354,23 +464,13 @@ function StockCountView({
         busy={busy}
       />
 
-      <StockCountUnknowns
-        unknowns={count.unknowns}
-        parts={parts}
-        currentUser={currentUser}
-        canResolve={open && canCount}
-        hideStock={!count.shows_expected}
-        busy={busy}
-        onResolve={resolveUnknown}
-      />
-
       {open && (canCount || canApprove) && (
-        <div className="list-section workshop-detail count-actions">
+        <div className={`count-actions${counting && uncounted > 0 ? " waiting" : ""}`}>
           {counting && (
             <>
               <button
                 type="button"
-                className="panel-primary-button"
+                className="button primary"
                 onClick={() =>
                   void run(
                     async () => setDetail(await actions.submit(count.id)),
@@ -382,20 +482,22 @@ function StockCountView({
               >
                 Skicka till granskning
               </button>
-              {unsaved > 0 && <p className="part-picker-hint">Spara räkningen först.</p>}
-              {unsaved === 0 && uncounted > 0 && (
-                <p className="part-picker-hint">
-                  {uncounted} {uncounted === 1 ? "rad är" : "rader är"} inte räknade. Räkna dem, med "0 st (Tom hylla)" om
-                  inget finns.
-                </p>
-              )}
+              <p className="part-picker-hint">
+                {unsaved > 0
+                  ? "Spara det du har skrivit först."
+                  : uncounted > 0
+                    ? `${uncounted === 1 ? "1 rad är kvar" : `${uncounted} rader är kvar`} att räkna. Finns inget på hyllan väljer du Tom hylla.`
+                    : "Allt är räknat. Någon som inte har räknat granskar och godkänner."}
+              </p>
             </>
           )}
 
+          {count.status === "review" && !canApprove && <p className="part-picker-hint">{block}</p>}
           {count.status === "review" && canApprove && (
             <>
               <button
                 type="button"
+                className="button secondary"
                 onClick={() =>
                   void run(
                     async () => {
@@ -412,7 +514,7 @@ function StockCountView({
               </button>
               <button
                 type="button"
-                className="row-action-success"
+                className="button primary"
                 onClick={() => setConfirming("approve")}
                 disabled={busy || block !== "" || confirming !== null}
                 title={block || undefined}
@@ -426,7 +528,7 @@ function StockCountView({
           {mayCancel && (
             <button
               type="button"
-              className="row-action-danger"
+              className="button ghost count-cancel"
               onClick={() => setConfirming("cancel")}
               disabled={busy || confirming !== null}
             >
@@ -453,7 +555,7 @@ function StockCountView({
               <div className="row-actions">
                 <button
                   type="button"
-                  className={confirming === "approve" ? "row-action-success" : "row-action-danger"}
+                  className={`button ${confirming === "approve" ? "primary" : "danger"}`}
                   onClick={() =>
                     confirming === "approve"
                       ? void run(
@@ -479,7 +581,7 @@ function StockCountView({
           )}
         </div>
       )}
-    </>
+    </div>
   );
 }
 

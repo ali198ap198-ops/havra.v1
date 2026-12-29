@@ -178,8 +178,8 @@ function PickList({
         </label>
       </div>
       <p className="part-picker-hint">
-        Material som kontoret har planerat på jobben och som saknas i teknikerns bil. "Lägg i bilen" flyttar det från
-        lagret till teknikerns servicebil.
+        Material som är planerat på jobben men saknas i teknikerns bil. Plocka det och tryck "Lägg i bilen", så flyttas
+        saldot dit.
       </p>
       {query.error ? (
         <div className="notice error">{workshopErrorMessage(query.error, "Kunde inte hämta plocklistan.")}</div>
@@ -238,7 +238,7 @@ function PickList({
                 </p>
               )}
               {canMove && job.van_location_id && left.length > tracked.length && (
-                <button type="button" className="button" disabled={busy !== ""} onClick={() => void pick(job)}>
+                <button type="button" className="button primary" disabled={busy !== ""} onClick={() => void pick(job)}>
                   {busy === job.work_order_id ? "Flyttar..." : "Lägg i bilen"}
                 </button>
               )}
@@ -345,8 +345,7 @@ function VanLevels({
   return (
     <>
       <p className="part-picker-hint">
-        Bestäm vad bilen ska ha med sig. När en artikel går under minsta antal fylls den på upp till högsta antal från sin
-        plats i lagret.
+        Under minsta antal fylls artikeln på upp till högsta antal, från sin plats i lagret.
       </p>
       {rows.length === 0 ? (
         <p>Inga nivåer för den här bilen än.</p>
@@ -402,7 +401,7 @@ function VanLevels({
         </div>
       )}
       {canMove && refills.length > 1 && (
-        <button type="button" className="button" disabled={busy} onClick={() => void refillAll(refills)}>
+        <button type="button" className="button primary" disabled={busy} onClick={() => void refillAll(refills)}>
           Fyll på allt ({refills.length} artiklar)
         </button>
       )}

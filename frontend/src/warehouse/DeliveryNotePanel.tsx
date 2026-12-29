@@ -3,7 +3,7 @@ import { useApiQuery } from "../api/query";
 import type { Part, PurchaseOrder, StockLocation, StockReceiptCreate, Supplier } from "../shared/types";
 import { workshopErrorMessage } from "../shared/messages";
 import { newIdempotencyKey } from "../api/idempotency";
-import { formatQuantity, parseQuantity } from "../shared/quantities";
+import { formatQuantity, parseQuantity, roundQuantity } from "../shared/quantities";
 import { locationForPart } from "../shared/locations";
 import { trackingOf } from "../shared/lots";
 import LocationSelect from "./LocationSelect";
@@ -130,8 +130,8 @@ function DeliveryNotePanel({ partsById, locations, onCreate, onTracked }: Props)
     <section className="panel-card delivery-note">
       <h2>Ta emot en leverans</h2>
       <p className="part-picker-hint">
-        Välj inköpsordern och stäm av följesedeln rad för rad. Det som fortfarande väntas är ifyllt; ändra det som
-        inte stämmer och sätt 0 på det som inte kom.
+        Välj inköpsordern och jämför med följesedeln. Ändra antalet där det skiljer och skriv 0 på det som inte kom.
+        Resten ligger kvar som beställt.
       </p>
       <div className="panel-form-grid">
         <label>
@@ -166,8 +166,10 @@ function DeliveryNotePanel({ partsById, locations, onCreate, onTracked }: Props)
             <thead>
               <tr>
                 <th>Artikel</th>
-                <th>Väntas</th>
-                <th>Kom</th>
+                <th className="num">Beställt</th>
+                <th className="num">Mottaget förut</th>
+                <th>Kom nu</th>
+                <th className="num">Kvar sedan</th>
                 <th>Plats</th>
               </tr>
             </thead>
@@ -177,7 +179,8 @@ function DeliveryNotePanel({ partsById, locations, onCreate, onTracked }: Props)
                   <td>
                     {part?.article_number ?? "?"} {part?.name ?? ""}
                   </td>
-                  <td>{formatQuantity(remaining(line), part?.unit ?? "st")}</td>
+                  <td className="num">{formatQuantity(line.quantity, part?.unit ?? "st")}</td>
+                  <td className="num">{formatQuantity(line.received_quantity, part?.unit ?? "st")}</td>
                   <td>
                     <input
                       className={`panel-select quantity-input ${quantity === null ? "invalid" : ""}`}
@@ -193,6 +196,11 @@ function DeliveryNotePanel({ partsById, locations, onCreate, onTracked }: Props)
                     {quantity !== null && quantity > remaining(line) && (
                       <div className="part-picker-hint">Mer än beställt</div>
                     )}
+                  </td>
+                  <td className="num">
+                    {quantity === null
+                      ? "–"
+                      : formatQuantity(Math.max(0, roundQuantity(remaining(line) - quantity)), part?.unit ?? "st")}
                   </td>
                   <td>
                     <LocationSelect

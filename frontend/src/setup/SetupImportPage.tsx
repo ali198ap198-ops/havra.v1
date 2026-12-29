@@ -193,7 +193,7 @@ function SetupImportPage({ apiRequest, role }: Props) {
 
   return (
     <div className="page setup-page">
-      <h1>Lägg upp lagret</h1>
+      <h1>Importera lagerdata</h1>
       <p className="muted setup-intro">
         Läs in era artiklar med saldo, era kunder och deras maskiner från en Excel- eller CSV-fil, till exempel en
         export från Winbas, Pyramid eller en egen lista. Appen känner själv igen kolumnerna, även utan bra rubriker, och
