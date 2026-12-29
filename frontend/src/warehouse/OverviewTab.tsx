@@ -38,6 +38,7 @@ import { workshopErrorMessage } from "../shared/messages";
 import { PATHS, maySetUp, partPath, warehousePath } from "../app/navigation";
 import { hasAssistant } from "../ai/assistant";
 import Suggestions from "../ai/Suggestions";
+import Insights from "./Insights";
 import LagerSearch from "./LagerSearch";
 import { countedProgress } from "./stockCounts";
 import {
@@ -305,6 +306,8 @@ function OverviewTab({
           {hasAssistant(role) && <Suggestions area="warehouse" />}
         </div>
       </div>
+
+      {seesPrices && <Insights />}
     </div>
   );
 }

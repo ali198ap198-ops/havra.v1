@@ -616,6 +616,96 @@ class ShrinkageReport(BaseModel):
     missing_value: Decimal
 
 
+class UnusedStock(BaseModel):
+    months: int
+    parts: int
+    stock_value: Decimal
+    # Parts without a purchase price; they are not in the value.
+    without_price: int
+
+
+class BillingMoney(BaseModel):
+    """Three amounts that are never added together."""
+    possible_amount: Decimal
+    added_amount: Decimal
+    invoiced_amount: Decimal
+
+
+class KeyFigures(BaseModel):
+    created_at: datetime
+    # The first stock movement: nothing is known before it.
+    history_from: datetime | None
+    stock_value: Decimal
+    without_purchase_price: int
+    accuracy_percent: Decimal | None
+    accuracy_lines: int
+    unused: list[UnusedStock]
+    open_deviations: int
+    deviation_value: Decimal
+    deviations_without_value: int
+    # None for a role that does not invoice.
+    billing: BillingMoney | None
+    late_risks: int
+    open_jobs: int
+    short_parts: int
+    short_jobs: int
+    approval_hours: Decimal | None
+    approvals: int
+    waiting_approval: int
+    expired_batches: int
+    expired_value: Decimal
+    expiring_batches: int
+    expiring_value: Decimal
+    expiry_days: int
+
+
+class FoundCounts(BaseModel):
+    identified: int
+    open: int
+    # A person has named the cause, but it is not settled yet.
+    confirmed: int
+    # Settled by a person as a fault that is put right.
+    fixed: int
+    # What it was about is no longer so; nobody said why.
+    gone: int
+    dismissed: int
+
+
+class FoundGroup(FoundCounts):
+    group: str
+    title: str
+
+
+class WorkDone(BaseModel):
+    task: Literal["invoice_bases", "material_checks", "purchase_lines", "imported_rows"]
+    count: int
+
+
+class AccuracyMonth(BaseModel):
+    month: str
+    accuracy_percent: Decimal | None
+    lines: int
+
+
+class ValueReport(FoundCounts):
+    created_at: datetime
+    company: str
+    months: int
+    date_from: date
+    groups: list[FoundGroup]
+    material_warnings: int
+    material_added: int
+    # Never added together; paid is None when no economy system tells it.
+    potential_amount: Decimal
+    confirmed_amount: Decimal
+    invoiced_amount: Decimal
+    paid_amount: Decimal | None
+    work_done: list[WorkDone]
+    accuracy_percent: Decimal | None
+    accuracy_lines: int
+    accuracy_months: list[AccuracyMonth]
+
+
 class WorkOrderTextVersionResponse(BaseModel):
     """A work text that lost to a concurrent one; see WorkOrderTextVersionDB."""
 

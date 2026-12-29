@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.workshop import availability
 from app.workshop.common import CLOSED_STATUSES, INTERNAL_ORDER_NUMBERS, get_work_order, now
 from app.workshop.field_service import _interval, _net_quantities_per_order
+from app.workshop.lots import today
 from app.workshop.models import (
     MachineDB,
     PartDB,
@@ -251,12 +252,12 @@ def running_out(db: Session, tenant_id: uuid.UUID) -> list[dict]:
     """Parts that at the pace of the last months run out before a delivery
     ordered today would arrive. Those under their minimum level or on order
     already are left out: the purchase suggestions have them."""
-    today = now()
+    at = now()
     rows = db.execute(
         select(PartWithdrawalDB.part_id, func.sum(PartWithdrawalDB.quantity), func.count(),
                func.min(PartWithdrawalDB.created_at))
         .where(PartWithdrawalDB.tenant_id == tenant_id,
-               PartWithdrawalDB.created_at >= today - timedelta(days=USAGE_DAYS))
+               PartWithdrawalDB.created_at >= at - timedelta(days=USAGE_DAYS))
         .group_by(PartWithdrawalDB.part_id).having(func.count() >= USAGE_MIN_WITHDRAWALS)
     ).all()
     if not rows:
@@ -270,8 +271,39 @@ def running_out(db: Session, tenant_id: uuid.UUID) -> list[dict]:
         free = part.stock_quantity - reserved.get(part_id, ZERO)
         if free <= 0 or coming.get(part_id, ZERO) > 0 or (part.min_level is not None and part.stock_quantity < part.min_level):
             continue
-        per_day = Decimal(used) / max((today - first).days, USAGE_MIN_DAYS)
+        per_day = Decimal(used) / max((at - first).days, USAGE_MIN_DAYS)
         days = int(free / per_day)
         if days <= (DEFAULT_LEAD_DAYS if part.lead_time_days is None else part.lead_time_days):
             found.append({"part": part, "free": free, "days": days, "lead_time_days": part.lead_time_days})
     return sorted(found, key=lambda each: (each["days"], each["part"].article_number))
+
+
+def late_reasons(db: Session, tenant_id: uuid.UUID, orders: dict[uuid.UUID, WorkOrderDB]) -> dict[uuid.UUID, list[str]]:
+    """Of these open jobs: those that are late or have a reason to become
+    it, and why. The assistant and the key figures count the same."""
+    day = today()
+    why: dict[uuid.UUID, list[str]] = defaultdict(list)
+    for order in orders.values():
+        if order.planned_date is None:
+            continue
+        if order.planned_date < day:
+            why[order.id].append(f"redan försenad, planerad {order.planned_date.isoformat()}")
+        elif order.assigned_to is None and order.planned_date <= day + timedelta(days=2):
+            when = {0: "idag", 1: "imorgon"}.get((order.planned_date - day).days, order.planned_date.isoformat())
+            why[order.id].append(f"ingen tekniker, planerad {when}")
+    for need in needs(db, tenant_id).values():
+        if missing(need) > 0:
+            part = need["part"]
+            for line in need["lines"]:
+                if line["work_order_id"] in orders and line["planned_date"] is not None:
+                    sure = "saknas" if line["kind"] == "planned" else "fattas troligen, efter tidigare jobb"
+                    why[line["work_order_id"]].append(f"{part.article_number} {part.name} {sure}")
+    for order_id, name in db.execute(
+        select(WorkOrderBackorderDB.work_order_id, PartDB.name)
+        .join(PartDB, PartDB.id == WorkOrderBackorderDB.part_id)
+        .where(WorkOrderBackorderDB.tenant_id == tenant_id, WorkOrderBackorderDB.cancelled_at.is_(None),
+               WorkOrderBackorderDB.received_quantity < WorkOrderBackorderDB.quantity)
+    ):
+        if order_id in orders:
+            why[order_id].append(f"väntar på beställd {name}")
+    return why

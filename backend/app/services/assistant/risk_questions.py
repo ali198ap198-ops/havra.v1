@@ -35,7 +35,6 @@ from app.workshop.models import (
     PartDB,
     StockLocationDB,
     StockMovementDB,
-    WorkOrderBackorderDB,
     WorkOrderDB,
 )
 from app.workshop.tables import local
@@ -198,32 +197,8 @@ def to_count(db: Session, actor: WorkshopActor) -> ToolResult:
 def late_risk(db: Session, actor: WorkshopActor) -> ToolResult:
     """Open jobs that are late, or have a reason to become it."""
     result = ToolResult("late_risk", "Jobb som riskerar att bli försenade")
-    day = today()
     orders = {order.id: order for order in tools.open_orders(db, actor) if order.kind == "job"}
-    why: dict[uuid.UUID, list[str]] = defaultdict(list)
-    for order in orders.values():
-        if order.planned_date is None:
-            continue
-        if order.planned_date < day:
-            why[order.id].append(f"redan försenad, planerad {order.planned_date.isoformat()}")
-        elif order.assigned_to is None and order.planned_date <= day + timedelta(days=2):
-            why[order.id].append(f"ingen tekniker, planerad {foresee.day_text(order.planned_date)}")
-    for need in foresight.needs(db, actor.tenant_id).values():
-        lack = foresight.missing(need)
-        if lack > 0:
-            part = need["part"]
-            for line in need["lines"]:
-                if line["work_order_id"] in orders and line["planned_date"] is not None:
-                    sure = "saknas" if line["kind"] == "planned" else "fattas troligen, efter tidigare jobb"
-                    why[line["work_order_id"]].append(f"{part.article_number} {part.name} {sure}")
-    for order_id, name in db.execute(
-        select(WorkOrderBackorderDB.work_order_id, PartDB.name)
-        .join(PartDB, PartDB.id == WorkOrderBackorderDB.part_id)
-        .where(WorkOrderBackorderDB.tenant_id == actor.tenant_id, WorkOrderBackorderDB.cancelled_at.is_(None),
-               WorkOrderBackorderDB.received_quantity < WorkOrderBackorderDB.quantity)
-    ):
-        if order_id in orders:
-            why[order_id].append(f"väntar på beställd {name}")
+    why = foresight.late_reasons(db, actor.tenant_id, orders)
     if not why:
         result.add("Inget öppet jobb visar någon risk: inga har passerat sitt datum, saknar tekniker nära inpå eller saknar material.")
         return result

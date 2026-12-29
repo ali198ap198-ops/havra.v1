@@ -901,3 +901,63 @@ export type PickListJob = {
   van_location_id: string | null;
   lines: PickLine[];
 };
+
+// GET /workshop/reports/insights: the company's key figures now.
+export type KeyFigures = {
+  created_at: string;
+  history_from: string | null;
+  stock_value: string;
+  without_purchase_price: number;
+  accuracy_percent: string | null;
+  accuracy_lines: number;
+  unused: { months: number; parts: number; stock_value: string; without_price: number }[];
+  open_deviations: number;
+  deviation_value: string;
+  deviations_without_value: number;
+  // null for a role that does not invoice.
+  billing: { possible_amount: string; added_amount: string; invoiced_amount: string } | null;
+  late_risks: number;
+  open_jobs: number;
+  short_parts: number;
+  short_jobs: number;
+  approval_hours: string | null;
+  approvals: number;
+  waiting_approval: number;
+  expired_batches: number;
+  expired_value: string;
+  expiring_batches: number;
+  expiring_value: string;
+  expiry_days: number;
+};
+
+export type FoundCounts = {
+  identified: number;
+  open: number;
+  confirmed: number;
+  fixed: number;
+  gone: number;
+  dismissed: number;
+};
+
+export type WorkTask = "invoice_bases" | "material_checks" | "purchase_lines" | "imported_rows";
+
+// GET /workshop/reports/value: Värdet av Havra.
+export type ValueReport = FoundCounts & {
+  created_at: string;
+  company: string;
+  months: number;
+  date_from: string;
+  groups: (FoundCounts & { group: string; title: string })[];
+  material_warnings: number;
+  material_added: number;
+  // Never added together.
+  potential_amount: string;
+  confirmed_amount: string;
+  invoiced_amount: string;
+  // null: no economy system tells it.
+  paid_amount: string | null;
+  work_done: { task: WorkTask; count: number }[];
+  accuracy_percent: string | null;
+  accuracy_lines: number;
+  accuracy_months: { month: string; accuracy_percent: string | null; lines: number }[];
+};

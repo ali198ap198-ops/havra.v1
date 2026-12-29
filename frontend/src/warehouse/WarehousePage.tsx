@@ -734,7 +734,7 @@ function WarehousePage({ apiRequest, currentUser, tab, onTab: setTab }: Warehous
             {tab === "reports" && (
               <>
                 {/* The files hold prices; the server refuses them to the others. */}
-                {can(currentUser.role, "view_prices") && <WarehouseReports />}
+                {can(currentUser.role, "view_prices") && <WarehouseReports role={currentUser.role} />}
                 <section className="list-section">
                   <h2>Alla lagerhändelser</h2>
                   <p className="part-picker-hint">

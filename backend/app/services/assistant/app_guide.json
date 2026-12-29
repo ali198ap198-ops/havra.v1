@@ -535,6 +535,17 @@
           "page": "/lagg-upp/historik", "next": ["import", "count"]
         },
         {
+          "id": "value-report", "can": ["invoice"], "who": "Kontoret, verkmästaren eller administratören gör det.",
+          "question": "Var ser jag vad Havra har hittat och vad det gav?",
+          "also": ["värdet av havra", "vad sparar vi", "återvunnen debitering", "nyckeltal", "verksamhetsinsikter", "lagerprecision över tid", "nytta med appen"],
+          "steps": [
+            "Öppna Lager och ”Rapporter”. Överst ligger ”Värdet av Havra”.",
+            "Möjligt, bekräftat, fakturerat och betalt visas var för sig och ska inte läggas ihop.",
+            "Dagens nyckeltal ligger längst ner på Lageröversikten under ”Verksamhetsinsikter”."
+          ],
+          "page": "/lager/rapporter", "next": ["purchase"]
+        },
+        {
           "id": "price-file", "can": ["manage_parts"], "who": "Lagret, verkmästaren eller administratören gör det.",
           "question": "Hur läser jag in en leverantörs prisfil?",
           "also": ["prisfil", "nya inpriser", "uppdatera priser från leverantören", "prislista från leverantör", "ersättningsnummer", "utgångna artiklar", "höja inpriser"],
