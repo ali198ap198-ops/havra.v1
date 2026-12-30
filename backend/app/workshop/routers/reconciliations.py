@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.security.permissions import Permission, has_permission
 from app.workshop import schemas
 from app.workshop.dependencies import WorkshopActor, count_approver, stock_counter, viewer
 from app.workshop.price_access import WorkshopRoute
@@ -52,4 +53,6 @@ def review_reconciliation(
         reconciliation_id=reconciliation_id,
         reviewer_id=actor.user_id,
         decision=data.decision,
+        may_approve_own=has_permission(actor.role, Permission.APPROVE_OWN_COUNTS),
+        own_count_reason=data.own_count_reason,
     )

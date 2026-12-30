@@ -1554,6 +1554,8 @@ class ReconciliationCreate(BaseModel):
 
 class ReconciliationReview(BaseModel):
     decision: Literal["approved", "rejected"]
+    # Why the count is approved by whoever registered it.
+    own_count_reason: Reason | None = None
 
 
 class ReconciliationResponse(BaseModel):
@@ -1959,6 +1961,11 @@ class StockCountLineUpdate(BaseModel):
 
     reason: CountReason | None = None
     note: CountText | None = None
+
+
+class StockCountApprove(BaseModel):
+    # Why the count is approved by someone who counted in it.
+    own_count_reason: Reason | None = None
 
 
 class StockCountRecount(BaseModel):

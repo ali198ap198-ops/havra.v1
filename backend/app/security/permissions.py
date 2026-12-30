@@ -64,6 +64,9 @@ class Permission(str, Enum):
     MOVE_STOCK = "move_stock"
     COUNT_STOCK = "count_stock"
     APPROVE_COUNTS = "approve_counts"
+    # Approve a count one has counted in, with a reason that is logged: a
+    # small workshop may have no one else who can.
+    APPROVE_OWN_COUNTS = "approve_own_counts"
     # The company's audit log, and what its users sent with "Rapportera
     # ett problem": the administrator's, not the workshop manager's.
     VIEW_AUDIT_LOG = "view_audit_log"
@@ -104,6 +107,7 @@ ROLE_PERMISSIONS: dict[UserRole, set[Permission]] = {
         Permission.MOVE_STOCK,
         Permission.COUNT_STOCK,
         Permission.APPROVE_COUNTS,
+        Permission.APPROVE_OWN_COUNTS,
         Permission.VIEW_AUDIT_LOG,
         Permission.MANAGE_FEEDBACK,
     },

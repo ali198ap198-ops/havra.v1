@@ -259,6 +259,11 @@ function addedByOther(entry: AuditEntry): string {
   return typeof by === "string" && by !== entry.actor_id ? ", tillagd av en annan användare" : "";
 }
 
+/** Said when whoever counted also approved, with the reason. */
+function ownCount(details: Record<string, unknown>): string {
+  return details.own_count_reason ? `. Egen räkning, anledning: ${text(details.own_count_reason)}` : "";
+}
+
 // One sentence in Swedish describing what was done.
 export function describeEntry(entry: AuditEntry): string {
   const d = entry.details;
@@ -404,7 +409,7 @@ export function describeEntry(entry: AuditEntry): string {
     case "reconciliation.rejected": {
       const verb = entry.action === "reconciliation.approved" ? "Godkände" : "Avslog";
       const lot = d.lot ? ` av ${text(d.lot)}` : "";
-      return `${verb} en räkning${lot}: ${swedishNumber(d.counted)} räknade mot ${swedishNumber(d.expected)} i systemet (${signed(d.difference)})`;
+      return `${verb} en räkning${lot}: ${swedishNumber(d.counted)} räknade mot ${swedishNumber(d.expected)} i systemet (${signed(d.difference)})${ownCount(d)}`;
     }
     case "stock_count.approved": {
       const adjusted = Number(d.adjusted);
@@ -412,7 +417,8 @@ export function describeEntry(entry: AuditEntry): string {
       return (
         `Godkände inventeringen ${text(d.name)}: ${swedishNumber(d.lines)} rader, ` +
         `${swedishNumber(d.adjusted)} ${adjusted === 1 ? "saldo" : "saldon"} justerade` +
-        (value ? ` (${signed(d.value)} kr)` : "")
+        (value ? ` (${signed(d.value)} kr)` : "") +
+        ownCount(d)
       );
     }
     case "stock_count.recount_requested":

@@ -600,7 +600,7 @@
             "Öppna Lager, ”Inventering” och den som står som ”Granskas”.",
             "Gå igenom skillnaderna. Du kan sätta en orsak eller skicka rader på omräkning.",
             "Tryck ”Godkänn inventeringen” och ”Bekräfta godkännande”. Då ändras saldot.",
-            "Den som har räknat kan inte godkänna. Det gäller även administratören."
+            "Den som har räknat kan inte godkänna. Bara administratören får godkänna sin egen räkning och skriver då varför, och det syns i ändringsloggen."
           ],
           "page": "/lager/inventering", "next": ["count", "wrong-stock"]
         },
@@ -611,7 +611,7 @@
           "steps": [
             "Öppna Lager och ”Avstämning”.",
             "Välj artikel och plats, skriv hur många som faktiskt finns och tryck ”Registrera avstämning”.",
-            "Saldot ändras när någon annan har godkänt.",
+            "Saldot ändras när en verkmästare eller administratör har godkänt.",
             "Negativt saldo betyder att det togs ut mer än appen trodde fanns. Räkna platsen."
           ],
           "page": "/lager/avstamning", "next": ["count", "scrap"]
@@ -623,7 +623,7 @@
           "steps": [
             "Öppna Lager, ”Artiklar”, och tryck på varan.",
             "Öppna ”Saldo och platser” och ”Kassera”, välj plats, antal och orsak och tryck ”Kassera”.",
-            "Saldot ändras när någon annan har godkänt under ”Avstämning”."
+            "Saldot ändras när en verkmästare eller administratör har godkänt under ”Avstämning”."
           ],
           "page": "/lager/artiklar", "next": ["wrong-stock", "batch"]
         },
@@ -1151,7 +1151,7 @@
     ["Arbetsorder", "Ett jobb hos en kund, med ett eget nummer (till exempel 1001)."],
     ["Arbetsrapport", "Hur stor del av närvaron som är på kundjobb. Alla ser sina egna siffror under Mina tider."],
     ["Artikel", "En vara i lagret, till exempel ett oljefilter."],
-    ["Avstämning", "En rättelse av hur många av en vara som finns. En annan person godkänner den."],
+    ["Avstämning", "En rättelse av hur många av en vara som finns. En verkmästare eller administratör godkänner den."],
     ["Batch", "Varor av samma sort från samma leverans, med samma bäst före-datum, till exempel en låda olja."],
     ["EAN-kod", "Streckkoden på förpackningen."],
     ["Fakturaunderlag", "Tid, delar och resor för ett jobb, sammanställt så att kontoret kan göra fakturan."],

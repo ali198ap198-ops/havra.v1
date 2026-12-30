@@ -428,11 +428,11 @@ function WarehousePage({ apiRequest, currentUser, tab, onTab: setTab }: Warehous
     await refresh("reconciliations");
   }
 
-  async function reviewReconciliation(id: string, decision: ReviewDecision) {
+  async function reviewReconciliation(id: string, decision: ReviewDecision, ownCountReason?: string) {
     try {
       await apiRequest(`${ENDPOINTS.reconciliations}/${id}/review`, {
         method: "POST",
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify({ decision, own_count_reason: ownCountReason }),
       });
     } finally {
       // On success stock may have changed; on 409 (stale or already
@@ -478,9 +478,9 @@ function WarehousePage({ apiRequest, currentUser, tab, onTab: setTab }: Warehous
       (await post(countPath(countId, `unknowns/${unknownId}/resolve`), payload)) as StockCountUnknown,
     submit: (countId) => changeCount(countPath(countId, "submit")),
     recount: (countId, lineIds) => changeCount(countPath(countId, "recount"), { line_ids: lineIds }),
-    approve: async (countId) => {
+    approve: async (countId, ownCountReason) => {
       try {
-        return await changeCount(countPath(countId, "approve"));
+        return await changeCount(countPath(countId, "approve"), { own_count_reason: ownCountReason });
       } finally {
         await refresh("parts");
       }

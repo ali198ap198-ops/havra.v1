@@ -104,8 +104,8 @@ function StockCountsTab({ counts, parts, locations, locationsById, currentUser, 
           <div className="count-empty">
             <strong>Ingen inventering pågår</strong>
             <p>
-              Välj vad som ska räknas, räkna hylla för hylla och skicka till granskning. Saldot ändras först när någon
-              som inte har räknat godkänner.
+              Välj vad som ska räknas, räkna hylla för hylla och skicka till granskning. Saldot ändras först när en
+              administratör eller verkmästare har godkänt.
             </p>
             {canCount && (
               <button type="button" className="button primary" onClick={() => setParams({ starta: "full" })}>

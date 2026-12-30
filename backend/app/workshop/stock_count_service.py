@@ -38,7 +38,7 @@ from app.workshop.common import (
     now,
 )
 from app.workshop.locations_service import active_location
-from app.workshop.open_counts import OPEN_STATUSES
+from app.workshop.open_counts import OPEN_STATUSES, OWN_COUNT_REASON_MISSING
 from app.workshop.schemas import DEFAULT_ROLLING_PARTS
 from app.workshop.models import (
     PartDB,
@@ -853,15 +853,20 @@ class StockCountService:
             raise
 
     @staticmethod
-    def approve(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, count_id: uuid.UUID) -> None:
+    def approve(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, count_id: uuid.UUID,
+                may_approve_own: bool = False, own_count_reason: str | None = None) -> None:
         """Post every difference to the ledger and lock the count, in one
-        transaction."""
+        transaction. Whoever counted may approve only with `may_approve_own`
+        and a reason, which is logged."""
         try:
             count = _get_count(db, tenant_id, count_id, lock="update")
             if count.status != "review":
                 raise conflict(NOT_IN_REVIEW)
-            if _counted_by(db, count.id, user_id):
+            own = _counted_by(db, count.id, user_id)
+            if own and not may_approve_own:
                 raise conflict(SELF_APPROVAL)
+            if own and not own_count_reason:
+                raise conflict(OWN_COUNT_REASON_MISSING)
             open_unknowns = _open_unknowns(db, count.id)
             if open_unknowns:
                 raise conflict(unknowns_open(open_unknowns))
@@ -917,6 +922,7 @@ class StockCountService:
                 details={
                     "name": count.name, "kind": count.kind, "lines": len(lines),
                     "adjusted": adjusted, "value": f"{value:.2f}",
+                    **({"own_count_reason": own_count_reason} if own else {}),
                 },
             )
             commit(db)

@@ -69,7 +69,7 @@ function ScrapSection({ part, locationsById, onScrap }: Props) {
     setDone("");
     try {
       await onScrap(request);
-      setDone("Skickat för godkännande under Avstämning. Saldot ändras när någon annan har godkänt.");
+      setDone("Skickat för godkännande under Avstämning. Saldot ändras när en administratör eller verkmästare har godkänt.");
       setAmount("");
       setNote("");
     } catch (err) {
@@ -86,7 +86,7 @@ function ScrapSection({ part, locationsById, onScrap }: Props) {
       <summary>Kassera</summary>
       <form className="part-card-form" onSubmit={submit}>
         <p className="part-picker-hint">
-          Skriv av skadat eller utgånget material. Det blir en avstämning som någon annan godkänner, med orsaken sparad.
+          Skriv av skadat eller utgånget material. Det blir en avstämning som en administratör eller verkmästare godkänner, med orsaken sparad.
         </p>
         <div className="panel-form-grid">
           <label>

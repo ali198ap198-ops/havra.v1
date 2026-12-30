@@ -26,7 +26,7 @@ from app.workshop.common import (
 )
 from app.workshop.locations_service import location_for_part
 from app.workshop.models import ReconciliationDB
-from app.workshop.open_counts import being_counted_in, open_count_of_balance
+from app.workshop.open_counts import OWN_COUNT_REASON_MISSING, being_counted_in, open_count_of_balance
 
 
 STOCK_CHANGED_SINCE_COUNT = (
@@ -115,6 +115,8 @@ class ReconciliationService:
         reconciliation_id: uuid.UUID,
         reviewer_id: uuid.UUID,
         decision: str,
+        may_approve_own: bool = False,
+        own_count_reason: str | None = None,
     ) -> ReconciliationDB:
 
         try:
@@ -134,8 +136,11 @@ class ReconciliationService:
             if reconciliation.status != "pending":
                 raise conflict("Reconciliation has already been reviewed")
 
-            if decision == "approved" and reconciliation.created_by == reviewer_id:
+            own = decision == "approved" and reconciliation.created_by == reviewer_id
+            if own and not may_approve_own:
                 raise conflict(SELF_REVIEW)
+            if own and not own_count_reason:
+                raise conflict(OWN_COUNT_REASON_MISSING)
 
             if decision == "approved":
                 # Same lock as withdrawals, so stock cannot change between
@@ -184,6 +189,7 @@ class ReconciliationService:
                         reconciliation.actual_quantity - reconciliation.expected_quantity
                     ),
                     "counted_by": str(reconciliation.created_by) if reconciliation.created_by else None,
+                    **({"own_count_reason": own_count_reason} if own else {}),
                 },
             )
 

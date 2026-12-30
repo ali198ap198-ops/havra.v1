@@ -31,6 +31,7 @@ export type Permission =
   | "move_stock"
   | "count_stock"
   | "approve_counts"
+  | "approve_own_counts"
   | "view_audit_log"
   | "manage_feedback";
 
@@ -54,6 +55,7 @@ const ALL_PERMISSIONS: readonly Permission[] = [
   "move_stock",
   "count_stock",
   "approve_counts",
+  "approve_own_counts",
   "view_audit_log",
   "manage_feedback",
 ];
@@ -79,6 +81,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     "move_stock",
     "count_stock",
     "approve_counts",
+    "approve_own_counts",
     "view_audit_log",
     "manage_feedback",
   ],

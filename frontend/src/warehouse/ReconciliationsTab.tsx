@@ -32,6 +32,8 @@ import {
   reviewConfirmationText,
   STALE_APPROVAL_HINT,
 } from "./reviewConfirmation";
+import { can } from "../shared/roles";
+import OwnCountReason from "./OwnCountReason";
 import PartPicker from "./PartPicker";
 import LocationSelect from "./LocationSelect";
 import DateTimeCell from "../shared/DateTimeCell";
@@ -58,7 +60,7 @@ type ReconciliationsTabProps = {
   /** APPROVE_COUNTS: may approve or reject a count. */
   mayReview: boolean;
   onCreate: (data: ReconciliationCreate) => Promise<void>;
-  onReview: (id: string, decision: ReviewDecision) => Promise<void>;
+  onReview: (id: string, decision: ReviewDecision, ownCountReason?: string) => Promise<void>;
 };
 
 const SECTIONS: { status: ReconciliationStatus; title: string; empty: string }[] = [
@@ -96,6 +98,10 @@ function ReconciliationsTab({
   // A review is only sent after it has been confirmed: both decisions are
   // final, and approval overwrites the stock.
   const [pendingReview, setPendingReview] = useState<PendingReview | null>(null);
+  const [ownReason, setOwnReason] = useState("");
+  const mayApproveOwn = can(currentUser.role, "approve_own_counts");
+  const needsOwnReason = (item: Reconciliation, decision: ReviewDecision) =>
+    decision === "approved" && isOwnCount(item, currentUser.id);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [lotDraft, setLotDraft] = useState<LotDraft>(EMPTY_LOT_DRAFT);
@@ -197,6 +203,7 @@ function ReconciliationsTab({
   function requestReview(item: Reconciliation, decision: ReviewDecision) {
     setError("");
     setSuccess("");
+    setOwnReason("");
     setPendingReview({ item, decision });
   }
 
@@ -208,7 +215,7 @@ function ReconciliationsTab({
     setSuccess("");
 
     try {
-      await onReview(item.id, decision);
+      await onReview(item.id, decision, needsOwnReason(item, decision) ? ownReason.trim() : undefined);
       setSuccess(
         decision === "approved"
           ? `Avstämningen godkändes. Saldot för ${part?.article_number ?? "artikeln"} på ${placeName(item.location_id)} är nu ${formatQuantity(item.actual_quantity, part?.unit)}.`
@@ -228,7 +235,7 @@ function ReconciliationsTab({
         <form className="panel-card" onSubmit={handleSubmit}>
           <h2>Registrera lageravstämning</h2>
           <p className="part-picker-hint">
-            Skriv antalet som faktiskt finns på platsen. Saldot ändras först när någon annan har godkänt.
+            Skriv antalet som faktiskt finns på platsen. Saldot ändras först när en administratör eller verkmästare har godkänt.
           </p>
 
           <div className="panel-form-grid flow-grid">
@@ -377,15 +384,16 @@ function ReconciliationsTab({
                       const part = partsById.get(item.part_id);
                       const difference = item.actual_quantity - item.expected_quantity;
                       const stale = isStaleReconciliation(item, part);
-                      const own = isOwnCount(item, currentUser.id);
+                      const own = isOwnCount(item, currentUser.id) && !mayApproveOwn;
                       const canApprove = canApproveReconciliation(item, part) && !own;
+                      const blockedAsOwn = own && !stale && !reviewed && mayReview;
                       const confirming =
                         activeReview?.item.id === item.id ? activeReview : null;
                       const reviewBusy = reviewingId !== null || activeReview !== null;
 
                       return (
                         <Fragment key={item.id}>
-                          <tr className={stale ? "has-stale-warning" : ""}>
+                          <tr className={stale || blockedAsOwn ? "has-stale-warning" : ""}>
                             <DateTimeCell value={item.created_at} />
                             <td>{creatorLabel(item.created_by, currentUser, userDirectory)}</td>
                             <td className="article-cell">
@@ -470,6 +478,14 @@ function ReconciliationsTab({
                               </td>
                             </tr>
                           )}
+                          {blockedAsOwn && (
+                            // The button's hover text is not seen on a phone.
+                            <tr className="workshop-stale-row">
+                              <td colSpan={fullWidth}>
+                                <div className="workshop-stale">{OWN_COUNT_HINT}</div>
+                              </td>
+                            </tr>
+                          )}
                           {confirming && (
                             // Shown right under the row, next to the buttons
                             // that opened it.
@@ -495,6 +511,9 @@ function ReconciliationsTab({
                                       placeName(item.location_id),
                                     )}
                                   </p>
+                                  {needsOwnReason(item, confirming.decision) && (
+                                    <OwnCountReason value={ownReason} onChange={setOwnReason} />
+                                  )}
                                   <div className="row-actions">
                                     <button
                                       type="button"
@@ -508,7 +527,8 @@ function ReconciliationsTab({
                                       }
                                       disabled={
                                         reviewingId !== null ||
-                                        (confirming.decision === "approved" && !canApprove)
+                                        (confirming.decision === "approved" && !canApprove) ||
+                                        (needsOwnReason(item, confirming.decision) && !ownReason.trim())
                                       }
                                     >
                                       {reviewingId === item.id

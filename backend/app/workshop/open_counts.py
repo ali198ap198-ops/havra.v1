@@ -13,6 +13,8 @@ from sqlalchemy.orm import Session
 from app.workshop.models import StockCountDB, StockCountLineDB, StockCountUnknownDB
 
 
+# A single count or a whole one, approved by whoever counted it.
+OWN_COUNT_REASON_MISSING = "Give a reason to approve your own count"
 # counting or in review: lines may still be counted, recounted or approved.
 OPEN_STATUSES = ("counting", "review")
 

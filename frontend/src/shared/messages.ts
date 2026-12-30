@@ -227,19 +227,20 @@ const BACKEND_MESSAGES: Record<string, string> = {
   "The location is not part of the count": "Platsen ingår inte i inventeringen.",
   "The counted quantity cannot be below zero": "Det räknade kan inte bli mindre än noll.",
   "You counted in this count. Someone else must approve it.":
-    "Du har räknat i inventeringen. Någon annan måste godkänna den.",
+    "Du har räknat här själv. En administratör eller en annan verkmästare måste godkänna.",
   "The item is already linked to a part or dismissed":
     "Varan är redan kopplad till en artikel eller avfärdad.",
   "The part's batch or serial tracking changed after the count was created":
     "Artikelns spårning ändrades efter att inventeringen startades. Avbryt inventeringen och starta en ny.",
   "Only the person who created the count, or someone who approves counts, can cancel it":
-    "Bara den som startade inventeringen eller en administratör kan avbryta den.",
+    "Bara den som startade inventeringen, en administratör eller en verkmästare kan avbryta den.",
   "The part is being counted in an open stock count. Approve or cancel the count first.":
     "Artikeln räknas i en pågående inventering. Godkänn eller avbryt den först.",
   "The location is being counted in an open stock count. Approve or cancel the count first.":
     "Platsen räknas i en pågående inventering. Godkänn eller avbryt den först.",
   "You registered this count. Someone else must approve it.":
-    "Du registrerade räkningen. Någon annan måste godkänna den.",
+    "Du har räknat här själv. En administratör eller en annan verkmästare måste godkänna.",
+  "Give a reason to approve your own count": "Skriv varför du godkänner din egen räkning.",
   // The clock, travel and photos (backend/app/workshop/work_order_service.py
   // and field_service.py).
   "The clock on this work order runs for someone else. Pause it first.":
