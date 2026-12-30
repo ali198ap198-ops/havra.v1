@@ -5,7 +5,7 @@ import poster from "./film/havra-film.jpg";
 
 // The film about how the app works, for every role. It has text and no
 // sound. Nothing is fetched until someone presses play, and it is not kept
-// for use offline (build/serviceWorker.ts), since it is 13 MB.
+// for use offline (build/serviceWorker.ts), since it is 12 MB.
 function HelpFilm() {
   const [failed, setFailed] = useState(false);
   return (
@@ -25,7 +25,7 @@ function HelpFilm() {
       <figcaption role={failed ? "alert" : undefined}>
         {failed
           ? "Filmen gick inte att spela. Den behöver internet. Stegen här under fungerar ändå."
-          : "Se hur ett jobb går från start till faktura, och hur du inventerar. 2,5 minuter, med text och utan ljud."}
+          : "Se steg för steg hur du läser in lagret, gör ett jobb, beställer varor och räknar en hylla. Drygt 3 minuter, med text och utan ljud."}
       </figcaption>
     </figure>
   );
