@@ -151,10 +151,11 @@ på varje (`frontend/src/app/tour.ts`). Servern minns när någon är klar
 eller har hoppat över, så hälsningen kommer inte igen på nästa enhet.
 Rundturen kan tas om från hjälprutan.
 
-Hjälprutan (frågetecknet, eller "Se filmen" i hälsningen) börjar med en film på 2,5 minuter
-om hur appen funkar, med text och utan ljud. Filen ligger i
+Hjälprutan (frågetecknet, eller "Se filmen" i hälsningen) börjar med en film på drygt 3 minuter
+som steg för steg visar hur man läser in lagret, gör ett jobb, beställer varor
+och räknar en hylla, med text och utan ljud. Filen ligger i
 `frontend/src/app/film/` och hämtas först när någon trycker på play. Den
-sparas inte för användning utan täckning, eftersom den är 13 MB. Ändras
+sparas inte för användning utan täckning, eftersom den är 12 MB. Ändras
 appen mycket behöver filmen spelas in på nytt.
 
 ## Tillförlitlighet: text, klockor, fakturor och många användare
