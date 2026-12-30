@@ -7,12 +7,13 @@ import { apiGet, orderByNumber, signIn } from './helpers.ts'
 const WEEKDAYS = ['sön', 'mån', 'tis', 'ons', 'tors', 'fre', 'lör']
 
 // Wednesday of the week the schedule opens on: this week, or next week at
-// the weekend (as src/office/scheduleLogic.ts startWeek). Local dates.
-function wednesdayShown(): Date {
-  const day = new Date()
-  day.setHours(12, 0, 0, 0)
+// the weekend (as src/office/scheduleLogic.ts startWeek). On a Wednesday it
+// is Thursday, since the demo data gives Sara a job today already. The date
+// is the workshop's, as in the browser: the machine may be on UTC.
+function dayToPlan(): Date {
+  const day = new Date(`${new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' })}T12:00:00`)
   const weekday = (day.getDay() + 6) % 7
-  day.setDate(day.getDate() - weekday + (weekday >= 5 ? 7 : 0) + 2)
+  day.setDate(day.getDate() - weekday + (weekday >= 5 ? 7 : 0) + (weekday === 2 ? 3 : 2))
   return day
 }
 
@@ -24,9 +25,9 @@ test('kontoret planerar ett jobb i schemat och mejlar dagens arbetsordrar', asyn
   const { context, page } = await signIn(browser, 'kontor@demo.se', { viewport: { width: 1440, height: 900 } })
   await page.goto('/schema')
   await expect(page.getByRole('link', { name: 'Schema' })).toHaveAttribute('aria-current', 'page')
-  const wednesday = wednesdayShown()
-  const day = iso(wednesday)
-  const label = dayLabel(wednesday)
+  const planned = dayToPlan()
+  const day = iso(planned)
+  const label = dayLabel(planned)
 
   await page.locator('.schedule-job', { hasText: '1004' }).first().click()
   const editor = page.locator('.schedule-editor')
