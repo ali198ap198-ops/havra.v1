@@ -272,7 +272,7 @@ describe("approving a count", () => {
     assert.match(approvalBlock(detail({ status: "counting" }), true), /inte skickad/);
     assert.equal(
       approvalBlock(detail({ counted_by_you: true }), true),
-      "Du har räknat i inventeringen. Någon annan måste godkänna den.",
+      "Du har räknat här själv. En annan administratör eller verkmästare måste godkänna, så att ingen ensam kan ändra saldot.",
     );
     assert.match(approvalBlock(detail({ open_unknown_count: 2 }), true), /^2 okända varor behöver/);
     assert.match(approvalBlock(detail({ open_unknown_count: 1 }), true), /^1 okänd vara behöver/);
@@ -302,7 +302,7 @@ describe("stock count messages in Swedish", () => {
   it("translates the fixed and the counted messages", () => {
     assert.equal(
       translateBackendMessage("You counted in this count. Someone else must approve it."),
-      "Du har räknat i inventeringen. Någon annan måste godkänna den.",
+      "Du har räknat här själv. En annan administratör eller verkmästare måste godkänna, så att ingen ensam kan ändra saldot.",
     );
     assert.equal(
       translateBackendMessage("3 lines are not counted yet. Count them (0 if none are there)."),

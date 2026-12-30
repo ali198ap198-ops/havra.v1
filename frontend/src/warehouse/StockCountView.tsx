@@ -487,7 +487,7 @@ function StockCountView({
                   ? "Spara det du har skrivit först."
                   : uncounted > 0
                     ? `${uncounted === 1 ? "1 rad är kvar" : `${uncounted} rader är kvar`} att räkna. Finns inget på hyllan väljer du Tom hylla.`
-                    : "Allt är räknat. Någon som inte har räknat granskar och godkänner."}
+                    : "Allt är räknat. En administratör eller verkmästare som inte har räknat granskar och godkänner."}
               </p>
             </>
           )}

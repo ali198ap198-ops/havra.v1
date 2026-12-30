@@ -379,13 +379,14 @@ function ReconciliationsTab({
                       const stale = isStaleReconciliation(item, part);
                       const own = isOwnCount(item, currentUser.id);
                       const canApprove = canApproveReconciliation(item, part) && !own;
+                      const blockedAsOwn = own && !stale && !reviewed && mayReview;
                       const confirming =
                         activeReview?.item.id === item.id ? activeReview : null;
                       const reviewBusy = reviewingId !== null || activeReview !== null;
 
                       return (
                         <Fragment key={item.id}>
-                          <tr className={stale ? "has-stale-warning" : ""}>
+                          <tr className={stale || blockedAsOwn ? "has-stale-warning" : ""}>
                             <DateTimeCell value={item.created_at} />
                             <td>{creatorLabel(item.created_by, currentUser, userDirectory)}</td>
                             <td className="article-cell">
@@ -467,6 +468,14 @@ function ReconciliationsTab({
                                   {formatNumber(part ? balanceAt(part, item.location_id) : 0)}). Godkännande
                                   är spärrat – avslå och registrera en ny räkning.
                                 </div>
+                              </td>
+                            </tr>
+                          )}
+                          {blockedAsOwn && (
+                            // The button's hover text is not seen on a phone.
+                            <tr className="workshop-stale-row">
+                              <td colSpan={fullWidth}>
+                                <div className="workshop-stale">{OWN_COUNT_HINT}</div>
                               </td>
                             </tr>
                           )}
