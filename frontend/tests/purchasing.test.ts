@@ -202,6 +202,16 @@ describe("Varför och när", () => {
     assert.match(lines[3] ?? "", /minst 5 st/);
   });
 
+  it("ends a date in a short month with one full stop", () => {
+    const lines = suggestionWhy(
+      suggestion({ reasons: [], per_week: 1, season_factor: 1.5, out_on: "2026-12-30", expected_on: "2026-12-30", delivery_on: "2026-12-31" }),
+    );
+    assert.match(lines[0] ?? "", /30 dec\. Takten/);
+    assert.match(lines[1] ?? "", /30 dec\.$/);
+    assert.match(lines[2] ?? "", /31 dec\.$/);
+    assert.ok(lines.every((line) => !line.includes("..")), lines.join("\n"));
+  });
+
   it("counts only the prices that are registered", () => {
     assert.deepEqual(
       orderCost([{ quantity: 3, price: "10.50" }, { quantity: 2, price: null }, { quantity: null, price: "4.00" }]),

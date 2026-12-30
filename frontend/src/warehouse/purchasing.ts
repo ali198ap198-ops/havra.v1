@@ -71,7 +71,8 @@ export function suggestionWhy(item: PurchaseSuggestion): string[] {
   if (item.expected_on) lines.push(`Det som redan är beställt väntas ${day(item.expected_on)}.`);
   if (item.delivery_on) lines.push(`Beställt i dag är det här omkring ${day(item.delivery_on)}.`);
   if (item.min_order_quantity !== null) lines.push(`Leverantören säljer minst ${amount(item.min_order_quantity)}.`);
-  return lines;
+  // Short months end with a full stop of their own: "31 dec.".
+  return lines.map((line) => line.replaceAll("..", "."));
 }
 
 /** The registered purchase prices of the chosen lines together; how many
