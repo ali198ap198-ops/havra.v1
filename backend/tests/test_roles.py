@@ -505,13 +505,13 @@ def test_only_admins_and_workshop_managers_manage_users():
 
 def test_workshop_manager_sees_no_audit_log_or_problem_reports():
     """The workshop manager has the administrator's workshop permissions
-    but not the audit log or the problem reports."""
-    for permission in (Permission.VIEW_AUDIT_LOG, Permission.MANAGE_FEEDBACK):
+    but not the audit log or the problem reports, and does not approve
+    what they counted themselves."""
+    own = (Permission.VIEW_AUDIT_LOG, Permission.MANAGE_FEEDBACK, Permission.APPROVE_OWN_COUNTS)
+    for permission in own:
         holders = {role for role in UserRole if has_permission(role, permission)}
         assert holders == {UserRole.PLATFORM_ADMIN, ADMIN}
-    assert ROLE_PERMISSIONS[UserRole.WORKSHOP_MANAGER] == ROLE_PERMISSIONS[ADMIN] - {
-        Permission.VIEW_AUDIT_LOG, Permission.MANAGE_FEEDBACK,
-    }
+    assert ROLE_PERMISSIONS[UserRole.WORKSHOP_MANAGER] == ROLE_PERMISSIONS[ADMIN] - set(own)
 
 
 def test_workshop_manager_adds_users_below_them_in_their_own_company(client):

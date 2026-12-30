@@ -193,10 +193,15 @@ def recount(
 @router.post("/{count_id}/approve", response_model=schemas.StockCountDetail)
 def approve(
     count_id: uuid.UUID,
+    data: schemas.StockCountApprove | None = None,
     db: Session = Depends(get_db),
     actor: WorkshopActor = Depends(count_approver),
 ):
-    stock_count_service.approve(db=db, tenant_id=actor.tenant_id, user_id=actor.user_id, count_id=count_id)
+    stock_count_service.approve(
+        db=db, tenant_id=actor.tenant_id, user_id=actor.user_id, count_id=count_id,
+        may_approve_own=has_permission(actor.role, Permission.APPROVE_OWN_COUNTS),
+        own_count_reason=data.own_count_reason if data else None,
+    )
     return _detail(db, actor, count_id)
 
 

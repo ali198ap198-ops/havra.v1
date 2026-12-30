@@ -44,6 +44,22 @@ def shop(client):
     return new_shop(client)
 
 
+def with_manager(client, shop):
+    """The shop's as_, that can also act as its workshop manager. Not one of
+    the shop's own users: the roles' migration has no way back past one."""
+    tenant_id, _, as_ = shop
+    with TestingSessionLocal() as db:
+        manager = create_user(db, tenant_id, role=UserRole.WORKSHOP_MANAGER.value).id
+
+    def also(who):
+        if who != "manager":
+            return as_(who)
+        act_as(client, UserRole.WORKSHOP_MANAGER, tenant_id, manager)
+        return client
+
+    return also
+
+
 def start(as_, kind="full", who="lager", place=None, **fields):
     body = {"name": f"Inventering {kind}", "kind": kind, **fields}
     if place is not None:
@@ -535,19 +551,54 @@ def test_stock_taken_while_counting_is_kept(shop):
     assert approved["lines"][0]["moved_since"] is None
 
 
-def test_whoever_counted_cannot_approve(shop):
-    _, _, as_ = shop
+def test_whoever_counted_cannot_approve(shop, client):
+    as_ = with_manager(client, shop)
     new_part(as_, stock=1)
+    counted = started(as_, who="manager")
+    entered(as_, counted, [on_line(counted["lines"][0], 1)], who="manager")
+    done(as_, counted, "submit", who="manager")
+
+    # A reason does not help the workshop manager.
+    for body in (None, {"own_count_reason": "Ensam på plats"}):
+        response = act(as_, counted, "approve", who="manager", body=body)
+        assert response.status_code == 409
+        assert response.json()["detail"] == "You counted in this count. Someone else must approve it."
+    assert detail(as_, counted, "manager")["counted_by_you"] is True
+    assert act(as_, counted, "approve", who="lager").status_code == 403
+
+
+def test_an_admin_approves_their_own_count_with_a_logged_reason(shop):
+    _, _, as_ = shop
+    item = new_part(as_, stock=3)
     counted = started(as_, who="admin")
-    entered(as_, counted, [on_line(counted["lines"][0], 1)], who="admin")
+    entered(as_, counted, [on_line(counted["lines"][0], 2)], who="admin")
     done(as_, counted, "submit", who="admin")
 
-    response = act(as_, counted, "approve", who="admin")
+    for body in (None, {}, {"own_count_reason": None}):
+        refused = act(as_, counted, "approve", who="admin", body=body)
+        assert refused.status_code == 409
+        assert refused.json()["detail"] == "Give a reason to approve your own count"
+    assert act(as_, counted, "approve", who="admin", body={"own_count_reason": "  "}).status_code == 422
+    assert balance(as_, item, default_location(as_)) == Decimal("3")
 
-    assert response.status_code == 409
-    assert response.json()["detail"] == "You counted in this count. Someone else must approve it."
-    assert detail(as_, counted, "admin")["counted_by_you"] is True
-    assert act(as_, counted, "approve", who="lager").status_code == 403
+    done(as_, counted, "approve", who="admin", body={"own_count_reason": "Ensam på plats"})
+
+    assert balance(as_, item, default_location(as_)) == Decimal("2")
+    logged = as_("admin").get("/audit-log", params={"action": "stock_count.approved"}).json()[0]
+    assert logged["details"]["own_count_reason"] == "Ensam på plats"
+
+
+def test_a_reason_is_logged_only_for_ones_own_count(shop):
+    _, _, as_ = shop
+    new_part(as_, stock=1)
+    counted = started(as_)
+    entered(as_, counted, [on_line(counted["lines"][0], 1)])
+    done(as_, counted, "submit", who="lager")
+
+    done(as_, counted, "approve", who="admin", body={"own_count_reason": "Ensam på plats"})
+
+    logged = as_("admin").get("/audit-log", params={"action": "stock_count.approved"}).json()[0]
+    assert "own_count_reason" not in logged["details"]
 
 
 def test_registering_unknown_goods_also_counts_as_counting(shop):
@@ -910,17 +961,38 @@ def test_companies_never_see_each_others_counts(shop, client):
     assert act(other, counted, "cancel").status_code == 404
 
 
-def test_a_single_count_is_not_approved_by_whoever_registered_it(shop):
+def test_a_single_count_is_not_approved_by_whoever_registered_it(shop, client):
+    as_ = with_manager(client, shop)
+    warehouse = default_location(as_)
+    item = new_part(as_, stock=2)
+    own = reconcile(as_, item, 1, warehouse, who="manager").json()
+    path = f"/workshop/reconciliations/{own['id']}/review"
+
+    response = as_("manager").post(path, json={"decision": "approved", "own_count_reason": "Ensam på plats"})
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "You registered this count. Someone else must approve it."
+    assert as_("manager").post(path, json={"decision": "rejected"}).status_code == 200
+
+
+def test_an_admin_approves_their_own_single_count_with_a_logged_reason(shop):
     _, _, as_ = shop
     warehouse = default_location(as_)
     item = new_part(as_, stock=2)
     own = reconcile(as_, item, 1, warehouse, who="admin").json()
 
-    response = review(as_, own)
+    refused = review(as_, own)
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "Give a reason to approve your own count"
 
-    assert response.status_code == 409
-    assert response.json()["detail"] == "You registered this count. Someone else must approve it."
-    assert review(as_, own, "rejected").status_code == 200
+    approved = as_("admin").post(
+        f"/workshop/reconciliations/{own['id']}/review",
+        json={"decision": "approved", "own_count_reason": "Ensam på plats"},
+    )
+    assert approved.status_code == 200, approved.text
+    assert balance(as_, item, warehouse) == Decimal("1")
+    logged = as_("admin").get("/audit-log", params={"action": "reconciliation.approved"}).json()[0]
+    assert logged["details"]["own_count_reason"] == "Ensam på plats"
 
 
 # -------------------------

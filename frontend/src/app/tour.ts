@@ -38,7 +38,7 @@ const WAREHOUSE: TourStep[] = [
   { path: PATHS.warehouse, title: "Det som ska göras", text: "Översikten visar vad som behöver göras först, till exempel varor som håller på att ta slut." },
   { path: warehousePath("receipts"), title: "Ta emot varor", text: "När en leverans kommer lägger du in den här. Saldot ökar direkt." },
   { path: warehousePath("parts"), title: "Hitta en vara", text: "Sök på namn eller nummer för att se hur många som finns och var." },
-  { path: warehousePath("stock-counts"), title: "Räkna hyllorna", text: "Starta en inventering och räkna. Saldot ändras först när någon annan har godkänt." },
+  { path: warehousePath("stock-counts"), title: "Räkna hyllorna", text: "Starta en inventering och räkna. Saldot ändras först när en administratör eller verkmästare har godkänt." },
   ASK,
 ];
 

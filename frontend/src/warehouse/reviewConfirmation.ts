@@ -40,7 +40,7 @@ export function isOwnCount(item: Pick<Reconciliation, "created_by">, userId: str
 }
 
 export const OWN_COUNT_HINT =
-  "Du har räknat här själv. En annan administratör eller verkmästare måste godkänna, så att ingen ensam kan ändra saldot.";
+  "Du har räknat här själv. En administratör eller en annan verkmästare måste godkänna.";
 
 // Shown before a review is sent. Both decisions are final, and approval
 // overwrites the stock at the location, so the text states exactly what

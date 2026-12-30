@@ -45,7 +45,7 @@ const ADMIN: HelpGuide = {
     "Du ser allt: Arbetsordrar som kontoret, Mina jobb som teknikern, och Lager.",
     "Användare: lägg upp personalen och välj vad var och en får göra.",
     "Ändringslogg: se vem som har ändrat priser, underlag och användare, och när.",
-    "En inventering godkänns alltid av någon annan än den som räknade.",
+    "Inventeringar godkänner du under Lager, Inventering. Har du räknat själv skriver du varför du godkänner, och det syns i ändringsloggen.",
   ],
 };
 
@@ -78,7 +78,7 @@ export const GLOSSARY: readonly [term: string, meaning: string][] = [
   ["Arbetsorder", "Ett jobb hos en kund, med ett eget nummer (till exempel 1001)."],
   ["Arbetsrapport", "Hur stor del av närvaron som är på kundjobb. Alla ser sina egna siffror under Mina tider."],
   ["Artikel", "En vara i lagret, till exempel ett oljefilter."],
-  ["Avstämning", "En rättelse av hur många av en vara som finns. En annan person godkänner den."],
+  ["Avstämning", "En rättelse av hur många av en vara som finns. En verkmästare eller administratör godkänner den."],
   ["Batch", "Varor av samma sort från samma leverans, med samma bäst före-datum, till exempel en låda olja."],
   ["EAN-kod", "Streckkoden på förpackningen."],
   ["Fakturaunderlag", "Tid, delar och resor för ett jobb, sammanställt så att kontoret kan göra fakturan."],

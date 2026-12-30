@@ -41,7 +41,9 @@ import {
 import { useQueuedFor, useReloadWhenDelivered } from "../offline/OfflineContext";
 import { queuedCounts, queuedFound } from "../offline/projection";
 import { ArrowLeft, CircleCheck, Download } from "lucide-react";
+import { can } from "../shared/roles";
 import CountSteps from "./CountSteps";
+import OwnCountReason from "./OwnCountReason";
 import DownloadButton from "../shared/DownloadButton";
 import { REPORT_FORMATS, type ReportFormat } from "../shared/download";
 import StockCountCounting from "./StockCountCounting";
@@ -64,7 +66,8 @@ export type StockCountActions = {
   resolveUnknown: (countId: string, unknownId: string, data: StockCountUnknownResolve) => Promise<StockCountUnknown>;
   submit: (countId: string) => Promise<StockCountDetail>;
   recount: (countId: string, lineIds: string[]) => Promise<StockCountDetail>;
-  approve: (countId: string) => Promise<StockCountDetail>;
+  /** With a reason when whoever approves has counted in it. */
+  approve: (countId: string, ownCountReason?: string) => Promise<StockCountDetail>;
   cancel: (countId: string) => Promise<StockCountDetail>;
   /** A new article for unknown goods, with no stock: the count gives it. */
   createPart: ((data: PartCreate, barcode: string | null) => Promise<Part>) | null;
@@ -114,6 +117,7 @@ function StockCountView({
   const [hideExpected, setHideExpected] = useState(() => readFlag(browserStorage(), HIDE_EXPECTED_KEY, false));
   const [recountIds, setRecountIds] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState<Confirming>(null);
+  const [ownReason, setOwnReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -193,7 +197,8 @@ function StockCountView({
   const counting = count.status === "counting" && canCount;
   const unsaved = pendingEntries(count.lines, pendingFromDrafts(drafts, count.lines)).length;
   const uncounted = count.line_count - count.counted_count;
-  const block = approvalBlock(count, canApprove);
+  const ownCount = count.counted_by_you && can(currentUser.role, "approve_own_counts");
+  const block = approvalBlock(count, canApprove, ownCount);
   const mayCancel = open && (count.created_by === currentUser.id || canApprove) && canCount;
   const scope = count.location_id ? locationsById.get(count.location_id) : undefined;
 
@@ -487,7 +492,7 @@ function StockCountView({
                   ? "Spara det du har skrivit först."
                   : uncounted > 0
                     ? `${uncounted === 1 ? "1 rad är kvar" : `${uncounted} rader är kvar`} att räkna. Finns inget på hyllan väljer du Tom hylla.`
-                    : "Allt är räknat. En administratör eller verkmästare som inte har räknat granskar och godkänner."}
+                    : "Allt är räknat. En administratör eller verkmästare granskar och godkänner."}
               </p>
             </>
           )}
@@ -552,6 +557,7 @@ function StockCountView({
                   ? approvalConfirmation(count)
                   : `Avbryt ${count.name}? Inget i lagret ändras och det som räknats sparas inte som en inventering. Beslutet kan inte ångras.`}
               </p>
+              {confirming === "approve" && ownCount && <OwnCountReason value={ownReason} onChange={setOwnReason} />}
               <div className="row-actions">
                 <button
                   type="button"
@@ -559,7 +565,7 @@ function StockCountView({
                   onClick={() =>
                     confirming === "approve"
                       ? void run(
-                          async () => setDetail(await actions.approve(count.id)),
+                          async () => setDetail(await actions.approve(count.id, ownCount ? ownReason.trim() : undefined)),
                           "Inventeringen är godkänd och lagret är justerat.",
                           "Kunde inte godkänna inventeringen.",
                         )
@@ -569,7 +575,7 @@ function StockCountView({
                           "Kunde inte avbryta inventeringen.",
                         )
                   }
-                  disabled={busy}
+                  disabled={busy || (confirming === "approve" && ownCount && !ownReason.trim())}
                 >
                   {busy ? "Sparar..." : confirming === "approve" ? "Bekräfta godkännande" : "Bekräfta avbrytande"}
                 </button>

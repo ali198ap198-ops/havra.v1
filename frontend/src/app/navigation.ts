@@ -300,7 +300,7 @@ export const WAREHOUSE_MENU: readonly { heading: string | null; items: readonly 
   {
     heading: "Uppföljning",
     items: [
-      { tab: "reconciliations", label: "Avstämning", title: "Avstämning", about: "Rätta saldot för en enda artikel. En annan person godkänner." },
+      { tab: "reconciliations", label: "Avstämning", title: "Avstämning", about: "Rätta saldot för en enda artikel. En administratör eller verkmästare godkänner." },
       { tab: "work-orders", label: "Uttag per order", title: "Uttag per order", about: "Vilket material som tagits ut på varje arbetsorder." },
       { tab: "chemicals", label: "Kemikalier", title: "Kemikalier", about: "Säkerhetsdatablad, batcher och påminnelser för kemiska produkter." },
       { tab: "reports", label: "Rapporter", title: "Rapporter", about: "Lagervärde, lagerhändelser och svinn, att läsa här eller öppna i Excel." },

@@ -179,7 +179,7 @@ export function attention(input: AttentionInput): Attention[] {
     key: "review",
     tone: "warning",
     title: many(review.length, "avvikelse väntar på granskning", "avvikelser väntar på granskning"),
-    detail: "Saldot ändras först när någon annan än den som räknade har godkänt.",
+    detail: "Saldot ändras först när en administratör eller verkmästare har godkänt.",
     action: "Granska",
     path: review.length === 1 ? review[0]!.path : warehousePath(review.some((item) => item.path.startsWith(warehousePath("stock-counts"))) ? "stock-counts" : "reconciliations"),
     items: review,

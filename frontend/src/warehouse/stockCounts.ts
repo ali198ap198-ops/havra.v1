@@ -300,11 +300,11 @@ type Reviewed = Pick<
 /** Why the caller cannot approve the count now, in Swedish; "" if they
  * can. The backend checks the same, and more (stock counted again
  * elsewhere since). */
-export function approvalBlock(count: Reviewed, mayApprove: boolean): string {
+export function approvalBlock(count: Reviewed, mayApprove: boolean, mayApproveOwn = false): string {
   if (!mayApprove) return "Bara en administratör eller verkmästare kan godkänna en inventering.";
   if (count.status !== "review") return "Inventeringen är inte skickad till granskning.";
-  if (count.counted_by_you) {
-    return "Du har räknat här själv. En annan administratör eller verkmästare måste godkänna, så att ingen ensam kan ändra saldot.";
+  if (count.counted_by_you && !mayApproveOwn) {
+    return "Du har räknat här själv. En administratör eller en annan verkmästare måste godkänna.";
   }
   if (count.open_unknown_count > 0) {
     return unknownsBlock(count.open_unknown_count);
