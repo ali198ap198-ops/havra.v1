@@ -15,6 +15,17 @@ test('a new technician asks how things are done', async ({ browser }) => {
   const answer = await page.request.get(source!, { headers: { Range: 'bytes=0-99' } })
   expect(answer.headers()['content-type']).toBe('video/mp4')
 
+  // In Swedish first; English is kept the next time the help is opened.
+  const language = page.getByRole('radiogroup', { name: 'Filmens språk' })
+  await expect(language.getByRole('radio', { name: 'Svenska' })).toBeChecked()
+  await language.getByText('English').click()
+  await expect(film).not.toHaveAttribute('src', source!)
+  const english = await page.request.get((await film.getAttribute('src'))!, { headers: { Range: 'bytes=0-99' } })
+  expect(english.headers()['content-type']).toBe('video/mp4')
+  await page.getByRole('button', { name: 'Stäng hjälpen' }).click()
+  await page.getByRole('button', { name: 'Hjälp' }).first().click()
+  await expect(language.getByRole('radio', { name: 'English' })).toBeChecked()
+
   await page.getByRole('link', { name: 'Fråga assistenten hur du gör' }).click()
 
   const questions = page.getByRole('region', { name: 'Frågor om appen' })
