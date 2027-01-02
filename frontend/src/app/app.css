@@ -609,6 +609,11 @@
   margin: 0;
 }
 
+.help-film .segmented {
+  width: fit-content;
+  margin-bottom: var(--space-2);
+}
+
 .help-film video {
   display: block;
   width: 100%;

@@ -128,10 +128,11 @@ Det finns:
 
 Den som är ny möts av "Ny till appen? Här är instruktionerna.". "Visa mig
 runt" går igenom rollens viktigaste sidor, en i taget. "Se filmen" öppnar
-"Så funkar det": en film på drygt 3 minuter om hela appen, rollens vanliga
-arbete i några steg och en ordlista med branschorden. Hälsningen kommer
-inte igen när rundturen är klar eller överhoppad, inte heller på en annan
-enhet. Frågetecknet i toppraden öppnar hjälpen och rundturen när som helst.
+"Så funkar det": en film på ungefär 5 minuter om hela appen, på svenska
+eller engelska, rollens vanliga arbete i några steg och en ordlista med
+branschorden. Hälsningen kommer inte igen när rundturen är klar eller
+överhoppad, inte heller på en annan enhet. Frågetecknet i toppraden öppnar
+hjälpen och rundturen när som helst.
 
 ## 3. Tio minuter: från jobb till faktura
 
